@@ -1,0 +1,2516 @@
+#pragma once
+#include <psapi.h>
+#include <richole.h>
+static unsigned long long processTime(){
+    FILETIME start{},end{},kernel{},user{};
+    GetProcessTimes(GetCurrentProcess(),&start,&end,&kernel,&user);
+    auto ticks=[](FILETIME f){return (static_cast<ULONGLONG>(f.dwHighDateTime)<<32)+f.dwLowDateTime;};
+    return ticks(kernel)+ticks(user);
+}
+int measure(){
+    if(!openFile(L"..\\Prueba.md"))return 1;
+    cfg.autosave=false;doc().path.clear();
+    selectRange(editor,{length(projection.text),length(projection.text)});
+    ShowWindow(win,SW_SHOWNOACTIVATE);UpdateWindow(win);
+    const wstring input=L"Una frase breve para medir el consumo al escribir en la vista visual. Dos palabras y una pregunta sobre el café de Perú.";
+    auto t0=GetTickCount64();auto cpu=processTime();
+    double ws=0,peak=0,priv=0;
+    for(auto c:input){
+        send(editor,WM_CHAR,c,1);
+        MSG msg{};
+        auto until=GetTickCount64()+100;
+        while(GetTickCount64()<until){
+            while(PeekMessageW(&msg,nullptr,0,0,PM_REMOVE)){
+                if(msg.message==WM_QUIT)return 2;
+                TranslateMessage(&msg);DispatchMessageW(&msg);
+            }
+            Sleep(8);
+        }
+        PROCESS_MEMORY_COUNTERS_EX m{};m.cb=sizeof(m);
+        GetProcessMemoryInfo(GetCurrentProcess(),reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&m),sizeof m);
+        ws+=m.WorkingSetSize/1048576.;peak=max(peak,m.WorkingSetSize/1048576.);priv+=m.PrivateUsage/1048576.;
+    }
+    double ms=(processTime()-cpu)/10000.,elapsed=double(GetTickCount64()-t0),n=double(input.size());
+    if(doc().raw.size()<input.size() || doc().raw.substr(doc().raw.size()-input.size())!=input)return 3;
+    printf("Edicion: %.0f caracteres, %.2f s, WS medio %.2f MiB, maximo %.2f MiB, privado %.2f MiB, CPU %.2f ms, %.4f%% total\n",
+        n,elapsed/1000.,ws/n,peak,priv/n,ms,100.*ms/elapsed/GetActiveProcessorCount(ALL_PROCESSOR_GROUPS));
+    return 0;
+}
+// Linked into the local test executable only. Uses its own in-process RichEdit controls.
+#define VERIFY(test) do{++tests;if(!(test)){printf("FALLO validar.hpp:%d - %s\n",__LINE__,#test); for(auto c:doc().raw)printf("%04X ",int(c));printf("\nVista: ");for(auto c:richText(editor))printf("%04X ",int(c));printf("\n");fflush(stdout);return 1;}}while(false)
+// Test-only rendering of our own controls, without activating a desktop window.
+template<class Draw> static bool previewPng(const wchar_t* output,int W,int H,Draw draw){
+    BITMAPINFO bi{};bi.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);bi.bmiHeader.biPlanes=1;
+    bi.bmiHeader.biBitCount=32;bi.bmiHeader.biWidth=W;bi.bmiHeader.biHeight=-H;
+    void* pixels=nullptr;
+    auto dc=CreateCompatibleDC(nullptr);
+    auto bmp=CreateDIBSection(dc,&bi,DIB_RGB_COLORS,&pixels,nullptr,0);
+    if(!bmp){DeleteDC(dc);return false;}
+    auto old=SelectObject(dc,bmp);
+    draw(dc);
+    GdiFlush();
+    ComPtr<IWICImagingFactory> factory;ComPtr<IWICStream> stream;
+    ComPtr<IWICBitmapEncoder> encoder;ComPtr<IWICBitmapFrameEncode> frame;
+    WICPixelFormatGUID format=GUID_WICPixelFormat24bppBGR;
+    ComPtr<IWICBitmap> image;
+    bool ok=SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&factory))) &&
+        SUCCEEDED(factory->CreateBitmapFromMemory(W,H,GUID_WICPixelFormat32bppBGR,W*4,W*H*4,static_cast<BYTE*>(pixels),&image)) &&
+        SUCCEEDED(factory->CreateStream(&stream)) && SUCCEEDED(stream->InitializeFromFilename(output,GENERIC_WRITE)) &&
+        SUCCEEDED(factory->CreateEncoder(GUID_ContainerFormatPng,nullptr,&encoder)) &&
+        SUCCEEDED(encoder->Initialize(stream.Get(),WICBitmapEncoderNoCache)) &&
+        SUCCEEDED(encoder->CreateNewFrame(&frame,nullptr)) && SUCCEEDED(frame->Initialize(nullptr)) &&
+        SUCCEEDED(frame->SetSize(W,H)) && SUCCEEDED(frame->SetPixelFormat(&format)) &&
+        SUCCEEDED(frame->WriteSource(image.Get(),nullptr)) && SUCCEEDED(frame->Commit()) && SUCCEEDED(encoder->Commit());
+    SelectObject(dc,old);DeleteObject(bmp);DeleteDC(dc);return ok;
+}
+static bool previewThemes(const wchar_t* output){
+    themes::Gallery g;g.prepare(96);
+    return previewPng(output,themes::Gallery::width,themes::Gallery::height,[&](HDC dc){
+        g.paintBase(dc);
+        for(int i=0;i<themes::size;i++)g.tile(dc,i,g.bounds(i),false);
+    });
+}
+static bool previewEditor(const wchar_t* output){
+    RECT r{};ptr(editor,EM_GETRECT,0,&r);
+    POINTL end{};send(editor,EM_POSFROMCHAR,reinterpret_cast<WPARAM>(&end),length(projection.text));
+    int width=min(px(575),int(r.right-r.left+px(40))),height=end.y+px(44);
+    return previewPng(output,width,height,[&](HDC dc){
+        rect(dc,{0,0,width,height},pal.bg);
+        SetViewportOrgEx(dc,px(22)-r.left,0,nullptr);
+        send(editor,WM_PRINTCLIENT,reinterpret_cast<WPARAM>(dc),PRF_CLIENT|PRF_ERASEBKGND);
+    });
+}
+// Paint our own RichEdit to memory and check both margins all the way to
+// the last row. This catches stale stripes left by a previous palette.
+static bool checkBackground(HWND control,const wchar_t* output){
+    RECT area{},bounds{};GetClientRect(control,&bounds);ptr(control,EM_GETRECT,0,&area);
+    int width=bounds.right,height=bounds.bottom;bool ok=true;
+    if(width<=0 || height<=0 || area.bottom<height-1 || (GetWindowLongW(control,GWL_STYLE)&WS_HSCROLL))return false;
+    auto draw=[&](HDC dc){
+        rect(dc,{0,0,width,height},RGB(0,255,0));
+        send(control,WM_PRINTCLIENT,reinterpret_cast<WPARAM>(dc),PRF_CLIENT|PRF_ERASEBKGND);
+        tablas::paintGrid(control,dc);
+        pictures::paint(control,dc);
+        for(int x:{4,width-5})for(int y=0;y<height;++y){
+            COLORREF pixel=GetPixel(dc,x,y);
+            if(pixel!=pal.bg){
+                printf("Background mismatch x=%d y=%d color=%lx expected=%lx\n",x,y,pixel,pal.bg);
+                ok=false;break;
+            }
+        }
+    };
+    if(output && *output)return previewPng(output,width,height,draw) && ok;
+    auto screen=GetDC(nullptr);
+    auto dc=CreateCompatibleDC(screen);
+    auto bitmap=CreateCompatibleBitmap(screen,width,height);
+    auto prev=SelectObject(dc,bitmap);
+    draw(dc);SelectObject(dc,prev);DeleteObject(bitmap);DeleteDC(dc);ReleaseDC(nullptr,screen);
+    return ok;
+}
+// Run with QILLQAY_PERF set to a local Markdown file. Read only, isolated INI.
+inline int perfTest(const wchar_t* path){
+    std::string bytes;wstring body;files::Format fmt;
+    if(!files::read(path,bytes)||!files::decode(bytes,body,fmt)||body.empty()||body.size()>visualLimit)return 2;
+    cfg.autosave=false;
+    if(GetEnvironmentVariableW(L"QILLQAY_PERF_4X",nullptr,0) && 4*(body.size()+1)<=visualLimit){
+        body+=L"\n";body+=body;body+=body;
+    }
+    auto temp=files::full(L"perf-"+to_wstring(GetCurrentProcessId()));
+    cfg.file=temp+L".ini";
+    if(GetFileAttributesW(cfg.file.c_str())!=INVALID_FILE_ATTRIBUTES)return 3;
+    SetWindowPos(win,nullptr,0,0,1920,1040,SWP_NOMOVE|SWP_NOACTIVATE|SWP_NOZORDER);
+    auto elapsed=[](auto fn){
+        LARGE_INTEGER t0,t1,hz;QueryPerformanceFrequency(&hz);QueryPerformanceCounter(&t0);
+        fn();QueryPerformanceCounter(&t1);return double(t1.QuadPart-t0.QuadPart)*1000/hz.QuadPart;
+    };
+    auto run=[&](const char* label,auto fn){double ms=elapsed(fn);printf("%s %.2f ms\n",label,ms);fflush(stdout);};
+    auto& d=doc();d.path=path;d.raw=body;d.sel={};d.dirty=false;
+    cfg.select(themes::classicDark);cfg.select(themes::classicLight);appearance();
+    printf("UTF16 %d, bytes %zu\n",length(body),bytes.size());
+    run("visual",[&]{render();});
+    printf("spans %zu, words %d\n",projection.spans.size(),d.words);
+    run("parse x10",[&]{Projection tempView;for(int i=0;i<10;++i)tempView.parse(body);});
+    for(int round=0;round<3;++round){
+        run("theme",[&]{action(Theme);});
+        run("markdown",[&]{action(ModeStart+Source);});
+        run("split",[&]{action(ModeStart+Split);});
+        run("reader",[&]{mode(Split);action(ModeStart+Reader);});
+        run("visual",[&]{action(ModeStart+Visual);});
+        run("idle repaint",[&]{render(false);});
+        if(richText(editor)!=projection.text || d.raw!=body || d.dirty)return 4;
+    }
+    printf("style %08lx, exstyle %08lx\n",GetWindowLongW(editor,GWL_STYLE),GetWindowLongW(editor,GWL_EXSTYLE));
+    run("idle current line",[&]{editedLine=0;finishTyping();});
+    run("search open",[&]{action(Find);});action(HideFind);
+    run("focus mode",[&]{action(Concentrate);});action(Concentrate);
+    SetWindowLongPtrW(win,GWL_EXSTYLE,GetWindowLongPtrW(win,GWL_EXSTYLE)|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE);
+    SetWindowPos(win,nullptr,-30000,-30000,1920,1040,SWP_NOACTIVATE|SWP_NOZORDER|SWP_SHOWWINDOW);
+    for(int i=0;i<4;++i){
+        send(editor,EM_LINESCROLL,0,i?5:46);
+        run("theme incl. redraw",[&]{action(Theme);});
+        wchar_t file[MAX_PATH]{};
+        if(i<2 && GetEnvironmentVariableW(L"QILLQAY_TEST_SCREEN",file,MAX_PATH)){
+            auto out=wstring(file)+(cfg.dark()?L"-dark.png":L"-light.png");
+            if(!checkBackground(editor,out.c_str()))return 8;
+        }else if(!checkBackground(editor,nullptr))return 8;
+        if(i==1){
+            mode(Source);mode(Split);
+            if(!checkBackground(editor,nullptr)||!checkBackground(preview,nullptr)||richText(editor)!=body)return 9;
+            mode(Split);if(richText(editor)!=body)return 10;
+            mode(Reader);if(!checkBackground(preview,nullptr))return 11;
+            mode(Visual);
+        }
+    }
+    ShowWindow(win,SW_HIDE);
+    if(GetEnvironmentVariableW(L"QILLQAY_PERF_UI",nullptr,0)){
+        std::string fresh;
+        DeleteFileW(cfg.file.c_str());
+        return files::read(path,fresh)&&fresh==bytes&&d.raw==body&&!d.dirty?0:12;
+    }
+    auto pdf=temp+L".pdf";
+    if(GetFileAttributesW(pdf.c_str())!=INVALID_FILE_ATTRIBUTES)return 5;
+    run("PDF total",[&]{
+        run("PDF dispatch",[&]{exportPdf(pdf);});
+        if(!pdf::thread)return;
+        run("theme during PDF",[&]{action(Theme);});
+        DWORD result;
+        while(!pdf::done(result))Sleep(5);
+        printf("PDF result %lu\n",result);KillTimer(win,pdfTimer);
+    });
+    std::string data;
+    for(int k=0;k<80 && !files::read(pdf,data);++k)Sleep(50);
+    if(data.size()<1000 || data.find("%PDF-")!=0 || data.find("%%EOF")==std::string::npos)return 6;
+    printf("PDF %zu bytes\n",data.size());
+    if(!GetEnvironmentVariableW(L"QILLQAY_DEJAR_PDF",nullptr,0))DeleteFileW(pdf.c_str());
+    DeleteFileW(cfg.file.c_str());
+    if(!files::read(path,data)||data!=bytes||d.raw!=body||d.dirty)return 7;
+    printf("Source and document unchanged.\n");
+    return 0;
+}
+// Run this in a separate process before initializing OLE or creating windows.
+// A distinct window station owns its own clipboard. Never empty WinSta0.
+static HWINSTA isolated=nullptr;
+static bool privateStation(){
+    wchar_t actual[128]{};DWORD used=0;
+    return isolated && GetUserObjectInformationW(GetProcessWindowStation(),UOI_NAME,actual,sizeof actual,&used) &&
+        L"QillqayPaste-"+to_wstring(GetCurrentProcessId())==actual;
+}
+static DWORD WINAPI privatePasteThread(LPVOID desktop){
+    if(!SetThreadDesktop(static_cast<HDESK>(desktop)) || !privateStation())return 9;
+    return DWORD(wWinMain(GetModuleHandleW(nullptr),nullptr,nullptr,SW_HIDE));
+}
+static int isolateClipboard(){
+    auto name=L"QillqayPaste-"+to_wstring(GetCurrentProcessId());
+    isolated=CreateWindowStationW(name.c_str(),CWF_CREATE_ONLY,WINSTA_ALL_ACCESS,nullptr);
+    if(!isolated || !SetProcessWindowStation(isolated))return 9;
+    auto desktop=CreateDesktopW(L"Paste",nullptr,nullptr,0,GENERIC_ALL,nullptr);
+    if(!desktop)return 9;
+    auto worker=CreateThread(nullptr,0,privatePasteThread,desktop,0,nullptr);
+    if(!worker)return 9;
+    DWORD status=9;
+    if(WaitForSingleObject(worker,45000)==WAIT_OBJECT_0)GetExitCodeThread(worker,&status);
+    CloseHandle(worker);
+    return int(status);
+}
+static bool putTestClipboard(UINT format,const void* data,size_t n){
+    if(!privateStation())return false;
+    auto block=GlobalAlloc(GMEM_MOVEABLE,n);
+    auto dst=block?GlobalLock(block):nullptr;
+    if(!dst){if(block)GlobalFree(block);return false;}
+    memcpy(dst,data,n);GlobalUnlock(block);
+    if(!OpenClipboard(win)){GlobalFree(block);return false;}
+    bool ok=EmptyClipboard() && SetClipboardData(format,block);
+    CloseClipboard();if(!ok)GlobalFree(block);return ok;
+}
+// Runs on the isolated test desktop. Dismiss the native popup as soon
+// as Windows reports its commands, without injecting global mouse input.
+static LRESULT CALLBACK watchImageMenu(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR,DWORD_PTR value){
+    if(msg==WM_INITMENUPOPUP){
+        auto m=reinterpret_cast<HMENU>(wp);
+        if(GetMenuState(m,150,MF_BYCOMMAND)!=UINT(-1) && GetMenuState(m,51,MF_BYCOMMAND)!=UINT(-1))
+            ++*reinterpret_cast<int*>(value);
+        EndMenu();
+    }
+    return DefSubclassProc(w,msg,wp,lp);
+}
+static int nativePictures(){
+    int tests=0;cfg.autosave=false;uiLanguage=0;
+    auto root=files::full(L"Pegar ñ "+to_wstring(GetCurrentProcessId()));
+    auto path=root+L"\\Prueba de imagen.md";
+    auto second=root+L"\\otra carpeta";
+    VERIFY(CreateDirectoryW(root.c_str(),nullptr) && CreateDirectoryW(second.c_str(),nullptr));
+    std::string ico;VERIFY(files::read(L"qillqay.ico",ico));
+    auto sig=ico.find("\x89PNG");auto end=ico.find("IEND",sig);VERIFY(end!=std::string::npos);
+    auto png=ico.substr(sig,end+8-sig);
+    VERIFY(putTestClipboard(RegisterClipboardFormatW(L"PNG"),png.data(),png.size()));
+    auto native=[](HWND w){
+        GETTEXTEX g{1024,GT_RAWTEXT,1200,nullptr,nullptr};wchar_t buf[512]{};
+        send(w,EM_GETTEXTEX,reinterpret_cast<WPARAM>(&g),reinterpret_cast<LPARAM>(buf));
+        return int(std::count(buf,buf+512,wchar_t(0xFFFC)));
+    };
+    // A new profile embeds Ctrl+V even in an unsaved draft. Switching modes
+    // before the first disk write must not change a pending attachment.
+    cfg.file=root+L"\\paste.ini";
+    VERIFY(cfg.embedOnPaste() && GetFileAttributesW(cfg.file.c_str())==INVALID_FILE_ATTRIBUTES);
+    VERIFY(shortcut('V',true,false,false) && portable::hasImages(doc()) && doc().pictures.size()==1);
+    auto key=doc().pictures.front().name;
+    VERIFY(pictureId(key) && doc().raw==L"![Imagen]["+key+L"]\n" && doc().path.empty());
+    VERIFY(native(editor)==1 && doc().raw.find(L"base64")==wstring::npos);
+    action(Undo);VERIFY(doc().raw.empty() && !portable::hasImages(doc()));
+    action(Redo);VERIFY(native(editor)==1 && portable::hasImages(doc()));
+    action(PasteFolder);VERIFY(!cfg.embedOnPaste());
+    auto draftFile=root+L"\\Nota nueva.md";
+    VERIFY(files::save(draftFile,"",nullptr)==files::Ok);
+    doc().path=draftFile;
+    VERIFY(saveDoc(active) && !doc().dirty && doc().footer.find("]: data:image/png;base64,")!=std::string::npos);
+    VERIFY(GetFileAttributesW((root+L"\\imagenes").c_str())==INVALID_FILE_ATTRIBUTES);
+    action(Close);VERIFY(openFile(draftFile) && portable::hasImages(doc()) && *doc().pictures.front().bytes==png);
+    mode(Reader);VERIFY(native(preview)==1);
+    action(Close);VERIFY(DeleteFileW(draftFile.c_str()));
+    // Paste in the middle of plain text. The image stays visible and
+    // the two paragraph fragments survive undo without stray newlines.
+    action(PasteEmbedded);
+    replaceRange({0,0},L"AntesDespués",5,5);
+    VERIFY(shortcut('V',true,false,false) && native(editor)==1);
+    VERIFY(doc().raw.find(L"Antes\n![Imagen][")==0 && doc().raw.substr(doc().raw.size()-8)==L"\nDespués");
+    action(Undo);VERIFY(doc().raw==L"AntesDespués" && doc().sel.a==5);
+    action(Undo);VERIFY(doc().raw.empty());action(Close);
+    action(PasteFolder);
+    // Explicit folder mode retains the previous PNG workflow.
+    VERIFY(shortcut('V',true,false,false) && doc().pictures.size()==1);
+    auto name=doc().pictures.front().name,markup=doc().raw;
+    VERIFY(markup==L"![Imagen]("+name+L")\n" && doc().path.empty());
+    auto target=files::full(root+L"\\"+name);
+    VERIFY(native(editor)==1 && richText(editor,true)==projection.text);
+    action(Undo);VERIFY(doc().raw.empty() && doc().pictures.size()==1);
+    action(Redo);VERIFY(doc().raw==markup && native(editor)==1);
+    mode(Reader);VERIFY(native(preview)==1);
+    VERIFY(shortcut('V',true,false,false) && doc().raw==markup);
+    mode(Visual);
+    selectRange(editor,{0,0});syncLive();VERIFY(richText(editor).find(L"![Imagen]")==0);
+    selectRange(editor,{length(projection.text),length(projection.text)});syncLive();VERIFY(native(editor)==1);
+    const wchar_t more[]=L"Fotografía de prueba";
+    VERIFY(putTestClipboard(CF_UNICODETEXT,more,sizeof more));
+    VERIFY(shortcut('V',true,false,false) && doc().raw==markup+more);
+    VERIFY(native(editor)==1);
+    action(Undo);VERIFY(doc().raw==markup && native(editor)==1);
+    doc().path=path;
+    // First save: first stage the PNG, then verify the document atomically.
+    VERIFY(files::save(path,"",nullptr)==files::Ok);
+    // A conflicting destination must leave no orphaned staged PNG.
+    std::string unexpected="changed";
+    VERIFY(images::saveDocument(doc(),path,"blocked",&unexpected)==files::Conflict);
+    VERIFY(GetFileAttributesW(target.c_str())==INVALID_FILE_ATTRIBUTES && doc().pictures.front().bytes);
+    VERIFY(saveDoc(active) && !doc().dirty && !doc().pictures.front().bytes);
+    std::string saved;VERIFY(files::read(target,saved) && saved==png);
+    VERIFY(files::read(path,saved) && saved.find("![Imagen](imagenes/qillqay-")==0);
+    action(Close);VERIFY(openFile(path) && doc().raw==markup);
+    mode(Reader);VERIFY(native(preview)==1);
+    mode(Source);selectRange(editor,{length(doc().raw),length(doc().raw)});
+    // Windows synthesizes CF_BITMAP from a 24-bit bottom-up DIB.
+    BITMAPINFOHEADER head{};head.biSize=sizeof head;head.biWidth=4;head.biHeight=3;
+    head.biPlanes=1;head.biBitCount=24;head.biCompression=BI_RGB;head.biSizeImage=36;
+    vector<BYTE> dib(sizeof head+36,129);memcpy(dib.data(),&head,sizeof head);
+    VERIFY(putTestClipboard(CF_DIB,dib.data(),dib.size()));
+    send(editor,WM_PASTE);
+    VERIFY(doc().pictures.size()==1 && doc().raw.find(markup)==0 && doc().raw.size()>markup.size());
+    auto other=doc().pictures.front().name;VERIFY(other!=name);
+    auto target2=files::full(root+L"\\"+other);
+    mode(Reader);VERIFY(native(preview)==2);
+    mode(Source);mode(Split);
+    VERIFY(sidePane.open() && native(preview)==2);
+    auto beforeThird=doc().raw;
+    BITMAPV5HEADER v5{};v5.bV5Size=sizeof v5;v5.bV5Width=2;v5.bV5Height=-2;v5.bV5Planes=1;
+    v5.bV5BitCount=32;v5.bV5Compression=BI_BITFIELDS;v5.bV5SizeImage=16;v5.bV5CSType=LCS_sRGB;
+    v5.bV5RedMask=0xff0000;v5.bV5GreenMask=0x00ff00;v5.bV5BlueMask=0xff;v5.bV5AlphaMask=0xff000000;
+    vector<BYTE> data(sizeof v5+16,255);memcpy(data.data(),&v5,sizeof v5);
+    VERIFY(putTestClipboard(CF_DIBV5,data.data(),data.size()));
+    selectRange(editor,{length(doc().raw),length(doc().raw)});
+    VERIFY(shortcut(VK_INSERT,false,true,false) && doc().pictures.size()==2 && native(preview)==3);
+    auto third=files::full(root+L"\\"+doc().pictures.back().name);
+    action(Undo);VERIFY(doc().raw==beforeThird && native(preview)==2);mode(Split);
+    DROPFILES drop{};drop.pFiles=sizeof drop;drop.fWide=TRUE;
+    vector<BYTE> list(sizeof drop+2*(target.size()+2));
+    memcpy(list.data(),&drop,sizeof drop);
+    memcpy(list.data()+sizeof drop,target.data(),target.size()*sizeof(wchar_t));
+    VERIFY(putTestClipboard(CF_HDROP,list.data(),list.size()));
+    VERIFY(shortcut('V',true,false,false) && doc().pictures.size()==3 && *doc().pictures.back().bytes==png);
+    action(Undo);VERIFY(doc().raw==beforeThird);
+    VERIFY(!images::dimensions(4096,4096) && !images::dimensions(0,100));
+    ComPtr<IWICImagingFactory> testFactory;
+    VERIFY(SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&testFactory))));
+    VERIFY(!images::validPng(testFactory.Get(),"bad png") && !images::validPng(testFactory.Get(),png.substr(0,32)));
+    cfg.autosave=true;doc().changed=GetTickCount64()-3000;autosave();
+    VERIFY(!doc().dirty && files::read(target2,saved) && saved.substr(1,3)=="PNG");
+    VERIFY(GetFileAttributesW(third.c_str())==INVALID_FILE_ATTRIBUTES);
+    auto copy=second+L"\\copia.md";
+    VERIFY(files::read(path,saved) && images::saveDocument(doc(),copy,saved,nullptr)==files::Ok);
+    auto moved=files::full(second+L"\\"+name),moved2=files::full(second+L"\\"+other);
+    VERIFY(files::read(moved,saved) && saved==png && files::read(moved2,saved));
+    action(Close);VERIFY(openFile(copy));mode(Reader);VERIFY(native(preview)==2);
+    action(Close);
+    VERIFY(DeleteFileW(target.c_str()) && DeleteFileW(target2.c_str()) && DeleteFileW(path.c_str()));
+    VERIFY(DeleteFileW(moved.c_str()) && DeleteFileW(moved2.c_str()) && DeleteFileW(copy.c_str()));
+    VERIFY(RemoveDirectoryW((root+L"\\imagenes").c_str()) && RemoveDirectoryW((second+L"\\imagenes").c_str()));
+    // Export an actual Ctrl+V draft before its first disk save.
+    auto one=second+L"\\una nota.md";
+    VERIFY(putTestClipboard(RegisterClipboardFormatW(L"PNG"),png.data(),png.size()));
+    VERIFY(shortcut('V',true,false,false) && native(editor)==1);
+    portable::Copy portableDraft;
+    VERIFY(portableDraft.build(doc())==portable::Result::Ok && writeCopy(portableDraft,one)==portable::Result::Ok);
+    VERIFY(doc().dirty && doc().path.empty());
+    action(Undo);action(Close);
+    action(PasteEmbedded);VERIFY(cfg.embedOnPaste());
+    VERIFY(openFile(one) && portable::hasImages(doc()) && doc().pictures.size()==1);
+    mode(Reader);VERIFY(native(preview)==1);
+    mode(Source);selectRange(editor,{length(doc().raw),length(doc().raw)});
+    VERIFY(shortcut('V',true,false,false) && doc().pictures.size()==2 && saveDoc(active));
+    action(Close);VERIFY(openFile(one) && portable::hasImages(doc()) && doc().pictures.size()==2);
+    mode(Reader);VERIFY(native(preview)==2);
+    // Switch to external in an already embedded file, then switch back before
+    // autosave. Commit the new PNG and retain both embedded images.
+    mode(Source);selectRange(editor,{length(doc().raw),length(doc().raw)});
+    action(PasteFolder);
+    VERIFY(!cfg.embedOnPaste() && !doc().dirty && shortcut('V',true,false,false));
+    auto external=doc().pictures.back().name;
+    auto externalFile=files::full(second+L"\\"+external);
+    VERIFY(doc().pictures.back().mime.empty() && external.find(L"imagenes/")==0);
+    action(PasteEmbedded);
+    VERIFY(cfg.embedOnPaste() && GetFileAttributesW(externalFile.c_str())==INVALID_FILE_ATTRIBUTES);
+    doc().changed=GetTickCount64()-3000;autosave();
+    VERIFY(!doc().dirty && files::read(externalFile,saved) && saved==png);
+    VERIFY(doc().disk.find("imagenes/qillqay-")!=std::string::npos && doc().footer.find(";base64,")!=std::string::npos);
+    action(Close);VERIFY(openFile(one) && doc().pictures.size()==2);
+    mode(Reader);VERIFY(native(preview)==3);
+    mode(Source);selectRange(editor,{length(doc().raw),length(doc().raw)});
+    VERIFY(putTestClipboard(CF_DIB,dib.data(),dib.size()));
+    send(editor,WM_PASTE);VERIFY(doc().pictures.size()==3 && doc().pictures.back().mime=="image/png");
+    auto mixed=doc().raw;
+    action(Undo);VERIFY(!doc().dirty);action(Redo);VERIFY(doc().raw==mixed && doc().dirty);
+    VERIFY(saveDoc(active) && files::read(externalFile,saved) && saved==png);
+    action(Close);VERIFY(openFile(one) && doc().pictures.size()==3);
+    mode(Reader);VERIFY(native(preview)==4);
+    // Save As copies managed PNGs while keeping the image definitions in the .md.
+    auto relocated=files::full(root+L"\\"+external);
+    VERIFY(portable::encode(doc(),saved) && images::saveDocument(doc(),path,saved,nullptr)==files::Ok);
+    VERIFY(files::read(relocated,saved) && saved==png);
+    action(Close);VERIFY(openFile(path) && doc().pictures.size()==3);
+    mode(Reader);VERIFY(native(preview)==4);
+    action(Close);VERIFY(DeleteFileW(path.c_str()) && DeleteFileW(relocated.c_str()));
+    VERIFY(DeleteFileW(one.c_str()) && DeleteFileW(externalFile.c_str()));
+    VERIFY(RemoveDirectoryW((root+L"\\imagenes").c_str()) && RemoveDirectoryW((second+L"\\imagenes").c_str()));
+    // A normal text-only file becomes self-contained using Ctrl+V and autosave.
+    std::string initial="\xef\xbb\xbf# Nota\r\n";
+    VERIFY(files::save(path,initial,nullptr)==files::Ok && openFile(path));
+    mode(Source);selectRange(editor,{length(doc().raw),length(doc().raw)});
+    VERIFY(shortcut('V',true,false,false) && portable::hasImages(doc()));
+    doc().changed=GetTickCount64()-3000;autosave();
+    VERIFY(!doc().dirty && files::read(path,saved) && saved.find(initial)==0 && saved.find(";base64,")!=std::string::npos);
+    VERIFY(GetFileAttributesW((root+L"\\imagenes").c_str())==INVALID_FILE_ATTRIBUTES);
+    action(Close);VERIFY(openFile(path) && portable::hasImages(doc()));
+    mode(Reader);VERIFY(native(preview)==1);
+    action(Close);VERIFY(DeleteFileW(path.c_str()));
+    cfg.autosave=false;
+    auto factory=testFactory.Get();
+    auto decode=[&](const std::string& input,UINT width,UINT height,vector<BYTE>& result){
+        ComPtr<IStream> stream;ComPtr<IWICBitmapDecoder> decoder;ComPtr<IWICBitmapFrameDecode> frame;
+        stream.Attach(SHCreateMemStream(reinterpret_cast<const BYTE*>(input.data()),UINT(input.size())));
+        ComPtr<IWICFormatConverter> convert;UINT cx=0,cy=0;
+        result.resize(width*height*4);
+        return stream && SUCCEEDED(factory->CreateDecoderFromStream(stream.Get(),nullptr,WICDecodeMetadataCacheOnDemand,&decoder)) &&
+            SUCCEEDED(decoder->GetFrame(0,&frame)) && SUCCEEDED(frame->GetSize(&cx,&cy)) && cx==width && cy==height &&
+            SUCCEEDED(factory->CreateFormatConverter(&convert)) &&
+            SUCCEEDED(convert->Initialize(frame.Get(),GUID_WICPixelFormat32bppBGRA,WICBitmapDitherTypeNone,nullptr,0,WICBitmapPaletteTypeCustom)) &&
+            SUCCEEDED(convert->CopyPixels(nullptr,width*4,UINT(result.size()),result.data()));
+    };
+    constexpr UINT wide=1920,tall=1080;
+    vector<BYTE> pixels(wide*tall*4),result;
+    unsigned seed=123;
+    for(UINT y=0;y<tall;++y)for(UINT x=0;x<wide;++x){
+        auto p=&pixels[(wide*y+x)*4];
+        seed=seed*1664525+1013904223;
+        auto noise=seed>>28;
+        p[0]=BYTE(x/9+noise);p[1]=BYTE(y/5+noise);p[2]=BYTE((x+y)/13+noise);p[3]=255;
+    }
+    auto makePNG=[&](std::string& out){
+        ComPtr<IWICBitmap> bitmap;
+        return SUCCEEDED(factory->CreateBitmapFromMemory(wide,tall,GUID_WICPixelFormat32bppBGRA,
+                         wide*4,UINT(pixels.size()),pixels.data(),&bitmap)) && images::encodeSource(factory,bitmap.Get(),true,out);
+    };
+    std::string original,balanced,compact;
+    VERIFY(makePNG(original) && putTestClipboard(RegisterClipboardFormatW(L"PNG"),original.data(),original.size()));
+    size_t sizes[3]{};
+    for(int choice:{CompressOff,CompressBalanced,CompressCompact}){
+        VERIFY(files::save(path,"",nullptr)==files::Ok && openFile(path));mode(Visual);
+        action(choice);
+        auto tick=GetTickCount64();
+        VERIFY(shortcut('V',true,false,false) && doc().pictures.size()==1 && native(editor)==1);
+        auto elapsed=GetTickCount64()-tick;
+        if(choice==CompressBalanced){
+            auto it=std::find_if(projection.spans.begin(),projection.spans.end(),[](const Span& f){return f.imageW>0;});
+            VERIFY(it!=projection.spans.end());
+            auto box=pictures::bounds(editor,*it);auto pos=MAKELPARAM(box.left+24,box.top+24);
+            int menus=0;
+            VERIFY(SetWindowSubclass(win,watchImageMenu,1,reinterpret_cast<DWORD_PTR>(&menus)));
+            send(editor,WM_LBUTTONDOWN,MK_LBUTTON,pos);send(editor,WM_LBUTTONUP,0,pos);
+            VERIFY(!menus && pictures::current(editor));
+            send(editor,WM_RBUTTONDOWN,MK_RBUTTON,pos);send(editor,WM_RBUTTONUP,0,pos);
+            VERIFY(menus==1 && !pictures::selected.pane);
+            VERIFY(RemoveWindowSubclass(win,watchImageMenu,1));
+        }
+        auto bytes=*doc().pictures.front().bytes;
+        if(choice==CompressOff)VERIFY(bytes==original);
+        if(choice==CompressBalanced){
+            balanced=bytes;
+            VERIFY(images::jpeg(bytes) && bytes.size()<original.size() && decode(bytes,wide,tall,result));
+            unsigned long long error=0;
+            for(size_t i=0;i<pixels.size();++i)error+=abs(int(result[i])-pixels[i]);
+            printf("Error medio RGB %.2f/255\n",double(error)/(wide*tall*3));
+            VERIFY(error<wide*tall*3ull*6);
+        }
+        if(choice==CompressCompact){
+            compact=bytes;
+            VERIFY(images::jpeg(bytes) && bytes.size()<balanced.size() && decode(bytes,1600,900,result));
+        }
+        VERIFY(saveDoc(active) && files::read(path,saved));
+        sizes[choice-CompressOff]=saved.size();
+        printf("Perfil %d: imagen %zu, .md %zu bytes, Ctrl+V %llu ms\n",choice-CompressOff,bytes.size(),saved.size(),elapsed);
+        action(Close);VERIFY(openFile(path) && *doc().pictures.front().bytes==bytes);
+        mode(Reader);VERIFY(native(preview)==1);
+        action(Close);VERIFY(DeleteFileW(path.c_str()));
+    }
+    VERIFY(sizes[0]>sizes[1] && sizes[1]>sizes[2]);
+    action(CompressBalanced);action(PasteFolder);
+    VERIFY(files::save(path,"",nullptr)==files::Ok && openFile(path));
+    VERIFY(shortcut('V',true,false,false) && doc().pictures.size()==1);
+    auto jpg=doc().pictures.front().name;
+    auto originalFile=files::full(root+L"\\"+jpg),newFile=files::full(second+L"\\"+jpg);
+    VERIFY(jpg.substr(jpg.size()-4)==L".jpg" && saveDoc(active) && files::read(originalFile,saved) && saved==balanced);
+    action(Close);VERIFY(openFile(path) && images::saveDocument(doc(),copy,doc().disk,nullptr)==files::Ok);
+    VERIFY(files::read(newFile,saved) && saved==balanced);
+    action(Close);VERIFY(DeleteFileW(path.c_str()) && DeleteFileW(copy.c_str()) && DeleteFileW(originalFile.c_str()) && DeleteFileW(newFile.c_str()));
+    VERIFY(RemoveDirectoryW((root+L"\\imagenes").c_str()) && RemoveDirectoryW((second+L"\\imagenes").c_str()));
+    std::string candidate;
+    VERIFY(images::fromBytes(factory,compact,Compression::Balanced,candidate) && candidate.size()<=compact.size());
+    pixels[3]=64;
+    VERIFY(makePNG(original) && images::fromBytes(factory,original,Compression::Balanced,candidate) &&
+           !images::jpeg(candidate) && decode(candidate,wide,tall,result) && result==pixels);
+    VERIFY(images::fromBytes(factory,original,Compression::Compact,candidate) && !images::jpeg(candidate) &&
+           decode(candidate,1600,900,result) && result[3]<255);
+    data[sizeof v5+3]=96;
+    VERIFY(putTestClipboard(CF_DIBV5,data.data(),data.size()) &&
+           images::clipboard(editor,candidate,Compression::Balanced)==images::Paste::Image &&
+           decode(candidate,2,2,result) && result[3]==96);
+    std::fill(pixels.begin(),pixels.begin()+pixels.size()/2,BYTE(255));
+    VERIFY(makePNG(original) && images::fromBytes(factory,original,Compression::Balanced,candidate) &&
+           !images::jpeg(candidate) && decode(candidate,wide,tall,result) && result==pixels);
+    VERIFY(DeleteFileW(cfg.file.c_str()));
+    VERIFY(RemoveDirectoryW(second.c_str()) && RemoveDirectoryW(root.c_str()));
+    printf("Portapapeles aislado: %d verificaciones PNG, DIB, texto, vista, guardado y copia OK\n",tests);
+    return 0;
+}
+static int testPortable(int& tests,const wstring& name,const wstring& png,const std::string& bytes,const wstring& imageText){
+    // A shareable copy must still render after the original photo is deleted.
+    {
+        using R=portable::Result;
+        const auto folder=name+L" portátil ñ";
+        const auto only=folder+L"\\Ave común.md";
+        VERIFY(CreateDirectoryW(folder.c_str(),nullptr));
+        std::string onDisk;
+        auto imageCount=[](HWND w){
+            GETTEXTEX raw{1024,GT_RAWTEXT,1200,nullptr,nullptr};wchar_t buf[512]{};
+            send(w,EM_GETTEXTEX,reinterpret_cast<WPARAM>(&raw),reinterpret_cast<LPARAM>(buf));
+            return std::count(buf,buf+512,wchar_t(0xFFFC));
+        };
+        auto source=doc().raw;
+        portable::Copy snapshot;
+        VERIFY(snapshot.build(doc())==R::Ok && snapshot.paths.size()==1);
+        VERIFY(snapshot.file.disk.find("]: data:image/png;base64,")!=std::string::npos);
+        VERIFY(snapshot.file.disk.find(".png")==std::string::npos && snapshot.file.raw.size()<100);
+        VERIFY(writeCopy(snapshot,only,[](const vector<wstring>&){return false;})==R::Cancelled);
+        VERIFY(GetFileAttributesW(only.c_str())==INVALID_FILE_ATTRIBUTES);
+        VERIFY(writeCopy(snapshot,only,[](const vector<wstring>& p){return p.size()==1;})==R::Ok);
+        VERIFY(doc().raw==source && !portable::hasImages(doc()) && doc().dirty);
+        VERIFY(DeleteFileW(png.c_str()));
+        VERIFY(openFile(only) && portable::hasImages(doc()) && doc().pictures.size()==1 && *doc().pictures.front().bytes==bytes);
+        VERIFY(doc().raw==snapshot.file.raw && doc().raw.find(L"base64")==wstring::npos);
+        VERIFY(writeCopy(snapshot,only)==R::InUse);
+        mode(Reader);VERIFY(imageCount(preview)==1 && richText(preview)==imageText);
+        mode(Visual);selectRange(editor,{length(projection.text),length(projection.text)});syncLive();
+        VERIFY(imageCount(editor)==1 && richText(editor,true)==projection.text);
+        mode(Source);VERIFY(richText(editor)==snapshot.file.raw);
+        auto initial=doc().raw;
+        replaceRange({0,0},L"¡Árbol! 🌳\n");
+        action(Undo);VERIFY(!doc().dirty && doc().raw==initial);
+        action(Redo);VERIFY(doc().dirty && doc().raw.find(L"¡Árbol!")==0);
+        doc().changed=GetTickCount64()-3000;cfg.autosave=true;autosave();
+        VERIFY(!doc().dirty && files::read(only,onDisk) && onDisk.find("]: data:image/png;base64,")!=std::string::npos);
+        action(Close);VERIFY(openFile(only) && portable::hasImages(doc()) && *doc().pictures.front().bytes==bytes);
+        mode(Reader);VERIFY(displayed.images);
+        mode(Source);replaceRange({0,length(doc().raw)},L"Sin fotos");
+        VERIFY(saveDoc(active) && files::read(only,onDisk) && onDisk=="Sin fotos");
+        action(Undo);VERIFY(saveDoc(active) && files::read(only,onDisk) && onDisk.find("base64,")!=std::string::npos);
+        VERIFY(files::save(only,"otro editor",&onDisk)==files::Ok);
+        replaceRange({0,0},L"Prueba");
+        VERIFY(!saveDoc(active,false,true) && doc().blocked && doc().dirty && files::read(only,onDisk) && onDisk=="otro editor");
+        doc().dirty=false;action(Close);VERIFY(doc().raw==source);
+        VERIFY(DeleteFileW(only.c_str()) && RemoveDirectoryW(folder.c_str()));
+        Document draft;draft.format.bom=true;draft.format.newline=L"\r\n";
+        auto link=images::newName();
+        draft.pictures.push_back({link,std::make_shared<std::string>(bytes),{}});
+        draft.raw=L"## Cóndor 🦅\n![Ave]("+link+L") ![Otra]("+link+L")\n";
+        draft.raw+=L"\x60![literal](no.png)\x60\n~~~\n![literal](no.png)\n~~~\n";
+        portable::Copy twice;
+        VERIFY(twice.build(draft)==R::Ok && twice.paths.empty() && twice.file.pictures.size()==1);
+        VERIFY(twice.file.disk.find("imagenes/")==std::string::npos && twice.file.disk.find("![literal](no.png)")!=std::string::npos);
+        Document reopened;reopened.disk=twice.file.disk;
+        VERIFY(portable::decode(reopened) && portable::hasImages(reopened) && reopened.format.bom && reopened.format.newline==L"\r\n");
+        VERIFY(portable::encode(reopened,onDisk) && onDisk==twice.file.disk);
+        Document previous;
+        auto prior=twice.file.disk;
+        for(size_t i=0;(i=prior.find("[qillqay-",i))!=std::string::npos;++i)
+            prior.replace(i,9,legacy::definition);
+        previous.disk=prior;
+        VERIFY(portable::decode(previous) && previous.pictures.size()==1 && *previous.pictures[0].bytes==bytes);
+        Projection previousView;previousView.parse(previous.raw);
+        VERIFY(std::count_if(previousView.spans.begin(),previousView.spans.end(),[](const Span& f){return f.style==Image;})==2);
+        VERIFY(portable::encode(previous,onDisk) && onDisk==prior);
+        Projection refs;refs.parse(reopened.raw);
+        VERIFY(std::count_if(refs.spans.begin(),refs.spans.end(),[](const Span& s){return s.style==Image;})==2);
+        portable::Copy again;
+        VERIFY(again.build(reopened)==R::Ok && again.file.disk==twice.file.disk);
+        // Invalid or unrelated tails must survive an ordinary save byte for byte.
+        Document damaged;damaged.disk=twice.file.disk;
+        damaged.disk[damaged.disk.find(";base64,")+8]='?';
+        VERIFY(portable::decode(damaged) && !portable::hasImages(damaged) && damaged.pictures.empty());
+        VERIFY(portable::encode(damaged,onDisk) && onDisk==damaged.disk);
+        Document duplicate;duplicate.disk=twice.file.disk+twice.file.disk.substr(twice.file.disk.rfind("\r\n\r\n[")+4);
+        VERIFY(portable::decode(duplicate) && !portable::hasImages(duplicate) && portable::encode(duplicate,onDisk) && onDisk==duplicate.disk);
+        Document bad;
+        bad.raw=L"![mal](https://invalid.example/a.png)";
+        VERIFY(portable::Copy{}.build(bad)==R::Missing);
+        bad.raw=L"![mal](<"+png+L">)";VERIFY(portable::Copy{}.build(bad)==R::Missing);
+        bad.raw=L"![mal][referencia]";VERIFY(portable::Copy{}.build(bad)==R::Unsupported);
+        bad.raw=L"texto sin foto";VERIFY(portable::Copy{}.build(bad)==R::Empty);
+        bad.pictures=draft.pictures;
+        bad.raw=L"![Ave [2]]("+link+L")";VERIFY(portable::Copy{}.build(bad)==R::Ok);
+        bad.raw+=L"\n~~~\ntexto";VERIFY(portable::Copy{}.build(bad)==R::Unsupported);
+        bad.raw=L"| ![Ave]("+link+L") |";VERIFY(portable::Copy{}.build(bad)==R::Unsupported);
+        VERIFY(!portable::unpack("!!!!",onDisk) && !portable::unpack("A===",onDisk) && !portable::unpack("abc",onDisk));
+        // A real bitmap whose Base64 alone would force a large document into Source.
+        BITMAPFILEHEADER fh{};BITMAPINFOHEADER bi{};
+        bi.biSize=sizeof bi;bi.biWidth=768;bi.biHeight=512;bi.biPlanes=1;bi.biBitCount=24;bi.biCompression=BI_RGB;
+        fh.bfType=0x4d42;fh.bfOffBits=sizeof fh+sizeof bi;fh.bfSize=fh.bfOffBits+768*512*3;
+        std::string bitmap(fh.bfSize,'Q');
+        memcpy(bitmap.data(),&fh,sizeof fh);memcpy(bitmap.data()+sizeof fh,&bi,sizeof bi);
+        Document large;auto second=images::newName();
+        large.pictures={{link,std::make_shared<std::string>(bitmap),{}},{second,std::make_shared<std::string>(bytes),{}}};
+        large.raw=L"Portátil\n![Grande]("+link+L")\n![Icono]("+second+L")";
+        portable::Copy combined;
+        VERIFY(combined.build(large)==R::Ok && combined.file.pictures.size()==2 && combined.file.disk.size()>visualLimit);
+        VERIFY(combined.file.disk.find("image/bmp;base64,")!=std::string::npos);
+        VERIFY(writeCopy(combined,only)==R::Write && CreateDirectoryW(folder.c_str(),nullptr));
+        VERIFY(writeCopy(combined,only)==R::Ok && openFile(only));
+        VERIFY(doc().mode==Visual && doc().raw.size()<140 && doc().pictures.size()==2 && imageCount(editor)==2);
+        auto firstImage=[]()->Span{
+            for(auto& f:projection.spans)if(f.style==Image && f.imageW)return f;
+            return {};
+        };
+        auto pic=firstImage();
+        printf("Image %d x %d, dpi %d, stored column %d vs now %d\n",pic.imageW,pic.imageH,dpi,projection.imageColumn,images::column(editor));
+        VERIFY(pic.imageW==min(768,projection.imageColumn) && abs(pic.imageH*3-pic.imageW*2)<=2);
+        VERIFY(pic.show.size()==1 && projection.text.find(L"Grande")==wstring::npos && projection.text.find(L"Icono")==wstring::npos);
+        auto box=[](Span f){
+            POINTL origin{};send(editor,EM_POSFROMCHAR,reinterpret_cast<WPARAM>(&origin),f.show.a);
+            return RECT{origin.x,origin.y,origin.x+f.imageW,origin.y+f.imageH};
+        };
+        auto b=box(pic);
+        POINT center{(b.left+b.right)/2,(b.top+b.bottom)/2};
+        pictures::Hit info;
+        printf("Foto bounds %ld,%ld %ldx%ld (column %d)\n",b.left,b.top,b.right-b.left,b.bottom-b.top,images::column(editor));
+        VERIFY(pictures::hit(editor,center,info) && info.corner==-1);
+        VERIFY(pictures::hit(editor,{b.right-4,center.y},info) && info.corner==-1);
+        auto menu=pictures::sizes(50);
+        VERIFY(GetMenuState(menu,51,MF_BYCOMMAND)&MF_CHECKED);DestroyMenu(menu);
+        pictures::resize(pic,50);
+        auto half=firstImage();
+        VERIFY(half.imageW>0 && abs(half.imageW*2-pic.imageW)<=1 && imagePercent(doc().raw,half)==50);
+        VERIFY(doc().dirty && doc().raw.find(L"Grande|50%]")!=wstring::npos);
+        auto resized=doc().raw;
+        action(Undo);VERIFY(doc().raw==combined.file.raw && !doc().dirty && imageCount(editor)==2);
+        action(Redo);VERIFY(doc().raw==resized && imageCount(editor)==2);
+        for(int corner=0;corner<4;++corner){
+            auto f=firstImage();b=box(f);
+            auto middle=MAKELPARAM((b.left+b.right)/2,(b.top+b.bottom)/2);
+            send(editor,WM_LBUTTONDOWN,MK_LBUTTON,middle);send(editor,WM_LBUTTONUP,0,middle);
+            VERIFY(pictures::current(editor) && !pictures::drag.pane && doc().raw==resized);
+            if(!corner && GetEnvironmentVariableW(L"QILLQAY_SPLIT_CAPTURE",nullptr,0))
+                VERIFY(checkBackground(editor,L"esquinas.png"));
+            auto p=pictures::vertex(b,corner);
+            VERIFY(pictures::hit(editor,p,info) && info.corner==corner);
+            auto from=MAKELPARAM(p.x,p.y);
+            auto to=MAKELPARAM(p.x+(corner&1?1:-1)*f.imageW/2,p.y+(corner&2?1:-1)*f.imageH/2);
+            for(int cancel=1;cancel>=0;--cancel){
+                send(editor,WM_LBUTTONDOWN,MK_LBUTTON,from);
+                VERIFY(GetCapture()==editor && pictures::drag.pane==editor);
+                send(editor,WM_MOUSEMOVE,MK_LBUTTON,to);
+                auto anchor=pictures::vertex(b,3-corner);
+                auto fixed=pictures::vertex(pictures::drag.frame,3-corner);
+                VERIFY(pictures::drag.percent==75 && doc().raw==resized && fixed.x==anchor.x && fixed.y==anchor.y);
+                if(cancel){
+                    VERIFY(shortcut(VK_ESCAPE,false,false,false) && !pictures::selected.pane && GetCapture()!=editor);
+                    send(editor,WM_LBUTTONDOWN,MK_LBUTTON,middle);send(editor,WM_LBUTTONUP,0,middle);
+                }else send(editor,WM_LBUTTONUP,0,to);
+            }
+            VERIFY(!pictures::drag.pane && pictures::current(editor) && doc().raw.find(L"Grande|75%]")!=wstring::npos);
+            VERIFY(pictures::selected.span.imageW==firstImage().imageW);
+            VERIFY(shortcut(VK_ESCAPE,false,false,false) && !pictures::current(editor));
+            if(corner<3){action(Undo);VERIFY(doc().raw==resized);}
+        }
+        VERIFY(saveDoc(active) && files::read(only,onDisk));
+        VERIFY(onDisk.substr(onDisk.rfind("\n\n[qillqay-"))==combined.file.disk.substr(combined.file.disk.rfind("\n\n[qillqay-")));
+        action(Close);VERIFY(openFile(only) && imagePercent(doc().raw,firstImage())==75);
+        mode(Split);
+        VERIFY(firstImage().imageW<=images::column(editor) && imageCount(preview)==2);
+        mode(Split);
+        pictures::resize(firstImage(),0);
+        VERIFY(doc().raw==combined.file.raw && imageCount(editor)==2);
+        if(GetEnvironmentVariableW(L"QILLQAY_SPLIT_CAPTURE",nullptr,0))
+            VERIFY(checkBackground(editor,L"foto-auto.png"));
+        mode(Reader);VERIFY(imageCount(preview)==2 && *doc().pictures[0].bytes==bitmap && *doc().pictures[1].bytes==bytes);
+        VERIFY(saveDoc(active) && files::read(only,onDisk) && onDisk==combined.file.disk);
+        action(Close);VERIFY(DeleteFileW(only.c_str()) && RemoveDirectoryW(folder.c_str()));
+        // Over 16 MiB of images. Keep a new edit made during an in-flight
+        // save dirty, then save again before close and check the whole tail.
+        VERIFY(CreateDirectoryW(folder.c_str(),nullptr));
+        VERIFY(files::save(only,"",nullptr)==files::Ok && openFile(only));
+        mode(Source);
+        auto shared=std::make_shared<std::string>(bitmap);
+        wstring album=L"Nota\n";
+        for(int i=0;i<13;++i){
+            auto id=portable::newId();
+            doc().pictures.push_back({id,shared,{},"image/bmp"});
+            album+=L"![Paisaje]["+id+L"]\n";
+        }
+        replaceRange({0,0},album);
+        cfg.autosave=true;doc().changed=GetTickCount64()-3000;autosave();
+        VERIFY(writer && writer->target==&doc());
+        replaceRange({0,0},L"Después\n");
+        collectSave(true);
+        VERIFY(doc().dirty && !doc().blocked && doc().footer.size()>files::maxBytes && doc().disk.find("Nota")==0);
+        const char* cache=doc().footer.data();
+        doc().changed=GetTickCount64()-3000;autosave();
+        VERIFY(writer && canClose(active) && !writer && !doc().dirty && doc().footer.data()==cache);
+        VERIFY(files::matches(only,doc().disk,doc().footer));
+        auto actual=doc().raw;
+        action(Close);VERIFY(openFile(only) && doc().raw==actual && doc().pictures.size()==13);
+        VERIFY(doc().mode==Visual && imageCount(editor)==13 && doc().raw.size()<1024);
+        mode(Reader);VERIFY(imageCount(preview)==13);
+        mode(Source);
+        // A change only in the footer must still be detected byte for byte.
+        auto damagedTail=doc().footer;damagedTail[damagedTail.size()-8]='?';
+        VERIFY(files::save(only,doc().disk,&doc().disk,damagedTail,doc().footer)==files::Ok);
+        replaceRange({0,0},L"Otro texto\n");
+        doc().changed=GetTickCount64()-3000;autosave();
+        VERIFY(writer!=nullptr);collectSave(true);
+        VERIFY(doc().blocked && doc().dirty && files::matches(only,doc().disk,damagedTail));
+        doc().dirty=false;action(Close);
+        VERIFY(DeleteFileW(only.c_str()) && RemoveDirectoryW(folder.c_str()));
+        printf("Paneles, trece fotos, guardado en segundo plano y conflicto en Base64 OK.\n");
+        auto big=std::make_shared<std::string>(images::maxPng,'Q');
+        auto testId=portable::newId();
+        Attachment extra{testId,big,{},"image/png"};
+        auto markup=L"![Nueva]["+testId+L"]";
+        VERIFY(portable::fits(combined.file,{0,0},markup,extra));
+        combined.file.pictures[0].bytes=combined.file.pictures[1].bytes=big;
+        VERIFY(portable::fits(combined.file,{0,0},markup,extra));
+        for(int i=0;i<4;++i){
+            auto id=portable::newId();
+            combined.file.raw+=L"\n![Otra]["+id+L"]";
+            combined.file.pictures.push_back({id,big,{},"image/png"});
+        }
+        VERIFY(!portable::fits(combined.file,{0,0},markup,extra));
+        VERIFY(!portable::encode(combined.file,onDisk));
+        big->push_back('x');VERIFY(!portable::append(onDisk,combined.file.pictures[0],"\n"));
+        printf("Markdown portatil: imagenes independientes, BMP grande, lectura, edicion, limites y conflictos OK.\n");
+    }
+    return 0;
+}
+static int linkTests(int& tests){
+    {
+        using linkwindow::choose;
+        using linkwindow::Windows;
+        HWND a=win,b=surface(),third=GetDesktopWindow();
+        const Windows one{{a,11,L"Old"}},many{{a,11,L"Old"},{b,11,L"Second"}};
+        // The browser is already open. The launcher may be another process.
+        VERIFY(linkwindow::receiver({},37)==37 && linkwindow::receiver(one,37)==11);
+        VERIFY(linkwindow::receiver(many,37)==11);
+        VERIFY(linkwindow::receiver({{a,11,L"One"},{b,12,L"Two"}},37)==0);
+        auto section=wstring(L"file:///C:/Edit%20room/Review%20rehearsals.html#02");
+        auto quoted=L"\""+section+L"\"";
+        VERIFY(linkwindow::browserArgument(L"C:\\Apps\\Waterfox.exe",section,1)==L"-new-tab "+quoted);
+        VERIFY(linkwindow::browserArgument(L"C:\\Apps\\Firefox.exe",section,2)==L"-new-window "+quoted);
+        VERIFY(linkwindow::browserArgument(L"C:\\Apps\\Other.exe",section,1)==quoted);
+        VERIFY(linkwindow::browserArgument(L"waterfox.exe",L"https://example.org",1).empty());
+        VERIFY(linkwindow::browserArgument(L"waterfox.exe",L"C:\\notes.pdf",1).empty());
+        VERIFY(!choose(one,{},0,true));
+        VERIFY(!choose(one,one,0,false) && choose(one,one,0,true)==a);
+        VERIFY(!choose(many,many,11,true));
+        Windows sameTitle{{a,11,L"Rehearsal"}};
+        VERIFY(choose(sameTitle,sameTitle,37,true)==a);
+        VERIFY(linkwindow::browserUrl(section) && !linkwindow::browserUrl(L"C:\\notes.pdf"));
+        Windows changed=many;
+        changed.back().title=L"Rehearsal";
+        VERIFY(choose(many,changed,11,false)==b);
+        changed.front().title=L"Other";
+        VERIFY(!choose(many,changed,0,true));
+        changed.push_back({third,12,L"New"});
+        VERIFY(choose(many,changed,12,false)==third);
+        VERIFY(choose(one,many,0,false)==b);
+        auto token=linkwindow::sequence.load();
+        linkwindow::cancel();
+        VERIFY(linkwindow::sequence.load()!=token);
+    }
+    auto root=files::full(L"ctrl-clic-"+to_wstring(GetCurrentProcessId()));
+    auto source=root+L"\\origen.md",readme=root+L"\\LEEME.txt",second=root+L"\\Notas ñ.md";
+    auto page=root+L"\\Local page.html",shortPage=root+L"\\Local alias.HTM";
+    auto mark=wstring(L"[vinculo](https://example.org/watch?v=a(b)&id=42)\n\n[guía local](LEEME.txt) · [Calculator](Local%20page.html#cup)\n\n[Notas](Notas%20%C3%B1.md#otra-nota)\n\n[Volver](#ideas-al-margen)\n\n## Ideas al margen\n\n[Player](./Local%20page.html) [Alternate](<./Local alias.HTM>)\n");
+    std::string data;
+    VERIFY(files::encode(mark,data,{}) && CreateDirectoryW(root.c_str(),nullptr));
+    VERIFY(files::save(source,data,nullptr)==files::Ok && files::save(readme,"Guia",nullptr)==files::Ok &&
+           files::save(second,"# Otra nota\nContenido",nullptr)==files::Ok);
+    VERIFY(files::save(page,"<title>Sample</title>",nullptr)==files::Ok && files::save(shortPage,"",nullptr)==files::Ok);
+    VERIFY(links::type(page)==links::Type::External && links::type(shortPage)==links::Type::External);
+    VERIFY(links::html(page) && links::html(shortPage) && !links::html(page+L".exe"));
+    VERIFY(links::pageUrl(L"C:\\Día #1\\50%.html",L"?flavor=caf%C3%A9&n=2#taza fría")==
+           L"file:///C:/D%C3%ADa%20%231/50%25.html?flavor=caf%C3%A9&n=2#taza%20fr%C3%ADa");
+    VERIFY(links::pageUrl(L"C:\\index.htm",L"#one\" two\\")==
+           L"file:///C:/index.htm#one%22%20two%5C");
+    VERIFY(openFile(source));
+    // Encode the machine-specific folder (it can have Unicode and spaces).
+    auto localUrl=links::pageUrl(root,L"");
+    links::follow(L"Local%20alias.HTM?mode=check&v=2#part%201");
+    VERIFY(links::requested==localUrl+L"/Local%20alias.HTM?mode=check&v=2#part%201");
+    links::follow(localUrl+L"/Local%20page.html#section");
+    VERIFY(links::requested==localUrl+L"/Local%20page.html#section");
+    VERIFY(links::type(page+L".exe")==links::Type::Unsupported && links::type(page+L".lnk")==links::Type::Unsupported);
+    VERIFY(links::resolve(L"Notas%20%C3%B1.md",source)==second && links::resolve(L"LEEME.txt",L"").empty());
+    VERIFY(links::resolve(L"file:///"+second,source)==second && links::resolve(L"file://host/a.pdf",source).empty());
+    VERIFY(links::resolve(L"\\\\host\\share\\a.md",source).empty() && links::resolve(L"tel:123",source).empty());
+    VERIFY(links::resolve(L"%00a.txt",source).empty() && links::resolve(L"abc.txt:run.exe",source).empty());
+    VERIFY(links::destination(L"<Notas ñ.md> \"titulo\"")==L"Notas ñ.md" && links::destination(L"LEEME.txt \"Guía\"")==L"LEEME.txt");
+    VERIFY(links::web(L"HTTP://example.org") && !links::web(L"javascript:alert(1)") && !links::web(L"https:///"));
+    for(auto s:{L"a.exe",L"a.cmd",L"a.ps1",L"a.lnk",L"a.url",L"a.txt.bat",L"a.hta"})VERIFY(links::type(s)==links::Type::Unsupported);
+    VERIFY(links::type(L"a.PdF")==links::Type::External && links::type(L"a.MD")==links::Type::Text);
+    Document code;code.raw=L"~~~\n[test](bad.md)\n~~~\n`[code](bad.md)`\n";
+    Projection formatted;formatted.parse(code.raw);
+    for(auto mode:{Visual,Source,Reader})for(auto label:{L"test",L"code"})
+        VERIFY(links::locate(code,mode,formatted,int((mode==Source?code.raw:formatted.text).find(label)),true).empty());
+    auto where=[](HWND w,View label){
+        auto text=richText(w);auto i=text.find(label);
+        if(i==wstring::npos)return LPARAM(0);
+        POINTL a{};send(w,EM_POSFROMCHAR,reinterpret_cast<WPARAM>(&a),LPARAM(i+1));
+        return MAKELPARAM(a.x+1,a.y+6);
+    };
+    auto click=[&](HWND w,View label){
+        auto p=where(w,label);
+        send(w,WM_LBUTTONDOWN,MK_CONTROL|MK_LBUTTON,p);
+        send(w,WM_LBUTTONUP,MK_CONTROL,p);
+    };
+    for(auto view:{Visual,Source,Reader}){
+        mode(view);
+        auto h=surface();
+        auto p=where(h,L"vinculo");
+        VERIFY(p && !links::hit(h,{GET_X_LPARAM(p),GET_Y_LPARAM(p)},true).empty());
+        auto n=links::calls;
+        send(h,WM_LBUTTONDOWN,MK_CONTROL|MK_LBUTTON,p);
+        send(h,WM_LBUTTONUP,MK_CONTROL,MAKELPARAM(3,3));
+        VERIFY(links::calls==n && GetCapture()!=h);
+        click(h,L"vinculo");
+        VERIFY(links::calls==n+1 && links::requested==L"https://example.org/watch?v=a(b)&id=42" && doc().raw==mark && !doc().dirty);
+        send(h,WM_LBUTTONDOWN,MK_LBUTTON,p);send(h,WM_LBUTTONUP,0,p);
+        VERIFY(links::calls==n+1 && doc().path==source);
+        click(h,L"Player");VERIFY(links::calls==n+2 && links::requested==page && doc().path==source);
+        click(h,L"Alternate");VERIFY(links::calls==n+3 && links::requested==shortPage && !doc().dirty);
+        click(h,L"Calculator");
+        VERIFY(links::calls==n+4 && links::requested==localUrl+L"/Local%20page.html#cup" && !doc().dirty);
+        click(h,L"guía local");
+        VERIFY(doc().path==readme && doc().raw==L"Guia");
+        action(Close);VERIFY(doc().path==source);
+    }
+    mode(Visual);click(editor,L"Notas");
+    VERIFY(doc().path==second && doc().sel.a==0);action(Close);
+    click(editor,L"Volver");VERIFY(doc().sel.a>=int(mark.find(L"## Ideas")));
+    // The anchor brought the last heading to the top. Make the first
+    // paragraph visible again before sending real client coordinates.
+    POINT origin{};
+    ptr(editor,EM_SETSCROLLPOS,0,&origin);
+    mode(Split);
+    for(HWND w:{editor,preview}){
+        ptr(w,EM_SETSCROLLPOS,0,&origin);
+        auto p=where(w,L"vinculo");
+        VERIFY(!links::hit(w,{GET_X_LPARAM(p),GET_Y_LPARAM(p)},true).empty());
+    }
+    auto n=links::calls;
+    click(preview,L"vinculo");VERIFY(sidePane.right && links::calls==n+1);
+    click(editor,L"vinculo");VERIFY(!sidePane.right && links::calls==n+2);
+    mode(Split);VERIFY(!doc().dirty && doc().raw==mark);
+    action(Close);VERIFY(docs.size()==1 && doc().raw.empty());
+    VERIFY(DeleteFileW(page.c_str()) && DeleteFileW(shortPage.c_str()));
+    VERIFY(DeleteFileW(readme.c_str()) && DeleteFileW(second.c_str()) && DeleteFileW(source.c_str()) && RemoveDirectoryW(root.c_str()));
+    printf("Ctrl+clic: Visual, Markdown, Lectura, paneles, URL, anclas y archivos locales OK.\n");
+    return 0;
+}
+static int testTabMove(int& tests){
+    // Round trip the in-memory handoff, including data needed to save/undo
+    // a pasted image and the original bytes used for conflict detection.
+    Document src;
+    src.path=L"C:\\Notas\\día.md";src.raw=L"Hola 🌿\n";
+    src.dirty=true;src.blocked=true;src.mode=Source;src.sel={1,4};src.scroll={0,1234};
+    src.disk="Hola";src.footer="\n\n[example]: data:";
+    src.format.newline=L"\r\n";src.format.bom=true;src.format.endings={1,0,2};
+    auto bytes=std::make_shared<std::string>("p\0ng",4);
+    src.pictures.push_back({L"uno",bytes,L"imagenes","image/png"});
+    src.pictures.push_back({L"dos",{},L"local",""});
+    src.savedImages.push_back(L"uno");
+    src.history.push({4,L"",L" 🌿\n",{4,4},{8,8}},false);
+    src.history.push({8,L"",L"!",{8,8},{9,9}},false);
+    src.raw+=L"!";Range cursor{};
+    VERIFY(src.history.step(src.raw,cursor,false));
+    POINT pt{-1080,53};tabmove::Archive count;count.document(src,pt);
+    vector<unsigned char> data(count.pos);
+    tabmove::Archive out{data.data(),data.size()};out.document(src,pt);
+    POINT drop{};Document copy;
+    tabmove::Archive in{data.data(),data.size(),0,true};in.document(copy,drop);
+    VERIFY(in.pos==count.pos && out.pos==count.pos && pt.x==drop.x && pt.y==drop.y);
+    VERIFY(src.path==copy.path && copy.dirty && copy.blocked && copy.mode==Source && copy.sel.a==1 && copy.sel.b==4 && copy.scroll.y==1234);
+    VERIFY(src.raw==copy.raw && src.disk==copy.disk && src.footer==copy.footer && src.savedImages==copy.savedImages);
+    VERIFY(copy.format.bom && copy.format.newline==src.format.newline && copy.format.endings==src.format.endings);
+    VERIFY(copy.pictures.size()==2 && copy.pictures[0].bytes && *copy.pictures[0].bytes==*bytes && !copy.pictures[1].bytes && copy.pictures[1].folder==L"local");
+    VERIFY(copy.history.step(copy.raw,cursor,true) && copy.raw==src.raw+L"!");
+    VERIFY(copy.history.step(copy.raw,cursor,false) && copy.history.step(copy.raw,cursor,false) && copy.raw==L"Hola");
+    bool rejected=false;
+    try{Document bad;tabmove::Archive shortRead{data.data(),data.size()-1,0,true};shortRead.document(bad,pt);}
+    catch(const tabmove::BadPayload&){rejected=true;}
+    VERIFY(rejected && !tabmove::challenge(reinterpret_cast<WPARAM>(win),123));
+    VERIFY(docs.size()==1 && !sidePane.open() && doc().raw.empty());
+    auto one=&doc();action(New);auto two=&doc();action(New);auto three=&doc();
+    tabmove::localDrop(0,false,{false,3,0});
+    VERIFY(active==2 && &doc()==one && docs[0].get()==two && docs[1].get()==three);
+    tabmove::localDrop(1,false,{false,0,0});
+    VERIFY(active==0 && &doc()==three && docs[1].get()==two && docs[2].get()==one);
+    mode(Split);
+    tabmove::localDrop(1,false,{true,0,0});
+    VERIFY(sidePane.open() && sidePane.right && &doc()==two && groups[1].find(1)==0 && groups[0].find(1)<0);
+    tabmove::localDrop(1,true,{true,2,0});
+    VERIFY(groups[1].find(1)==1 && groups[0].find(2)>=0);
+    tabmove::localDrop(1,true,{false,0,0});
+    VERIFY(!sidePane.right && groups[0].find(1)==0 && groups[1].find(1)<0);
+    mode(Split);mode(Visual);replaceRange({0,0},L"Unsaved");
+    auto saved=doc().raw;auto before=docs.size();
+    VERIFY(!tabmove::transfer(active,false,win,{}) && docs.size()==before && doc().raw==saved && doc().dirty);
+    action(Undo);VERIFY(doc().raw.empty() && !doc().dirty);
+    action(Close);action(Close);action(Close);
+    VERIFY(docs.size()==1 && !sidePane.open() && !doc().dirty && doc().raw.empty());
+    printf("Tab move: reorder, split, rollback, attachments and history OK.\n");
+    return 0;
+}
+static int testOpenFromWindows(int& tests){
+    auto base=files::full(L"apertura-"+to_wstring(GetCurrentProcessId()));
+    auto a=base+L" día.MD",b=base+L" B.markdown";
+    VERIFY(shellopen::validPath(a) && shellopen::validPath(b));
+    VERIFY(!shellopen::validPath(L"relativo.md") && !shellopen::validPath(a+L".exe"));
+    VERIFY(GetFileAttributesW(a.c_str())==INVALID_FILE_ATTRIBUTES && GetFileAttributesW(b.c_str())==INVALID_FILE_ATTRIBUTES);
+    VERIFY(files::save(a,"first",nullptr)==files::Ok && files::save(b,"second",nullptr)==files::Ok);
+    bool automatic=cfg.autosave;cfg.autosave=false;
+    HWND from=CreateWindowExW(0,L"STATIC",L"",0,0,0,0,0,HWND_MESSAGE,nullptr,instance,nullptr);
+    VERIFY(from && SetPropW(from,shellopen::destination,win));
+    COPYDATASTRUCT data{shellopen::selectOnly,DWORD((a.size()+1)*sizeof(wchar_t)),a.data()};
+    auto request=[&](){return SendMessageW(win,WM_COPYDATA,reinterpret_cast<WPARAM>(from),reinterpret_cast<LPARAM>(&data));};
+    VERIFY(!request());
+    data.dwData=shellopen::selectOrAdd;
+    --data.cbData;VERIFY(!request());++data.cbData;
+    VERIFY(request() && request() && shellopen::pendingFiles.size()==1);
+    shellopen::process();
+    VERIFY(docs.size()==1 && doc().path==a && doc().raw==L"first");
+    mode(Source);replaceRange({5,5},L" edited");
+    auto first=&doc();
+    mode(Split);action(PaneNext);
+    VERIFY(sidePane.open() && sidePane.right);
+    shellopen::showPath(b);
+    VERIFY(docs.size()==2 && doc().path==b && sidePane.right && sidePane.index==0 && groups[0].find(1)<0);
+    action(PaneNext);VERIFY(!sidePane.right && &doc()==first && doc().dirty && doc().raw==L"first edited");
+    shellopen::showPath(b);
+    VERIFY(sidePane.right && doc().path==b && groups[0].find(1)<0 && docs.size()==2);
+    data.dwData=shellopen::selectOnly;VERIFY(request());shellopen::process();
+    VERIFY(&doc()==first && doc().dirty && doc().raw==L"first edited" && docs.size()==2);
+    mode(Split);mode(Source);action(Undo);
+    VERIFY(!doc().dirty && doc().raw==L"first");
+    action(Close);action(Close);VERIFY(docs.size()==1 && doc().path.empty());
+    RemovePropW(from,shellopen::destination);DestroyWindow(from);
+    VERIFY(DeleteFileW(a.c_str()) && DeleteFileW(b.c_str()));
+    cfg.autosave=automatic;
+    printf("Open from Windows: queue, paths, focus, panes, unsaved edits and undo OK.\n");
+    return 0;
+}
+static int tableViews(int& tests){
+    Config saved=cfg;int lang=uiLanguage;
+    RECT bounds{};GetWindowRect(win,&bounds);
+    auto resize=[](int width,int height){
+        SetWindowPos(win,nullptr,0,0,width,height,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
+        send(win,WM_TIMER,imageTimer);
+    };
+    auto path=files::full(L"perfil-tablas-"+to_wstring(GetCurrentProcessId())+L".ini");
+    VERIFY(GetFileAttributesW(path.c_str())==INVALID_FILE_ATTRIBUTES);
+    cfg.read(path);cfg.autosave=false;
+    VERIFY(!cfg.slideTables);
+    resize(px(1080),px(920));
+    mode(Visual);
+    const wstring table=L"| Script | Version | A header which needs a second line |\n"
+                        L"| --- | :---: | ---: |\n"
+                        L"| [01 · A test script](#01--a-test-script) | Perú | An entire question about the final rehearsal should fit in this cell. |\n"
+                        L"| A second script | B | LastCellWithAVeryLongUnbrokenWordIncludingAnAccentedLetterÁAndTheEnd |";
+    wstring example=table+L"\n\n## 01 · A test script\n\n"+table;
+    replaceRange({0,0},example,0,0);
+    auto current=[](HWND w)->tablas::Sheet&{return tablas::layoutFor(w).sheets.front();};
+    auto fit=[](HWND w){
+        int ok=0;
+        tablas::visibleSheets(w,[&](tablas::OnScreen& t){
+            if(t.sheet.extent()!=tablas::widthFor(w) || t.track().bottom)return false;
+            for(size_t j=t.first;j<t.end;++j){
+                if(t.rowY(j+1)-t.rowY(j)<t.sheet.heights[j-t.first]-1)return false;
+            }
+            ++ok;return true;
+        });
+        return ok>0;
+    };
+    auto w=surface();
+    VERIFY(tablas::layoutFor(w).sheets.size()==2 && fit(w));
+    // Compare pixels' row coordinates at the first paint with the final
+    // RichEdit positions. A resize timer or second paint would hide stale
+    // rectangles. Exercise both a new width and a wide-to-wide resize.
+    bool previouslyVisible=IsWindowVisible(win)!=FALSE;
+    if(!previouslyVisible)
+        SetWindowPos(win,nullptr,-30000,-30000,0,0,SWP_NOZORDER|SWP_NOACTIVATE|SWP_NOSIZE|SWP_SHOWWINDOW);
+    auto firstFrame=[&](int width){
+        auto control=surface();
+        auto prior=selection(control);
+        tablas::watchedPane=control;
+        tablas::paintedRows.clear();
+        SetWindowPos(win,nullptr,0,0,px(width),px(920),SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
+        UpdateWindow(control);
+        tablas::watchedPane=nullptr;
+        auto after=selection(control);
+        if(tablas::resized(control) || prior.a!=after.a || prior.b!=after.b ||
+           doc().raw!=example || !fit(control))return false;
+        vector<int> actual;
+        tablas::visibleSheets(control,[&](tablas::OnScreen& t){
+            for(size_t j=t.first;j<=t.end;++j)actual.push_back(t.rowY(j));
+            return true;
+        });
+        return !actual.empty() && actual==tablas::paintedRows;
+    };
+    for(int width:{1920,685,1040,1600,720,1080})VERIFY(firstFrame(width));
+    mode(Reader);
+    for(int width:{665,1920,1080})VERIFY(firstFrame(width));
+    mode(Visual);
+    if(!previouslyVisible){
+        ShowWindow(win,SW_HIDE);
+        SetWindowPos(win,nullptr,bounds.left,bounds.top,0,0,SWP_NOZORDER|SWP_NOACTIVATE|SWP_NOSIZE);
+    }
+    w=surface();
+    int tall=current(w).heights.back();
+    resize(px(675),px(920));
+    VERIFY(fit(w) && current(w).heights.back()>tall);
+    action(SlideTables);Config reloaded;reloaded.read(path);VERIFY(reloaded.slideTables);
+    auto prefs=preferencesMenu();
+    VERIFY((GetMenuState(prefs,SlideTables,MF_BYCOMMAND)&MF_CHECKED) && !(GetMenuState(prefs,WrapTables,MF_BYCOMMAND)&MF_CHECKED));
+    DestroyMenu(prefs);
+    VERIFY(current(w).heights.back()<tall && current(w).limit(tablas::widthFor(w))>0);
+    RECT grip{},bar{};POINT link{};int bottom=0;
+    tablas::visibleSheets(w,[&](tablas::OnScreen& t){
+        grip=t.thumb();bar=t.track();
+        link={t.area.left+px(18),t.rowY(t.first+2)+px(16)};bottom=t.rowY(t.end-1)+px(12);return false;
+    });
+    VERIFY(grip.right>grip.left && bar.bottom>bar.top);
+    int y=(grip.top+grip.bottom)/2;
+    send(w,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM((grip.left+grip.right)/2,y));
+    send(w,WM_MOUSEMOVE,MK_LBUTTON,MAKELPARAM(bar.right-1,y));
+    send(w,WM_LBUTTONUP,0,MAKELPARAM(bar.right-1,y));
+    VERIFY(!tablas::slider.pane && current(w).offset==current(w).limit(tablas::widthFor(w)));
+    VERIFY(tablas::layoutFor(w).sheets.back().offset==0);
+    int index=tablas::cellAt(w,{bar.right-px(12),bottom},-1);VERIFY(index>=0);
+    auto hit=tablas::locate(doc().raw,projection.caret(index));
+    VERIFY(hit.found && hit.row==2 && hit.col==2);
+    auto wheel=[](HWND pane,POINT pt,int delta){
+        ClientToScreen(pane,&pt);
+        send(surface(),WM_MOUSEWHEEL,MAKEWPARAM(MK_SHIFT,delta),MAKELPARAM(pt.x,pt.y));
+    };
+    wheel(w,link,20*WHEEL_DELTA);VERIFY(current(w).offset==0);
+    POINT screen=link;ClientToScreen(w,&screen);
+    send(w,WM_MOUSEHWHEEL,MAKEWPARAM(0,WHEEL_DELTA),MAKELPARAM(screen.x,screen.y));
+    VERIFY(current(w).offset>0);wheel(w,link,WHEEL_DELTA);
+    VERIFY(current(w).offset==0);
+    auto anchor=links::hit(w,link,true);
+    VERIFY(doc().raw.substr(anchor.a,anchor.size())==L"#01--a-test-script");
+    send(w,WM_LBUTTONDOWN,MK_CONTROL|MK_LBUTTON,MAKELPARAM(link.x,link.y));
+    send(w,WM_LBUTTONUP,MK_CONTROL,MAKELPARAM(link.x,link.y));
+    VERIFY(lineStart(doc().raw,doc().sel.a)==int(example.find(L"## 01")));
+    selectRange(w,{0,0});send(w,EM_SCROLLCARET);
+    mode(Split);auto peer=sidePane.window();
+    VERIFY(sidePane.open() && sidePane.mode==Reader && tablas::layoutFor(peer).sheets.size()==2);
+    auto area=tablas::areaFor(peer);POINT point{area.left+px(12),area.top+px(12)};
+    POINT before{},after{};ptr(peer,EM_GETSCROLLPOS,0,&before);
+    wheel(peer,point,-WHEEL_DELTA);ptr(peer,EM_GETSCROLLPOS,0,&after);
+    VERIFY(current(peer).offset>0 && current(surface()).offset==0 && before.y==after.y);
+    action(WrapTables);
+    VERIFY(fit(peer) && fit(surface()) && !current(peer).offset);
+    reloaded.read(path);VERIFY(!reloaded.slideTables);
+    mode(Split);mode(Reader);VERIFY(fit(surface()));
+    mode(Source);VERIFY(richText(surface())==example && doc().raw==example);
+    mode(Visual);action(Undo);VERIFY(doc().raw.empty());
+    // Inline styling must not alter the editable Markdown or a link's raw target.
+    const wstring rich=L"**Café** *cup* ~~old~~ ==new== \x60**raw**\x60 \\* [**Price**](a(b).md)";
+    tablas::CellText styled(rich);
+    VERIFY(styled.text()==L"Café cup old new **raw** * Price" && styled.links.size()==1);
+    auto url=styled.links[0].target;
+    VERIFY(rich.substr(url.a,url.size())==L"a(b).md" && styled.runs.front().flags==formato::Heavy);
+    VERIFY(styled.runs.back().flags==formato::Heavy && styled.runs.back().target.a==url.a);
+    for(auto flag:{formato::Slanted,formato::Crossed,formato::MonoFont,formato::Highlighted})
+        VERIFY(std::any_of(styled.runs.begin(),styled.runs.end(),[&](const auto& run){return (run.flags&flag)!=0;}));
+    VERIFY(tablas::CellText(L"***Both***").runs.front().flags==(formato::Heavy|formato::Slanted));
+    VERIFY(tablas::CellText(L"Cost * 5 and **unfinished").text()==L"Cost * 5 and **unfinished");
+    VERIFY(tablas::CellText(L"**S/9.90**").text()==L"S/9.90");
+    VERIFY(tablas::CellText(L"one\\|two").text()==L"one|two");
+    const wstring grid=L"| Name | Price |\n| --- | ---: |\n| **Café cup** | **S/9.90** |";
+    const wstring headings=L"# First\n\n"+grid+L"\n\n## Second\n\n"+grid+L"\n\nPlain text.";
+    Projection printed;printed.parse(headings);
+    int tables=0;
+    tablas::blocks(printed,[&](size_t first,size_t end,size_t){
+        if(end-first==3 && printed.spans[first+1].target.a)++tables;
+        return true;
+    });
+    VERIFY(tables==2);
+    VERIFY(pdf::uri(L"javascript:alert(1)",L"",L"").empty());
+    VERIFY(pdf::uri(L"https://example.org/path?q=a&b=b",L"",L"")=="https://example.org/path?q=a&b=b");
+    resize(px(1080),px(920));action(WrapTables);
+    replaceRange({0,0},headings,0,0);
+    auto testPane=surface();
+    bool wasVisible=IsWindowVisible(win)!=FALSE;
+    if(!wasVisible)SetWindowPos(win,nullptr,-30000,-30000,0,0,SWP_NOZORDER|SWP_NOACTIVATE|SWP_NOSIZE|SWP_SHOWWINDOW);
+    UpdateWindow(win);
+    // Establish a painted frame even for the off-screen validation window.
+    RedrawWindow(testPane,nullptr,nullptr,RDW_INVALIDATE|RDW_UPDATENOW);
+    VERIFY(!tablas::layoutFor(testPane).layoutPending);
+    auto rows=[&](){
+        vector<int> pos;
+        tablas::visibleSheets(testPane,[&](tablas::OnScreen& t){
+            pos.push_back(t.top);pos.push_back(t.bottom);return true;
+        });
+        return pos;
+    };
+    auto initial=rows();
+    VERIFY(initial.size()==4);
+    for(int i=0;i<12;++i){
+        int raw=i%2?2:int(headings.find(L"Second"));
+        int pos=projection.visible(raw);
+        selectRange(testPane,{pos,pos});ValidateRect(testPane,nullptr);
+        auto kept=tablas::gridsKept;
+        syncLive();
+        VERIFY(doc().raw==headings && rows()==initial && tablas::gridsKept==kept+2);
+        VERIFY(projection.live.a==lineStart(headings,raw));
+    }
+    auto areaNow=tablas::areaFor(testPane);
+    RECT dirtyGrid{areaNow.left,initial[0],areaNow.right,initial[1]};
+    ValidateRect(testPane,nullptr);InvalidateRect(testPane,&dirtyGrid,FALSE);
+    VERIFY(tablas::cleanGrids(testPane).size()==1);
+    auto countBefore=tablas::gridsPainted;
+    UpdateWindow(testPane);
+    VERIFY(tablas::gridsPainted==countBefore+1);
+    SetFocus(testPane);
+    auto clickGrid=[&](POINT pt){
+        auto loc=MAKELPARAM(pt.x,pt.y);
+        send(testPane,WM_LBUTTONDOWN,MK_LBUTTON,loc);send(testPane,WM_LBUTTONUP,0,loc);
+        remember();
+    };
+    auto r=tablas::areaFor(testPane);
+    POINT blank{(r.left+r.right)/2+px(15),initial[1]-px(16)};
+    auto price=int(headings.find(L"S/9.90"));
+    auto firstPrice=tablas::cellHit(testPane,blank);
+    VERIFY(firstPrice.index==projection.visible(price) && firstPrice.caret.x>r.right-px(120));
+    clickGrid(blank);
+    VERIFY(doc().sel.a==price && doc().sel.empty());
+    if(GetFocus()==testPane){
+        POINT pos{};VERIFY(GetCaretPos(&pos) && pos.x==firstPrice.caret.x && pos.y==firstPrice.caret.y);
+    }
+    clickGrid({r.right-2,blank.y});
+    VERIFY(doc().sel.a==price+6);
+    send(testPane,WM_KEYDOWN,VK_RIGHT,1);remember();
+    VERIFY(doc().sel.a==int(headings.find(L"\n\n##"))+1);
+    clickGrid(blank);
+    send(testPane,WM_KEYDOWN,VK_UP,1);remember();
+    VERIFY(doc().sel.a==int(headings.find(L"Price")));
+    send(testPane,WM_KEYDOWN,VK_DOWN,1);remember();
+    VERIFY(doc().sel.a==price);
+    send(testPane,WM_KEYDOWN,VK_LEFT,1);remember();
+    VERIFY(doc().sel.a==int(headings.find(L"Café cup"))+8);
+    send(testPane,WM_KEYDOWN,VK_RIGHT,1);remember();
+    VERIFY(doc().sel.a==price);
+    send(testPane,WM_KEYDOWN,VK_BACK,1);send(testPane,WM_CHAR,VK_BACK,1);
+    VERIFY(doc().raw==headings);
+    send(testPane,WM_CHAR,'7',1);finishTyping();
+    auto changed=headings;changed.insert(price,1,'7');
+    VERIFY(doc().raw==changed);
+    action(Undo);VERIFY(doc().raw==headings);
+    printf("Table caret at aligned text, key navigation and cell typing OK\n");
+    if(!wasVisible){
+        ShowWindow(win,SW_HIDE);
+        SetWindowPos(win,nullptr,bounds.left,bounds.top,0,0,SWP_NOZORDER|SWP_NOACTIVATE|SWP_NOSIZE);
+    }
+    mode(Source);VERIFY(richText(surface())==headings);
+    mode(Visual);action(Undo);VERIFY(doc().raw.empty());
+    // Mixed text, repeated destinations and wrapped labels must map to
+    // exactly their own target. Gaps and other text must remain inert.
+    const wstring mixed=L"[Alpha](https://example.org/a) and [Beta](https://example.org/b(2)) end";
+    tablas::CellText cell(mixed);
+    VERIFY(cell.text()==L"Alpha and Beta end" && cell.links.size()==2);
+    VERIFY(tablas::CellText(L"\x60[code](url)\x60 \\[escaped](url) ![image](url)").links.empty());
+    VERIFY(tablas::CellText(L"prefix [broken](url").links.empty());
+    const wstring note=L"| Name | Link |\n| --- | --- |\n| **"+mixed+L"** | [*An unusually long label that needs several lines in this narrow column*](https://example.org/long) |";
+    replaceRange({0,0},note,0,0);
+    for(auto kind:{Visual,Reader}){
+        mode(kind);
+        for(bool horizontal:{false,true}){
+            action(horizontal?SlideTables:WrapTables);
+            auto pane=surface();
+            int clicks=0,gaps=0,pieces=0;
+            tablas::visibleSheets(pane,[&](tablas::OnScreen& t){
+                auto row=t.first+2;
+                auto dc=GetDC(pane);
+                {
+                    tablas::PaintFonts fonts(dc);
+                    int step=fonts.choose(false);
+                    vector<View> parts;
+                    auto cells=tablas::cellsOf(t.file,t.view.spans[row]);
+                    for(int c=0;c<2;++c){
+                        if(c && horizontal)tablas::slide(pane,t.sheet,t.sheet.extent());
+                        tablas::CellText value(cells[c]);
+                        tablas::cellRuns(fonts,t,t.rowY(row),t.rowBottom(row),c,value,step,parts,[&](View part,RECT box,Range target,unsigned){
+                            POINT p{(box.left+box.right)/2,(box.top+box.bottom)/2};
+                            if(!PtInRect(&t.area,p))return;
+                            auto actual=links::hit(pane,p,true);
+                            if(target.empty()){
+                                if(actual.empty())++gaps;
+                                return;
+                            }
+                            auto n=links::calls;
+                            send(pane,WM_LBUTTONDOWN,MK_CONTROL|MK_LBUTTON,MAKELPARAM(p.x,p.y));
+                            send(pane,WM_LBUTTONUP,MK_CONTROL,MAKELPARAM(p.x,p.y));
+                            auto dest=c?L"https://example.org/long":part==L"Alpha"?L"https://example.org/a":L"https://example.org/b(2)";
+                            if(links::calls==n+1 && links::requested==dest && note.substr(actual.a,actual.size())==dest){
+                                if(c)++pieces;else ++clicks;
+                            }
+                        });
+                    }
+                }
+                ReleaseDC(pane,dc);return false;
+            });
+            VERIFY(clicks==2 && gaps==2 && (horizontal?pieces==1:pieces>=2));
+        }
+    }
+    mode(Source);
+    auto linkRange=links::locate(doc(),Source,projection,int(note.find(L"Beta")),true);
+    VERIFY(note.substr(linkRange.a,linkRange.size())==L"https://example.org/b(2)");
+    VERIFY(richText(surface())==note && doc().raw==note);
+    mode(Visual);action(Undo);VERIFY(doc().raw.empty());
+    VERIFY(DeleteFileW(path.c_str()));cfg=saved;uiLanguage=lang;
+    resize(bounds.right-bounds.left,bounds.bottom-bounds.top);render();
+    printf("Tablas: ajuste, desplazamiento, enlaces, dos paneles y preferencias OK\n");
+    return 0;
+}
+// Cover first launch on a private profile, the actual toolbar hit targets,
+// and read-only help. The popup is closed only in this validation process.
+static int startupIcons(int& tests,bool capture){
+    auto original=cfg;
+    int lang=uiLanguage;
+    auto ini=files::full(L"arranque-"+to_wstring(GetCurrentProcessId())+L".ini");
+    VERIFY(GetFileAttributesW(ini.c_str())==INVALID_FILE_ATTRIBUTES);
+    cfg=Config{};cfg.read(ini);uiLanguage=0;
+    cfg.select(themes::classicDark);appearance();render();
+    auto draft=[](){return !doc().guide && doc().mode==Visual && editable(surface()) &&
+        doc().raw.empty() && !doc().dirty && !(GetWindowLongW(surface(),GWL_STYLE)&ES_READONLY);};
+    auto guide=[](){return doc().guide && doc().mode==Reader && !editable(surface()) &&
+        (GetWindowLongW(surface(),GWL_STYLE)&ES_READONLY);};
+    auto click=[](int id){
+        auto dc=CreateCompatibleDC(nullptr);drawChrome(dc,px(1500),px(680),true);DeleteDC(dc);
+        for(const auto& hit:hits)if(hit.id==id){
+            auto r=hit.r;
+            POINT p{(r.left+r.right)/2,(r.top+r.bottom)/2};
+            if(hitAt(p)!=id)return false;
+            send(win,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(p.x,p.y));
+            send(win,WM_LBUTTONUP,0,MAKELPARAM(p.x,p.y));return true;
+        }
+        return false;
+    };
+    // Each symbol has its own nonempty drawing even without any font.
+    for(int n:{16,20,24,32}){
+        vector<vector<BYTE>> seen;
+        for(int i=0;i<int(symbols::Icon::Count);i++){
+            symbols::Mask mask;
+            VERIFY(mask.build(symbols::Icon(i),n));
+            VERIFY(std::count_if(mask.alpha.begin(),mask.alpha.end(),[](BYTE v){return v>32;})>=n);
+            VERIFY(std::find(seen.begin(),seen.end(),mask.alpha)==seen.end());
+            seen.push_back(std::move(mask.alpha));
+        }
+    }
+    VERIFY(docs.size()==1 && draft());
+    quick::checkDialog=[](HWND h){PostMessageW(h,WM_CLOSE,0,0);};
+    VERIFY(firstGuide(L"001") && !firstGuide(L"001") && docs.size()==2 && draft());
+    quick::checkDialog=nullptr;
+    if(capture){
+        for(int scale:{96,120,144,192}){
+            auto old=dpi;dpi=scale;fonts(true);
+            for(int light:{0,1}){
+                cfg.select(light?themes::classicLight:themes::classicDark);appearance();
+                auto file=L"barra-"+to_wstring(scale)+(light?L"-clara.png":L"-oscura.png");
+                VERIFY(previewPng(file.c_str(),px(1100),px(90),[](HDC dc){
+                    rect(dc,{0,0,px(1100),px(90)},pal.bg);drawChrome(dc,px(1100),px(640),true);
+                }));
+            }
+            dpi=old;fonts(true);
+        }
+    }
+    action(Guide);VERIFY(guide());
+    const auto help=doc().raw;
+    for(auto kind:{Source,Visual}){
+        mode(kind);VERIFY(guide() && doc().raw==help && !doc().dirty);
+    }
+    for(int language:{0,1,2}){
+        changeLanguage(language,false);
+        VERIFY(guide() && doc().pictures.size()==2 && doc().pictures[1].name==L"barra.png");
+        VERIFY(std::count_if(projection.spans.begin(),projection.spans.end(),
+            [](const Span& f){return f.style==Image && f.imageW>0;})==2);
+        if(capture){
+            auto file=L"leyenda-"+to_wstring(GetCurrentProcessId())+L"-"+to_wstring(language)+L".png";
+            VERIFY(files::save(file,*doc().pictures[1].bytes,nullptr)==files::Ok);
+            if(!language)VERIFY(checkBackground(surface(),L"ayuda-visual.png"));
+        }
+        VERIFY(click(New) && draft());action(Close);VERIFY(guide());
+        VERIFY(shortcut('N',true,false,false) && draft());action(Close);VERIFY(guide());
+    }
+    mode(Split);
+    for(int side:{0,1}){
+        activatePane(side!=0);VERIFY(guide());
+        VERIFY(click(PaneNew+side) && draft() && sidePane.right==(side!=0));
+        mode(Source);
+        VERIFY(click(PaneNew+side) && draft());
+        action(Close);VERIFY(doc().mode==Source);
+        action(Close);VERIFY(guide());
+    }
+    mode(Split);VERIFY(guide());action(Close);VERIFY(docs.size()==1 && draft());
+    for(auto kind:{Source,Reader,Visual}){
+        mode(kind);VERIFY(click(New) && draft());action(Close);VERIFY(doc().mode==kind);
+    }
+    quick::checkDialog=[](HWND h){HELPINFO info{};info.cbSize=sizeof info;ptr(h,WM_HELP,0,&info);};
+    VERIFY(firstGuide(L"002") && guide());quick::checkDialog=nullptr;
+    action(Close);VERIFY(docs.size()==1 && draft());
+    VERIFY(DeleteFileW(ini.c_str()));
+    uiLanguage=lang;cfg=original;appearance();render();
+    printf("Inicio en Visual, ayuda de solo lectura, idiomas y nuevas pestanas en ambos paneles OK.\n");
+    return 0;
+}
+int validate(){
+    // Optional read-only test: check points across a local HTML link in a
+    // supplied note. links::external only records the URL in this build.
+    if(GetEnvironmentVariableW(L"QILLQAY_LINK_HIT",nullptr,0)){
+        wchar_t file[2048]{},url[2048]{};
+        GetEnvironmentVariableW(L"QILLQAY_LINK_HIT",file,2048);
+        GetEnvironmentVariableW(L"QILLQAY_LINK_EXPECT",url,2048);
+        cfg.autosave=false;
+        if(!openFile(file))return 2;
+        Projection clean;clean.parse(doc().raw);
+        int total=0,miss=0;
+        for(auto f:clean.spans){
+            if(f.style!=Link || f.inside.empty())continue;
+            auto target=links::destination(doc().raw.substr(f.target.a,f.target.size()));
+            auto tail=target.find_first_of(L"?#");
+            if(tail==wstring::npos || !links::html(target.substr(0,tail)))continue;
+            auto dest=links::pageUrl(links::resolve(target.substr(0,tail),file),target.substr(tail));
+            if(dest!=url)continue;
+            for(int width:{1100,1920,760,580}){
+                SetWindowPos(win,nullptr,0,0,width,810,SWP_NOZORDER|SWP_NOACTIVATE);
+                for(auto view:{Visual,Source,Reader}){
+                    mode(view);auto w=surface();
+                    auto at=[&](int raw){POINTL p{};auto pos=view==Source?raw:projection.visible(raw);send(w,EM_POSFROMCHAR,reinterpret_cast<WPARAM>(&p),pos);return p;};
+                    auto first=at(f.inside.a);POINT scroll{};
+                    ptr(w,EM_GETSCROLLPOS,0,&scroll);scroll.y=max(0L,scroll.y+first.y-180);
+                    ptr(w,EM_SETSCROLLPOS,0,&scroll);
+                    int count=0,bad=0;
+                    for(int i=f.inside.a;i<f.inside.b;++i){
+                        auto a=at(i),b=at(i+1);int advance=b.y==a.y && b.x>a.x?b.x-a.x:6;
+                        for(int x:{1,advance/2,advance-1})for(int y:{3,10,16}){
+                            auto spot=MAKELPARAM(a.x+x,a.y+y);
+                            auto n=links::calls;
+                            send(w,WM_LBUTTONDOWN,MK_CONTROL|MK_LBUTTON,spot);
+                            send(w,WM_LBUTTONUP,MK_CONTROL,spot);
+                            ++count;
+                            if(links::calls!=n+1 || links::requested!=url){
+                                if(bad<3)printf("miss at char %d x %d y %d calls %d\n",i-f.inside.a,x,y,links::calls-n);
+                                ++bad;
+                            }
+                        }
+                    }
+                    printf("width %d mode %d samples %d misses %d\n",width,int(view),count,bad);fflush(stdout);
+                    total+=count;miss+=bad;
+                }
+            }
+        }
+        printf("hits %d/%d\n",total-miss,total);
+        return !total||miss?3:0;
+    }
+    if(GetEnvironmentVariableW(L"QILLQAY_PDF_SPEED",nullptr,0)){
+        int tests=0;cfg=Config{};cfg.select(5);cfg.autosave=false;uiLanguage=0;appearance();
+        VERIFY(openFile(files::full(L"sample.md")));
+        pdf::Job sample;sample.colors=pal;sample.title=L"Sample";sample.themed=true;
+        sample.copy.raw=doc().raw;sample.copy.path=doc().path;sample.copy.pictures=doc().pictures;
+        sample.face=cfg.face;sample.size=cfg.fontSize;
+        if(GetEnvironmentVariableW(L"QILLQAY_PDF_LONG",nullptr,0)){
+            sample.copy.raw.clear();
+            for(int i=0;i<10000;++i)sample.copy.raw+=L"One two **three** four five six seven eight nine ten.\n";
+        }
+        printf("PDF benchmark %zu UTF16 units\n",sample.copy.raw.size());
+        pdf::checkOptions=[](HWND h){
+            static int stage=0;
+            static double visibleMs=-1;
+            static LARGE_INTEGER started{},freq{};
+            QueryPerformanceFrequency(&freq);QueryPerformanceCounter(&started);
+            SetTimer(h,9,120000,[](HWND wnd,UINT,UINT_PTR,DWORD){EndDialog(wnd,IDCANCEL);});
+            SetTimer(h,8,10,[](HWND wnd,UINT,UINT_PTR,DWORD){
+                auto& v=*reinterpret_cast<pdf::Dialog*>(GetWindowLongPtrW(wnd,DWLP_USER));
+                if(!v.visible || !v.image.w)return;
+                if(visibleMs<0){
+                    UpdateWindow(v.item(pdf::canvas));GdiFlush();
+                    LARGE_INTEGER visible;QueryPerformanceCounter(&visible);
+                    visibleMs=(visible.QuadPart-started.QuadPart)*1000.0/freq.QuadPart;
+                }
+                if(!v.ready)return;
+                LARGE_INTEGER t;QueryPerformanceCounter(&t);
+                printf("step %d %.1f ms page %d paper %d left %d total %.1f ms %d pages\n",stage,visibleMs,v.page,v.job.layout.paper,v.job.layout.margin[2],(t.QuadPart-started.QuadPart)*1000.0/freq.QuadPart,v.job.proof->marks.page);
+                fflush(stdout);visibleMs=-1;
+                QueryPerformanceCounter(&started);
+                switch(stage++){
+                case 0: SetDlgItemTextW(wnd,pdf::firstMargin+2,L"19");break;
+                case 1: SetDlgItemTextW(wnd,pdf::firstMargin+2,L"21.5");break;
+                case 2: SetDlgItemTextW(wnd,pdf::firstMargin,L"13");break;
+                case 3: v.select(pdf::paperList,0);send(wnd,WM_COMMAND,MAKEWPARAM(pdf::paperList,CBN_SELCHANGE),0);break;
+                case 4: v.select(pdf::paperList,4);send(wnd,WM_COMMAND,MAKEWPARAM(pdf::paperList,CBN_SELCHANGE),0);break;
+                case 5: v.select(pdf::paperList,1);send(wnd,WM_COMMAND,MAKEWPARAM(pdf::paperList,CBN_SELCHANGE),0);break;
+                case 6: v.select(pdf::orientationList,1);send(wnd,WM_COMMAND,MAKEWPARAM(pdf::orientationList,CBN_SELCHANGE),0);break;
+                case 7: send(wnd,WM_COMMAND,pdf::next,0);break;
+                case 8:
+                    if(v.page!=2){EndDialog(wnd,IDCANCEL);return;}
+                    SetDlgItemTextW(wnd,pdf::firstMargin,L"12");
+                    v.tick();
+                    for(int n=14;n<=32;++n)SetDlgItemTextW(wnd,pdf::firstMargin,to_wstring(n).c_str());
+                    break;
+                default:
+                    if(v.page!=2 || v.job.layout.margin[0]!=320 || !v.job.proof ||
+                       v.job.proof->pages.size()!=size_t(v.job.proof->marks.page)){
+                        EndDialog(wnd,IDCANCEL);return;
+                    }
+                    send(wnd,WM_COMMAND,IDOK,0);
+                }
+            });
+        };
+        VERIFY(pdf::options(sample));pdf::checkOptions=nullptr;
+        VERIFY(sample.layout.landscape && sample.layout.margin[2]==215);
+        return 0;
+    }
+    if(GetEnvironmentVariableW(L"QILLQAY_PDF_GRID",nullptr,0)){
+        int tests=0;cfg=Config{};cfg.select(5);cfg.autosave=false;uiLanguage=0;appearance();
+        VERIFY(openFile(files::full(L"sample.md")));
+        pdf::Job sample;sample.colors=pal;sample.title=L"Sample";
+        sample.copy.raw=L"# Preview only\n\n"+doc().raw;
+        sample.copy.path=doc().path;sample.copy.pictures=doc().pictures;
+        sample.face=cfg.face;sample.size=cfg.fontSize;
+        pdf::checkOptions=[](HWND h){
+            static int stage=0;
+            stage=0;
+            SetTimer(h,9,60000,[](HWND wnd,UINT,UINT_PTR,DWORD){EndDialog(wnd,IDCANCEL);});
+            SetTimer(h,8,80,[](HWND wnd,UINT,UINT_PTR,DWORD){
+                auto& view=*reinterpret_cast<pdf::Dialog*>(GetWindowLongPtrW(wnd,DWLP_USER));
+                if(!view.ready)return;
+                if(!view.image.w || !view.job.proof || view.job.proof->marks.page<2){EndDialog(wnd,IDCANCEL);return;}
+                RECT r{};GetClientRect(wnd,&r);
+                auto file=L"export"+to_wstring(stage)+L".png";
+                previewPng(file.c_str(),r.right,r.bottom,[&](HDC dc){
+                    RECT outer{};GetWindowRect(wnd,&outer);POINT origin{};ClientToScreen(wnd,&origin);
+                    SetViewportOrgEx(dc,outer.left-origin.x,outer.top-origin.y,nullptr);
+                    send(wnd,WM_PRINT,reinterpret_cast<WPARAM>(dc),PRF_CHILDREN|PRF_CLIENT|PRF_ERASEBKGND);
+                });
+                printf("Preview %d: page %d of %d\n",stage,view.page,view.job.proof->marks.page);
+                switch(stage++){
+                case 0:
+                    send(wnd,WM_COMMAND,pdf::next,0);
+                    break;
+                case 1:
+                    if(view.page!=2){EndDialog(wnd,IDCANCEL);return;}
+                    SetDlgItemTextW(wnd,pdf::firstMargin,L"350");
+                    if(IsWindowEnabled(view.item(IDOK))){EndDialog(wnd,IDCANCEL);return;}
+                    SetDlgItemTextW(wnd,pdf::firstMargin,L"23,5");
+                    SetDlgItemTextW(wnd,pdf::firstMargin+1,L"15");
+                    SetDlgItemTextW(wnd,pdf::firstMargin+2,L"35");
+                    SetDlgItemTextW(wnd,pdf::firstMargin+3,L"9.5");
+                    view.select(pdf::paperList,0);view.select(pdf::orientationList,1);
+                    SendDlgItemMessageW(wnd,pdf::themeCheck,BM_CLICK,0,0);
+                    SendDlgItemMessageW(wnd,pdf::numberCheck,BM_CLICK,0,0);
+                    break;
+                case 2:
+                    if(view.page!=2){EndDialog(wnd,IDCANCEL);return;}
+                    view.select(pdf::zoomList,1);
+                    send(wnd,WM_COMMAND,MAKEWPARAM(pdf::zoomList,CBN_SELCHANGE),0);
+                    break;
+                default:
+                    send(wnd,WM_COMMAND,IDOK,0);
+                }
+            });
+        };
+        VERIFY(pdf::options(sample));pdf::checkOptions=nullptr;
+        VERIFY(sample.layout.paper==0 && sample.layout.landscape && sample.numbers && sample.themed);
+        VERIFY(sample.layout.margin[0]==235 && sample.layout.margin[3]==95);
+        VERIFY(sample.proof && sample.proof->marks.page>=2);
+        sample.path=files::full(L"proof.pdf");
+        cfg.file=files::full(L"pdf-"+to_wstring(GetCurrentProcessId())+L".ini");
+        VERIFY(pdf::start(std::make_unique<pdf::Job>(std::move(sample))));
+        VERIFY(WaitForSingleObject(pdf::thread,30000)==WAIT_OBJECT_0);
+        DWORD proofResult;VERIFY(pdf::done(proofResult) && proofResult==pdf::Success);
+        auto saved=pdf::Layout::load(cfg.file);
+        VERIFY(saved.paper==0 && saved.landscape && saved.margin[0]==235 && saved.margin[2]==350);
+        VERIFY(DeleteFileW(cfg.file.c_str()));cfg.file.clear();
+        for(int i=0;i<4;++i){
+            if(i==2){
+                action(New);
+                doc().raw=L"# Primera\n[Salta](#segunda) y [web](https://example.org/path?q=1&b=2) y [nota](./nota.md)\n\n"
+                    L"| Lugar | Costo | Texto |\n|---|---:|:---:|\n";
+                for(int row=0;row<72;++row)doc().raw+=L"| **Fila "+to_wstring(row)+
+                    L"** | *S/19.95* | [Enlace que tiene que pasar a otra línea](https://example.org/test) |\n";
+                doc().raw+=L"| Larga | uno | "+wstring(4200,L'X')+L" ENDLONG |\n\n# Segunda\n[Volver](#primera)\n";
+                doc().path=files::full(L"stress.md");render();
+            }
+            if(i==3)userGuide(false);
+            auto path=files::full(L"grid"+to_wstring(i)+L".pdf");
+            exportPdf(path,i!=1,i!=1,i==2);
+            VERIFY(pdf::thread && WaitForSingleObject(pdf::thread,60000)==WAIT_OBJECT_0);
+            DWORD result;VERIFY(pdf::done(result));KillTimer(win,pdfTimer);
+            printf("PDF %d status %lu\n",i,result);
+            VERIFY(result==pdf::Success && pdf::complete(path));
+        }
+        return 0;
+    }
+    if(GetEnvironmentVariableW(L"QILLQAY_APARIENCIA",nullptr,0)){
+        int tests=0;cfg=Config{};cfg.file=files::full(L"apariencia-test.ini");uiLanguage=0;
+        VERIFY(GetFileAttributesW(cfg.file.c_str())==INVALID_FILE_ATTRIBUTES);
+        cfg.select(5);appearance();render();
+        themes::checkEditor=[](HWND h){
+            auto s=reinterpret_cast<themes::Studio*>(GetWindowLongPtrW(h,DWLP_USER));
+            RECT r{};GetClientRect(h,&r);
+            previewPng(L"studio.png",r.right,r.bottom,[&](HDC dc){
+                s->paint(dc);
+                RECT outer{};GetWindowRect(h,&outer);POINT origin{};ClientToScreen(h,&origin);
+                SetViewportOrgEx(dc,outer.left-origin.x,outer.top-origin.y,nullptr);
+                send(h,WM_PRINT,reinterpret_cast<WPARAM>(dc),PRF_CHILDREN|PRF_CLIENT);
+            });
+            EndDialog(h,0);
+        };
+        action(EditTheme);themes::checkEditor=nullptr;
+        VERIFY(doc().raw.empty() && cfg.current==5);
+        quick::checkDialog=[](HWND h){PostMessageW(h,WM_CLOSE,0,0);};
+        VERIFY(firstGuide(L"100") && doc().mode==Visual && !firstGuide(L"100"));quick::checkDialog=nullptr;
+        action(Guide);VERIFY(doc().guide && doc().mode==Reader);
+        checkBackground(surface(),L"ayuda.png");
+        printf("Guide %zu chars, %zu pictures\n",doc().raw.size(),doc().pictures.size());
+        for(int j=0;j<2;j++){
+            auto path=files::full(j?L"tema.pdf":L"blanco.pdf");
+            VERIFY(GetFileAttributesW(path.c_str())==INVALID_FILE_ATTRIBUTES);
+            exportPdf(path,j==1);
+            VERIFY(pdf::thread && WaitForSingleObject(pdf::thread,30000)==WAIT_OBJECT_0);
+            DWORD result;
+            VERIFY(pdf::done(result) && result==pdf::Success);
+            KillTimer(win,pdfTimer);VERIFY(pdf::complete(path));
+        }
+        VERIFY(DeleteFileW(cfg.file.c_str()));
+        printf("UI and PDF sample OK.\n");return 0;
+    }
+    if(isolated)return nativePictures();
+    if(GetEnvironmentVariableW(L"QILLQAY_LINK_SAMPLE",nullptr,0)){
+        // Optional check using an isolated copy of a real note and its local files.
+        int tests=0;
+        VERIFY(openFile(L"..\\Prueba.md"));
+        auto initial=doc().raw;auto path=doc().path;
+        auto spans=projection.spans;
+        int local=0,web=0;
+        for(auto f:spans){
+            if(f.style!=Link || f.inside.empty())continue;
+            auto target=links::destination(initial.substr(f.target.a,f.target.size()));
+            bool page=links::web(target);
+            auto file=page?wstring{}:links::resolve(target,path);
+            if(!page && links::type(file)!=links::Type::Text)continue;
+            for(auto view:{Visual,Source,Reader}){
+                mode(view);auto w=surface();
+                int raw=f.inside.a+f.inside.size()/2;
+                int pos=view==Source?raw:projection.visible(raw);
+                POINTL p{};POINT scroll{};
+                send(w,EM_POSFROMCHAR,reinterpret_cast<WPARAM>(&p),pos);
+                ptr(w,EM_GETSCROLLPOS,0,&scroll);scroll.y=max(0L,scroll.y+p.y-180);
+                ptr(w,EM_SETSCROLLPOS,0,&scroll);
+                send(w,EM_POSFROMCHAR,reinterpret_cast<WPARAM>(&p),pos);
+                auto point=MAKELPARAM(p.x+1,p.y+6);auto calls=links::calls;
+                send(w,WM_LBUTTONDOWN,MK_LBUTTON|MK_CONTROL,point);
+                send(w,WM_LBUTTONUP,MK_CONTROL,point);
+                if(page){VERIFY(links::calls==calls+1 && links::requested==target);++web;}
+                else{VERIFY(doc().path==file);action(Close);++local;}
+                VERIFY(doc().path==path && doc().raw==initial && !doc().dirty);
+            }
+        }
+        printf("Prueba.md: %d clics locales y %d destinos web verificados.\n",local,web);
+        VERIFY(local && web);return 0;
+    }
+    if(GetEnvironmentVariableW(L"QILLQAY_IMAGE_SAMPLE",nullptr,0)){
+        int tests=0;
+        VERIFY(openFile(L"..\\Prueba.md") && portable::hasImages(doc()));
+        for(auto span:projection.spans)if(span.style==Image && span.imageW){
+            POINTL pos{};send(editor,EM_POSFROMCHAR,reinterpret_cast<WPARAM>(&pos),span.show.a);
+            POINT scroll{0,max(0L,pos.y-160)};
+            ptr(editor,EM_SETSCROLLPOS,0,&scroll);
+            VERIFY(checkBackground(editor,L"prueba-ancho.png"));
+            auto r=pictures::bounds(editor,span);
+            auto clickPos=MAKELPARAM(r.left+20,r.top+20);
+            send(editor,WM_LBUTTONDOWN,MK_LBUTTON,clickPos);send(editor,WM_LBUTTONUP,0,clickPos);
+            VERIFY(pictures::current(editor) && checkBackground(editor,L"prueba-esquinas.png"));
+            auto& input=*doc().pictures.front().bytes;
+            ComPtr<IWICImagingFactory> imaging;
+            VERIFY(SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&imaging))));
+            for(auto option:{Compression::Balanced,Compression::Compact}){
+                std::string result;
+                VERIFY(images::fromBytes(imaging.Get(),input,option,result));
+                printf("Muestra %d: %zu -> %zu bytes %s\n",int(option),input.size(),result.size(),images::jpeg(result)?"JPEG":"PNG");
+            }
+            pictures::resize(span,50);
+            VERIFY(checkBackground(editor,L"prueba-medio.png"));
+            action(Undo);VERIFY(!doc().dirty);
+            return 0;
+        }
+        return 1;
+    }
+    wchar_t perfPath[32768]{};
+    if(GetEnvironmentVariableW(L"QILLQAY_PERF",perfPath,32768))return perfTest(perfPath);
+    if(GetEnvironmentVariableW(L"QILLQAY_MEDIR",nullptr,0))return measure();
+    int tests=0;
+    // Force the Windows 10 1507/1511 scale paths without changing any
+    // machine-wide setting. Also exercise the real fallback for a null HWND.
+    VERIFY(winScale::system()>0 && winScale::window(nullptr)==winScale::system());
+    VERIFY(winScale::window(win)==UINT(dpi) && dpi>0);
+    RECT frame{0,0,640,360};
+    VERIFY(winScale::adjust(&frame,WS_OVERLAPPEDWINDOW,FALSE,0,dpi));
+    VERIFY(frame.right-frame.left>=640 && frame.bottom-frame.top>=360);
+    if(GetEnvironmentVariableW(L"QILLQAY_TEST_WIN10_RTM",nullptr,0)){
+        const auto& f=winScale::api();
+        VERIFY(!f.system && !f.window && !f.metric && !f.adjust);
+        VERIFY(winScale::window(win)==winScale::system());
+        RECT fallback{0,0,640,360};
+        VERIFY(AdjustWindowRectEx(&fallback,WS_OVERLAPPEDWINDOW,FALSE,0));
+        VERIFY(EqualRect(&frame,&fallback));
+        for(int index:{SM_CXDRAG,SM_CYDRAG})
+            VERIFY(winScale::metric(index,dpi)==GetSystemMetrics(index));
+        printf("Windows 10 RTM simulated: system DPI, framing and drag thresholds OK.\n");
+    }
+    bool iconsOnly=GetEnvironmentVariableW(L"QILLQAY_ICON_TEST",nullptr,0)>0;
+    if(startupIcons(tests,iconsOnly))return 1;
+    if(iconsOnly)return 0;
+    int originalLang=uiLanguage;
+    {
+        // Check RTF escaping, back-to-back newlines, tabs, non-BMP characters
+        // and literal RTF. The editor must expose exactly the projected text.
+        for(const auto& sample:{L"z",L"café\n",L"\n\n",L"# abc\n\n",L"\n\nfinal",L"**A**\n\nB\n\n\n",
+            L"🌿 \t🦙 {\\rtf1\\b texto} ♯ ♭",L"\\par \\tab {\\object} \\field",L"## Título\n> cita\n- [ ] tarea"}){
+            Projection test;test.parse(sample,{0,0});
+            busy=true;send(editor,WM_SETREDRAW,FALSE);
+            VERIFY(formato::stream(editor,test,pal,cfg.face,cfg.fontSize,7900));
+            VERIFY(richText(editor)==test.text);
+            send(editor,WM_SETREDRAW,TRUE);busy=false;
+        }
+        render();
+    }
+    if(GetEnvironmentVariableW(L"QILLQAY_GALERIA",nullptr,0)){
+        VERIFY(previewThemes(L"Temas.png"));
+    }
+    {
+        Config real=cfg;auto tmp=files::full(L"perfil-temas-"+to_wstring(GetCurrentProcessId())+L".ini");
+        auto oldPath=tmp+L".prev",newPath=tmp+L".next";
+        auto oldIni=std::string(legacy::section)+"\r\nIdioma=1\r\nPasteCompression=2\r\nTema="+legacy::dark+
+                    "\r\n[Tema."+legacy::dark+"]\r\nAcento=98765\r\n";
+        VERIFY(files::save(oldPath,oldIni,nullptr)==files::Ok);
+        Config::importProfile(oldPath,newPath);Config migrated;migrated.read(newPath);
+        VERIFY(uiLanguage==1 && migrated.compression()==Compression::Compact && migrated.current==themes::classicDark && migrated.colors().accent==98765);
+        VERIFY(welcomeDue(newPath,L"1") && !welcomeDue(newPath,L""));
+        VERIFY(WritePrivateProfileStringW(L"Qillqay",L"GuiaVista",L"1",newPath.c_str()));
+        VERIFY(!welcomeDue(newPath,L"1") && welcomeDue(newPath,L"2"));
+        VERIFY(migrated.setCompression(Compression::Off));Config::importProfile(oldPath,newPath);
+        VERIFY(migrated.compression()==Compression::Off && files::matches(oldPath,oldIni,{}));
+        VERIFY(DeleteFileW(oldPath.c_str()) && DeleteFileW(newPath.c_str()));
+        VERIFY(files::save(tmp,"[Qillqay]\r\nOscuro=1\r\nIdioma=2\r\nKikillan waqaychasqa=0\r\nAcento=123456\r\nPuntos=17\r\nFuente=Arial\r\n",nullptr)==files::Ok);
+        cfg.read(tmp);VERIFY(cfg.dark() && cfg.current==themes::classicDark && cfg.colors().accent==123456);
+        VERIFY(!cfg.autosave && cfg.fontSize==17 && cfg.face==L"Arial" && cfg.embedOnPaste());
+        Config otherWindow;otherWindow.read(tmp);
+        for(int lang=0;lang<3;++lang){
+            uiLanguage=lang;
+            auto prefs=preferencesMenu();
+            VERIFY((GetMenuState(prefs,PasteEmbedded,MF_BYCOMMAND)&MF_CHECKED) &&
+                   !(GetMenuState(prefs,PasteFolder,MF_BYCOMMAND)&MF_CHECKED));
+            DestroyMenu(prefs);
+            VERIFY(cfg.compression()==Compression::Balanced && cfg.openInTabs());
+            for(int choice:{OpenInWindow,OpenInTab}){
+                action(choice);prefs=preferencesMenu();
+                int other=choice==OpenInWindow?OpenInTab:OpenInWindow;
+                VERIFY((GetMenuState(prefs,choice,MF_BYCOMMAND)&MF_CHECKED) &&
+                       !(GetMenuState(prefs,other,MF_BYCOMMAND)&MF_CHECKED));
+                DestroyMenu(prefs);
+                cfg.write();
+                VERIFY(otherWindow.openInTabs()==(choice==OpenInTab));
+            }
+            for(int choice:{CompressOff,CompressCompact,CompressBalanced}){
+                action(choice);prefs=preferencesMenu();
+                VERIFY((GetMenuState(prefs,choice,MF_BYCOMMAND)&MF_CHECKED) &&
+                       int(otherWindow.compression())==choice-CompressOff);
+                DestroyMenu(prefs);
+            }
+            action(PasteFolder);VERIFY(!cfg.embedOnPaste() && !otherWindow.embedOnPaste());
+            prefs=preferencesMenu();
+            VERIFY(!(GetMenuState(prefs,PasteEmbedded,MF_BYCOMMAND)&MF_CHECKED) &&
+                   (GetMenuState(prefs,PasteFolder,MF_BYCOMMAND)&MF_CHECKED));
+            DestroyMenu(prefs);
+            cfg.write();Config restored;restored.read(tmp);
+            VERIFY(uiLanguage==lang && !restored.embedOnPaste() && !restored.autosave && restored.fontSize==17);
+            action(PasteEmbedded);VERIFY(restored.embedOnPaste());
+        }
+        cfg.select(1);cfg.entries[cfg.current].value.p.fg=3456;uiLanguage=1;cfg.write();
+        cfg.select(5);cfg.entries[cfg.current].value.p.bg=1234;cfg.write();
+        Config check;check.read(tmp);
+        VERIFY(check.current==5 && check.dark() && uiLanguage==1 && !check.autosave && check.colors().bg==1234);
+        check.toggle();VERIFY(check.current==1 && check.colors().fg==3456);
+        check.select(themes::classicDark);VERIFY(check.colors().accent==123456);
+        check.reset(check.current);check.write();cfg.read(tmp);
+        VERIFY(!cfg.entries[cfg.current].edited() && cfg.colors().accent==themes::catalog[themes::classicDark].colors.accent);
+        cfg.select(5);VERIFY(cfg.colors().bg==1234);
+        WritePrivateProfileStringW(L"Qillqay",L"Tema",L"unknown",tmp.c_str());
+        check.read(tmp);VERIFY(check.current==themes::classicDark);
+        cfg=Config{};cfg.file=tmp;uiLanguage=0;appearance();
+        auto text=L"# Título\n\nTexto [link](file) y \x60uno\x60\n- [ ] Item";
+        replaceRange({0,0},text);
+        int body=int(projection.text.find(L"Texto"));
+        selectRange(editor,{body,body+4});syncLive();
+        auto before=doc().raw;auto undo=doc().history.undo.size();
+        auto textColor=[](int a){
+            auto sel=selection(editor);selectRange(editor,{a,a+1});
+            CHARFORMAT2W f{};f.cbSize=sizeof f;ptr(editor,EM_GETCHARFORMAT,SCF_SELECTION,&f);selectRange(editor,sel);
+            return f.crTextColor;
+        };
+        for(int i=0;i<themes::size;i++){
+            cfg.select(i);appearance();render(false);
+            auto p=themes::catalog[i].colors;
+            VERIFY(textColor(0)==p.heading);
+            VERIFY(textColor(8)==p.fg);
+            VERIFY(textColor(int(projection.text.find(L"link")))==p.accent);
+            VERIFY(textColor(int(projection.text.find(L"uno")))==p.syntax);
+            VERIFY(textColor(int(projection.text.find(L"☐")))==p.mark);
+            VERIFY(doc().raw==before && doc().history.undo.size()==undo);
+            cfg.write();Config reloaded;reloaded.read(tmp);VERIFY(reloaded.current==i);
+        }
+        cfg.select(0);appearance();render(false);
+        themes::checkDialog=[](HWND h){
+            for(int i=0;i<themes::size;i++){
+                auto w=GetDlgItem(h,themes::buttonBase+i);
+                if(!w || controlText(w)!=themes::displayName(i)){EndDialog(h,-2);return;}
+            }
+            // The button click ends the dialog itself. A queued cancel is a
+            // fallback if Windows declines the click while initializing.
+            PostMessageW(h,WM_COMMAND,IDCANCEL,0);
+            send(GetDlgItem(h,themes::buttonBase+5),BM_CLICK);
+        };
+        action(ThemeGallery);
+        VERIFY(cfg.current==5 && pal.bg==themes::catalog[5].colors.bg && doc().raw==before);
+        themes::checkDialog=[](HWND h){send(h,WM_COMMAND,IDCANCEL);};
+        action(ThemeGallery);VERIFY(cfg.current==5);
+        themes::checkDialog=nullptr;
+        action(Theme);VERIFY(cfg.current==0);action(Theme);VERIFY(cfg.current==5);
+        using Studio=themes::Studio;
+        // Native controls, persistence, rollback and reset of both kinds of theme.
+        themes::checkEditor=[](HWND h){
+            auto s=reinterpret_cast<Studio*>(GetWindowLongPtrW(h,DWLP_USER));
+            PostMessageW(h,WM_COMMAND,IDCANCEL,0);
+            if(send(s->child(Studio::pick),CB_GETCURSEL)!=5)return;
+            SetWindowTextW(s->child(Studio::hexBox),L"#XX");
+            if(IsWindowEnabled(s->child(IDOK)))return;
+            SetWindowTextW(s->child(Studio::hexBox),L"#123456");
+            send(s->child(Studio::tab+1),BM_CLICK);
+            SetWindowTextW(s->child(Studio::hexBox+1),L"CC8844");
+            send(s->child(Studio::tab+2),BM_CLICK);
+            SetWindowTextW(s->child(Studio::hexBox+2),L"#56789A");
+            send(h,WM_COMMAND,IDOK);
+        };
+        action(EditTheme);
+        VERIFY(cfg.current==5 && pal.bg==themes::hex(0x123456) && pal.link==themes::hex(0xcc8844) &&
+               pal.grid==themes::hex(0x56789a) && doc().raw==before && doc().history.undo.size()==undo);
+        Config customCheck;customCheck.read(tmp);
+        VERIFY(customCheck.entries[5].value==cfg.entries[5].value && customCheck.entries[5].edited());
+        themes::checkEditor=[](HWND h){
+            SetWindowTextW(GetDlgItem(h,Studio::hexBox),L"#ffffff");send(h,WM_COMMAND,IDCANCEL);
+        };
+        action(EditTheme);VERIFY(pal.bg==themes::hex(0x123456));
+        themes::checkEditor=[](HWND h){
+            PostMessageW(h,WM_COMMAND,IDCANCEL,0);
+            send(GetDlgItem(h,Studio::add),BM_CLICK);
+            SetWindowTextW(GetDlgItem(h,Studio::nameBox),L"Cielo • Ñawi 日");
+            auto s=reinterpret_cast<Studio*>(GetWindowLongPtrW(h,DWLP_USER));
+            s->draft.face=L"Georgia";s->draft.points=17;
+            send(h,WM_COMMAND,IDOK);
+        };
+        action(EditTheme);themes::checkEditor=nullptr;
+        VERIFY(cfg.current==themes::size && cfg.face==L"Georgia" && cfg.fontSize==17 && cfg.dark());
+        customCheck.read(tmp);VERIFY(customCheck.current==cfg.current &&
+               customCheck.entries.back().name==L"Cielo • Ñawi 日" && customCheck.fontSize==17 &&
+               customCheck.entries.back().value==cfg.entries.back().value);
+        action(Theme);VERIFY(!cfg.dark() && cfg.current==0);
+        themes::checkDialog=[](HWND h){send(h,WM_COMMAND,3311);};
+        action(ThemeGallery);themes::checkDialog=nullptr;
+        VERIFY(cfg.current==themes::size);
+        cfg.entries.back().value.p.fg=123;cfg.write();
+        themes::checkEditor=[](HWND h){
+            PostMessageW(h,WM_COMMAND,IDCANCEL,0);
+            send(GetDlgItem(h,Studio::reset),BM_CLICK);send(h,WM_COMMAND,IDOK);
+        };
+        action(EditTheme);VERIFY(!cfg.entries.back().edited() && pal.fg==themes::catalog[5].colors.fg);
+        cfg.select(5);action(EditTheme);themes::checkEditor=nullptr;
+        customCheck.read(tmp);
+        VERIFY(!customCheck.entries[5].edited() && pal.bg==themes::catalog[5].colors.bg &&
+               customCheck.entries.back().value.p.bg==themes::hex(0x123456));
+        VERIFY(doc().raw==before && doc().history.undo.size()==undo);
+        ComPtr<IFileSaveDialog> saveDialog;
+        VERIFY(SUCCEEDED(CoCreateInstance(CLSID_FileSaveDialog,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&saveDialog))));
+        VERIFY(SUCCEEDED(pdf::configure(saveDialog.Get(),L"Test")));
+        pdf::Job test;test.title=L"Sample";test.colors=pal;
+        test.face=cfg.face;test.copy.raw=L"# Hello\n\n**Preview** [link](https://example.org)";
+        int margin=0;
+        VERIFY(pdf::parseMargin(L"17,5",margin) && margin==175);
+        VERIFY(pdf::parseMargin(L"0",margin) && margin==0);
+        VERIFY(!pdf::parseMargin(L"-1",margin) && !pdf::parseMargin(L"3.14",margin));
+        VERIFY(!pdf::parseMargin(L".",margin) && !pdf::parseMargin(L"7a",margin));
+        pdf::checkOptions=[](HWND h){
+            if(!IsDlgButtonChecked(h,pdf::linkCheck) || IsDlgButtonChecked(h,pdf::themeCheck)){
+                EndDialog(h,IDCANCEL);return;
+            }
+            SendDlgItemMessageW(h,pdf::linkCheck,BM_CLICK,0,0);
+            SendDlgItemMessageW(h,pdf::themeCheck,BM_CLICK,0,0);
+            SendDlgItemMessageW(h,pdf::numberCheck,BM_CLICK,0,0);
+            SetTimer(h,9,30000,[](HWND wnd,UINT,UINT_PTR,DWORD){EndDialog(wnd,IDCANCEL);});
+            SetTimer(h,8,40,[](HWND wnd,UINT,UINT_PTR,DWORD){
+                auto d=reinterpret_cast<pdf::Dialog*>(GetWindowLongPtrW(wnd,DWLP_USER));
+                if(d->ready && d->image.w)send(wnd,WM_COMMAND,IDOK,0);
+            });
+        };
+        VERIFY(pdf::options(test) && !test.keepLinks && test.themed && test.numbers);
+        VERIFY(test.proof && test.proof->marks.page==1);
+        VERIFY(test.proof->pages.size()==1 && !test.proof->pages.front().empty());
+        test.proof.reset();
+        pdf::checkOptions=[](HWND h){
+            SetDlgItemTextW(h,pdf::firstMargin,L"999");
+            SendDlgItemMessageW(h,pdf::resetMargins,BM_CLICK,0,0);
+            auto d=reinterpret_cast<pdf::Dialog*>(GetWindowLongPtrW(h,DWLP_USER));
+            pdf::Layout v;
+            EndDialog(h,d->read(v) && v.margin[0]==170?IDCANCEL:IDOK);
+        };
+        VERIFY(!pdf::options(test));pdf::checkOptions=nullptr;
+        printf("Theme editing, named presets, reset, PDF options OK.\n");
+        VERIFY(doc().history.undo.size()==undo && doc().raw==before);
+        action(Undo);VERIFY(doc().raw.empty());
+        cfg=real;uiLanguage=originalLang;appearance();render();
+        VERIFY(DeleteFileW(tmp.c_str()));
+        printf("Galeria Win32, formatos, preferencias y migracion: OK\n");
+    }
+    for(int lang=0;lang<3;lang++){
+        changeLanguage(lang,false);action(Guide);
+        VERIFY(doc().guide && doc().mode==Reader && doc().raw.find(L"Ctrl+T")!=wstring::npos);
+        VERIFY(doc().pictures.size()==2 && doc().pictures[0].bytes && !doc().pictures[0].bytes->empty());
+        VERIFY(std::any_of(projection.spans.begin(),projection.spans.end(),[](const Span& f){return f.style==Image && f.imageW>0;}));
+        VERIFY(std::count_if(projection.spans.begin(),projection.spans.end(),[](const Span& f){return f.style==Table;})==4);
+        VERIFY(doc().raw.find(L"Ctrl+Enter")!=wstring::npos && doc().raw.find(L"F11")!=wstring::npos);
+        VERIFY(doc().title()==(lang==0?L"Ayuda":lang==1?L"Help":L"Yanapay"));
+        VERIFY(doc().raw.find(L"Ctrl +")!=wstring::npos && links::goToHeading(tx(L"enlaces",L"links",L"tinkinakuna")));
+        action(Close);
+    }
+    changeLanguage(originalLang,false);
+    if(linkTests(tests))return 1;
+    VERIFY(!plugins::pinned());
+    auto type=[](const wstring& s){ptr(editor,EM_REPLACESEL,TRUE,s.c_str());};
+    VERIFY(doc().raw.empty());
+    {
+        auto current=uiLanguage;
+        for(int lang=0;lang<3;++lang){
+            uiLanguage=lang;
+            VERIFY(quick::examples().size()==12);
+            quick::checkDialog=[](HWND w){PostMessageW(w,WM_CLOSE,0,0);};
+            VERIFY(shortcut(VK_F1,true,false,false) && doc().raw.empty() && docs.size()==1);
+            quick::checkDialog=nullptr;
+            if(!lang && GetEnvironmentVariableW(L"QILLQAY_SPLIT_CAPTURE",nullptr,0))
+                VERIFY(previewPng(L"guia.png",quick::width,quick::height,[](HDC dc){quick::draw(dc,96);}));
+        }
+        uiLanguage=current;
+        Projection md;
+        md.parse(L"==Lima== y `==literal==`\n===\n\\==prueba==");
+        VERIFY(md.text==L"Lima y ==literal==\n===\n==prueba==" && md.spans.front().style==Highlight);
+        VERIFY(formato::rtf(md,pal,cfg.face,13,7900).find("\\highlight10")!=std::string::npos);
+        for(auto kind:{Source,Visual}){
+            mode(kind);
+            replaceRange({0,0},L"Lima",0,4);
+            VERIFY(shortcut('H',true,true,false) && doc().raw==L"==Lima==");
+            VERIFY(shortcut('H',true,true,false) && doc().raw==L"Lima");
+            selectRange(surface(),{0,4});
+            VERIFY(shortcut('U',true,false,true) && doc().raw==L"~~Lima~~");
+            action(Undo);selectRange(surface(),{0,4});
+            VERIFY(shortcut('K',true,true,false) && doc().raw==L"`Lima`");
+            action(Undo);VERIFY(shortcut('L',true,false,false) && doc().raw==L"* Lima");
+            VERIFY(shortcut('Q',true,false,false) && doc().raw==L"> Lima");
+            VERIFY(shortcut('H',true,false,false) && doc().raw==L"## Lima");
+            VERIFY(shortcut('H',true,false,false) && doc().raw==L"### Lima");
+            VERIFY(shortcut('H',true,false,false) && doc().raw==L"Lima");
+            replaceRange({0,4},L"==Lima==\nFin",3,3);
+            if(kind==Visual)VERIFY(richText(surface())==doc().raw);
+            mode(Reader);VERIFY(richText(surface())==L"Lima\nFin");
+            selectRange(surface(),{0,3});CHARFORMAT2W style{};style.cbSize=sizeof(style);
+            ptr(surface(),EM_GETCHARFORMAT,SCF_SELECTION,&style);
+            VERIFY(style.crBackColor==pal.highlightBg() && style.crTextColor==pal.highlightInk());
+            VERIFY(shortcut('H',true,true,false) && doc().raw==L"==Lima==\nFin");
+            mode(Visual);replaceRange({0,length(doc().raw)},L"",0,0);
+            doc().history=History{};doc().dirty=false;
+        }
+        printf("Guia Markdown, resaltado y combinaciones de teclado OK\n");
+    }
+    {
+        for(int level=1;level<=6;++level){
+            wstring heading=wstring(level,L'#')+L" 8. Next flavor";
+            wstring prefixText=L"Un [enlace](https://example.org)\n";
+            wstring initial=prefixText+L"\n"+heading+L"\nTexto";
+            int pos=length(prefixText);
+            replaceRange({0,0},initial,pos,pos);
+            auto enter=[](){send(editor,WM_KEYDOWN,VK_RETURN,1);send(editor,WM_CHAR,'\r',1);};
+            enter();remember();
+            VERIFY(doc().raw==prefixText+L"\n\n"+heading+L"\nTexto" && doc().sel.a==pos+1);
+            enter();send(editor,WM_CHAR,'X',1);finishTyping();
+            VERIFY(doc().raw==prefixText+L"\n\nX\n"+heading+L"\nTexto");
+            action(Undo);action(Undo);action(Undo);VERIFY(doc().raw==initial);
+            int hpos=projection.visible(pos+1);selectRange(editor,{hpos,hpos});syncLive();
+            enter();remember();
+            VERIFY(doc().raw==prefixText+L"\n\n"+heading+L"\nTexto" && doc().sel.a==pos+1);
+            action(Undo);action(Undo);VERIFY(doc().raw.empty());
+        }
+        const wstring marks=L"## Lima **verde**\n> [ave](foto.md) y *canto*\n- [ ] Salir\nFin";
+        replaceRange({0,0},marks,3,3);
+        VERIFY(richText(editor)==L"## Lima verde\n│ ave y canto\n☐ Salir\nFin");
+        auto undo=doc().history.undo.size();
+        auto oldWords=doc().words;
+        auto moveTo=[](const wchar_t* word){
+            int i=int(projection.text.find(word));selectRange(editor,{i,i});syncLive();
+        };
+        moveTo(L"ave");
+        VERIFY(richText(editor)==L"Lima verde\n> [ave](foto.md) y canto\n☐ Salir\nFin");
+        VERIFY(selection(editor).a==int(projection.text.find(L"ave")));
+        moveTo(L" y ");
+        VERIFY(richText(editor).find(L"> ave y canto")!=wstring::npos);
+        moveTo(L"canto");
+        VERIFY(richText(editor).find(L"> ave y *canto*")!=wstring::npos);
+        moveTo(L"ave");
+        VERIFY(richText(editor).find(L"> [ave](foto.md) y canto")!=wstring::npos);
+        moveTo(L"Salir");
+        VERIFY(richText(editor)==L"Lima verde\n│ ave y canto\n- [ ] Salir\nFin");
+        moveTo(L"Fin");moveTo(L"verde");
+        VERIFY(doc().raw==marks && doc().history.undo.size()==undo && projection.words()==oldWords);
+        selectRange(editor,{0,1});type(L"");
+        VERIFY(doc().raw==marks.substr(1));
+        action(Undo);VERIFY(doc().raw==marks);
+        moveTo(L"ave");int at=int(projection.text.find(L"foto.md"));
+        selectRange(editor,{at,at+7});type(L"aves.md");
+        VERIFY(doc().raw.find(L"[ave](aves.md)")!=wstring::npos && doc().mode==Visual);
+        action(Undo);VERIFY(doc().raw==marks);
+        moveTo(L"Fin");action(Hyperlink);
+        VERIFY(doc().mode==Visual && selection(editor).size()==8);
+        type(L"lima.md");VERIFY(doc().raw.find(L"](lima.md)")!=wstring::npos);
+        action(Undo);action(Undo);VERIFY(doc().raw==marks);
+        moveTo(L"Fin");
+        send(editor,WM_KEYDOWN,VK_LEFT,1);
+        VERIFY(richText(editor)==L"Lima verde\n│ ave y canto\n- [ ] Salir\nFin");
+        send(editor,WM_KEYDOWN,VK_RIGHT,1);
+        VERIFY(richText(editor)==L"Lima verde\n│ ave y canto\n☐ Salir\nFin");
+        VERIFY(doc().raw==marks && doc().history.undo.size()==undo);
+        action(SelectAll);VERIFY(richText(editor)==marks);
+        type(L"# Nuevo");VERIFY(doc().raw==L"# Nuevo");
+        action(Undo);VERIFY(doc().raw==marks);action(Undo);VERIFY(doc().raw.empty());
+        // Exercise native mouse/key messages instead of calling syncLive directly.
+        const wstring original=L"# Parque de Lima\nEscuchamos **dos cantos** y un *silbido*.\n> ¿De dónde viene el sonido?\n- [ ] Revisar [audio](aves.wav)\nFinal";
+        replaceRange({0,0},original,0,0);
+        auto clickAt=[](int i){
+            POINTL pt{};send(editor,EM_POSFROMCHAR,reinterpret_cast<WPARAM>(&pt),i);
+            auto point=MAKELPARAM(pt.x+1,pt.y+3);
+            send(editor,WM_LBUTTONDOWN,MK_LBUTTON,point);send(editor,WM_LBUTTONUP,0,point);
+        };
+        auto atWord=[](const wchar_t* word){return int(projection.text.find(word));};
+        wchar_t file[MAX_PATH]{};
+        bool capture=GetEnvironmentVariableW(L"QILLQAY_VISTA",file,MAX_PATH)>0;
+        if(capture)VERIFY(previewEditor((wstring(file)+L"-titulo.png").c_str()));
+        clickAt(atWord(L"dos")+1);
+        if(capture)VERIFY(previewEditor((wstring(file)+L"-texto.png").c_str()));
+        VERIFY(richText(editor)==L"Parque de Lima\nEscuchamos **dos cantos** y un silbido.\n│ ¿De dónde viene el sonido?\n☐ Revisar audio\nFinal");
+        VERIFY(selection(editor).a==atWord(L"dos")+1);
+        auto styleAt=[](int pos){
+            auto r=selection(editor);
+            selectRange(editor,{pos,pos+1});
+            CHARFORMAT2W f{};f.cbSize=sizeof f;ptr(editor,EM_GETCHARFORMAT,SCF_SELECTION,&f);selectRange(editor,r);
+            return f;
+        };
+        VERIFY(styleAt(atWord(L"**")).crTextColor==pal.muted);
+        VERIFY((styleAt(atWord(L"dos")).dwEffects&CFE_BOLD)!=0);
+        VERIFY((styleAt(atWord(L"silbido")).dwEffects&CFE_ITALIC)!=0);
+        VERIFY(styleAt(atWord(L"Parque")).yHeight>cfg.fontSize*20);
+        clickAt(atWord(L"Parque")+2);
+        VERIFY(richText(editor).find(L"# Parque de Lima\nEscuchamos dos cantos y un silbido.")==0);
+        VERIFY(selection(editor).a==atWord(L"Parque")+2);
+        VERIFY(styleAt(0).crTextColor==pal.muted && styleAt(2).crTextColor==pal.heading);
+        send(editor,WM_KEYDOWN,VK_HOME,1);send(editor,WM_CHAR,'#',1);
+        VERIFY(doc().raw==L"#"+original);
+        send(editor,WM_KEYDOWN,VK_DOWN,1);
+        VERIFY(richText(editor).find(L"Parque de Lima\nEscuchamos dos cantos y un silbido.")==0);
+        VERIFY(styleAt(0).yHeight==(cfg.fontSize+6)*20);
+        send(editor,WM_KEYDOWN,VK_UP,1);
+        VERIFY(richText(editor).find(L"## Parque")==0);
+        action(Undo);VERIFY(doc().raw==original);
+        clickAt(atWord(L"☐"));
+        VERIFY(doc().raw.find(L"- [x] Revisar")!=wstring::npos);
+        clickAt(atWord(L"[x]")+1);
+        VERIFY(doc().raw==original);
+        auto from=atWord(L"Parque")+2,to=atWord(L"silbido")+2;
+        selectRange(editor,{from,to});syncLive();
+        VERIFY(richText(editor).find(L"# Parque de Lima\nEscuchamos **dos cantos** y un *silbido*.")==0);
+        VERIFY(selection(editor).a==atWord(L"Parque")+2 && selection(editor).b==atWord(L"silbido")+2);
+        selectRange(editor,{0,0});syncLive();
+        VERIFY(doc().raw==original);
+        mode(Reader);VERIFY(richText(preview).find(L"Parque de Lima\nEscuchamos dos cantos")==0);
+        mode(Visual);VERIFY(richText(editor).find(L"# Parque de Lima\nEscuchamos dos cantos")==0);
+        action(Undo);action(Undo);action(Undo);
+        VERIFY(doc().raw.empty());
+        printf("Vista en vivo, edicion y navegacion Win32: OK\n");
+    }
+    {
+        type(L"**Frase**");finishTyping();
+        VERIFY(richText(editor)==L"Frase" && doc().raw==L"**Frase**");
+        selectRange(editor,{1,1});syncLive();VERIFY(richText(editor)==doc().raw);
+        selectRange(editor,{2,7});type(L"árbol");finishTyping();
+        VERIFY(doc().raw==L"**árbol**" && selection(editor).a==7);
+        mode(Source);selectRange(editor,{2,7});mode(Split);
+        VERIFY(richText(editor)==doc().raw && richText(preview)==L"árbol" && selection(editor).a==2 && selection(editor).b==7);
+        type(L"perú");finishTyping();refreshOther();
+        VERIFY(doc().raw==L"**perú**" && richText(preview)==L"perú");
+        mode(Split);VERIFY(richText(editor)==L"**perú**");
+        action(Undo);action(Undo);action(Undo);VERIFY(doc().raw.empty());mode(Visual);
+    }
+    {
+        // Reuse the native preview, then invalidate it by editing in each
+        // writable mode. Switch immediately, before the debounce timer fires.
+        type(L"# Lima\r\n**Aves** y [fauna](uno.md)");
+        mode(Source);mode(Split);
+        VERIFY(sidePane.open() && sidePane.mode==Reader && doc().mode==Source);
+        VERIFY(richText(preview)==L"Lima\nAves y fauna");
+        selectRange(editor,{2,6});mode(Split);mode(Reader);
+        VERIFY(selection(preview).a==0 && selection(preview).b==4);
+        mode(Source);mode(Split);
+        VERIFY(selection(editor).a==2 && selection(editor).b==6);
+        type(L"Surco");VERIFY(sidePane.stale);
+        mode(Split);mode(Reader);VERIFY(richText(preview)==L"Surco\nAves y fauna");
+        mode(Source);selectRange(editor,{2,7});type(L"Costa");
+        mode(Reader);VERIFY(richText(preview)==L"Costa\nAves y fauna");
+        mode(Visual);selectRange(editor,{2,7});type(L"Monte");
+        mode(Reader);VERIFY(richText(preview)==L"Monte\nAves y fauna");
+        mode(Visual);action(Undo);mode(Split);VERIFY(richText(preview)==L"Costa\nAves y fauna");
+        mode(Split);mode(Reader);action(New);type(L"**Segunda**");mode(Reader);
+        VERIFY(richText(preview)==L"Segunda");
+        mode(Visual);action(Undo);action(Close);
+        VERIFY(doc().mode==Reader && richText(preview)==L"Costa\nAves y fauna");
+        mode(Visual);action(Undo);action(Undo);action(Undo);VERIFY(doc().raw.empty());
+        auto verifyDoc=[](){
+            remember();
+            Projection oracle;oracle.parse(doc().raw,doc().sel);
+            return projection.text==oracle.text && richText(editor)==oracle.text &&
+                   projection.source==oracle.source && projection.words()==oracle.words();
+        };
+        type(L"**azul**\r\n- [ ] verde\r\n# Rojo");selectRange(editor,{1,1});syncLive();
+        for(wchar_t ch:wstring(L"Árbol rojo ")){send(editor,WM_CHAR,ch,1);VERIFY(verifyDoc());}
+        send(editor,WM_CHAR,VK_BACK,1);VERIFY(verifyDoc());
+        type(L"uno\r\ndos");finishTyping();VERIFY(verifyDoc());
+        action(SelectAll);type(L"~~~\r\n**texto**\r\n~~~\r\n# Fin");finishTyping();VERIFY(verifyDoc());
+        selectRange(editor,{0,1});type(L" ");finishTyping();VERIFY(verifyDoc());
+        action(SelectAll);type(L"");mode(Visual);
+        VERIFY(doc().raw.empty());
+        doc().history=History{};doc().dirty=false;
+        printf("Cache, cambios de pestana e integridad tras edicion: OK\n");
+    }
+    {
+        const wstring sample=L"## Título 🌿\n- [ ] Algo **azul**\n> [guía](aves.md)\n~~~\n# literal\n~~~\nLínea final\n"
+                            +wstring(8192,L'a')+L"\n";
+        replaceRange({0,0},sample,3,3);
+        auto compare=[&](bool live){
+            Projection ref;ref.parse(sample,live?doc().sel:Range{-1,-1});
+            auto sel=selection(surface());
+            return doc().raw==sample && projection.text==ref.text && projection.source==ref.source &&
+                richText(surface())==ref.text && projection.words()==ref.words() &&
+                sel.a==ref.visible(doc().sel.a) && sel.b==ref.visible(doc().sel.b) &&
+                bool(GetWindowLongW(surface(),GWL_STYLE)&ES_READONLY)!=live;
+        };
+        auto count=doc().history.undo.size();
+        mode(Source);mode(Reader);auto pane=preview;auto rawPane=editor;
+        for(int k=0;k<4;++k){
+            for(auto key:{L"Título",L"azul",L"guía",L"literal",L"Línea",L""}){
+                int pos=*key?int(projection.text.find(key)):length(projection.text);
+                VERIFY(pos>=0);
+                selectRange(preview,{pos,pos+(*key?2:0)});
+                mode(Visual);VERIFY(compare(true) && editor==pane && displayed.parkedSource);
+                mode(Reader);VERIFY(compare(false) && preview==pane && displayed.source);
+            }
+        }
+        VERIFY(doc().history.undo.size()==count);
+        mode(Visual);mode(Source);
+        VERIFY(editor==rawPane && richText(editor)==sample && displayed.source);
+        VERIFY(displayed.clean && displayed.reusable() && preview==pane);
+        mode(Split);VERIFY(richText(preview)==sidePane.view.text && richText(editor)==sample);
+        mode(Split);mode(Reader);mode(Visual);mode(Source);
+        VERIFY(displayed.clean && displayed.reusable() && preview==pane && richText(preview)==projection.text);
+        VERIFY(richText(editor)==sample && !(GetWindowLongW(editor,GWL_STYLE)&ES_READONLY));
+        mode(Reader);selectRange(preview,{0,18});mode(Visual);
+        VERIFY(compare(true) && projection.live.b>lineEnd(sample,0));
+        mode(Reader);VERIFY(compare(false));
+        selectRange(preview,{0,0});mode(Visual);
+        auto at=int(projection.text.find(L"Título"));
+        selectRange(editor,{at,at});send(editor,WM_CHAR,L'X',1);
+        VERIFY(!displayed.parkedSource && doc().raw==L"## X"+sample.substr(3));
+        mode(Reader);VERIFY(richText(preview).find(L"XTítulo")==0);
+        mode(Source);VERIFY(richText(editor)==doc().raw);
+        action(Undo);VERIFY(doc().raw==sample);
+        mode(Reader);mode(Visual);action(Undo);VERIFY(doc().raw.empty());
+        doc().history=History{};doc().dirty=false;
+        printf("Lectura y Visual: texto, seleccion, modo, historial y cache OK\n");
+    }
+    // Exercise every pair of modes and both independent RichEdit scroll bars.
+    {
+        auto pathA=files::full(L"panel-A-"+to_wstring(GetCurrentProcessId())+L".md");
+        auto pathB=files::full(L"panel-B-"+to_wstring(GetCurrentProcessId())+L".md");
+        std::string a="# Observaciones\n\n**Lima** y el canto de las aves.\n\n";
+        for(int i=1;i<=160;++i)a+="Registro "+std::to_string(i)+"\n";
+        std::string b="# Notas de campo\n\n- [ ] Revisar el audio\n- [x] Ordenar las fotos\n";
+        VERIFY(files::save(pathA,a,nullptr)==files::Ok && files::save(pathB,b,nullptr)==files::Ok);
+        VERIFY(openFile(pathA) && docs.size()==1);
+        mode(Visual);mode(Split);
+        VERIFY(sidePane.open() && sidePane.index==active && doc().mode==Visual && sidePane.mode==Reader);
+        auto hasButton=[](int id){
+            return std::any_of(hits.begin(),hits.end(),[&](const Hit& h){return h.id==id;});
+        };
+        auto toolbar=[&](int width){
+            HDC dc=CreateCompatibleDC(nullptr);
+            drawChrome(dc,width,px(640),true);DeleteDC(dc);
+            for(size_t i=0;i<hits.size();++i){
+                auto r=hits[i].r;
+                if(r.left<0 || r.right>width || r.bottom>areaY || r.left>=r.right || r.top>=r.bottom)return false;
+                if(hitAt({(r.left+r.right)/2,(r.top+r.bottom)/2})!=hits[i].id)return false;
+                for(size_t j=0;j<i;++j){
+                    RECT overlap{};
+                    if(!IntersectRect(&overlap,&r,&hits[j].r))continue;
+                    // A tab contains just its own close button.
+                    if(hits[j].id<TabStart || hits[i].id!=hits[j].id+1000)return false;
+                }
+            }
+            if(!hasButton(ModeStart+Split) || hasButton(PaneNext)!=sidePane.open())return false;
+            if(sidePane.open()){
+                bool compact=width<px(1010);
+                for(int side=0;side<2;side++){
+                    if(hasButton(ViewMenu+side)!=compact || !hasButton(PaneNew+side))return false;
+                    for(auto v:{Visual,Source,Reader})
+                        if(hasButton(PaneView+4*side+v)==compact)return false;
+                }
+            }else if(!hasButton(New) || !hasButton(ModeStart+Reader))return false;
+            return true;
+        };
+        auto captureBar=[](const wchar_t* name,int width,bool light){
+            if(!GetEnvironmentVariableW(L"QILLQAY_SPLIT_CAPTURE",nullptr,0))return true;
+            auto prior=pal;
+            if(light){auto theme=cfg;theme.select(themes::classicLight);pal=theme.colors();}
+            bool ok=previewPng(name,width,px(90),[&](HDC dc){
+                rect(dc,{0,0,width,px(90)},pal.bg);
+                drawChrome(dc,width,px(640),true);
+            });
+            pal=prior;return ok;
+        };
+        VERIFY(areaY==px(90) && toolbar(px(1920)) && !hasButton(PanePick) && !hasButton(PanePick+1));
+        // The arrow and key label must operate the same, single F6 button.
+        for(int offset:{155,124}){
+            int x=px(1920)-px(offset);
+            VERIFY(hitAt({x,px(65)})==PaneNext);
+            send(win,WM_LBUTTONUP,0,MAKELPARAM(x,px(65)));
+            VERIFY(sidePane.right==(offset==155));
+        }
+        action(Find);
+        VERIFY(toolbar(px(650)) && hasButton(ReplaceOne) && hasButton(ReplaceAll));
+        action(PaneNext);
+        VERIFY(doc().mode==Reader && toolbar(px(650)) && hasButton(Next) && !hasButton(ReplaceOne) && !hasButton(ReplaceAll));
+        VERIFY(!(GetWindowLongW(replaceBox,GWL_STYLE)&WS_VISIBLE));
+        action(PaneNext);
+        VERIFY(GetWindowLongW(replaceBox,GWL_STYLE)&WS_VISIBLE);
+        action(HideFind);VERIFY(areaY==px(90));
+        auto matches=[](HWND w,Mode kind,const Document& file,Range where){
+            Projection ref;
+            if(kind!=Source)ref.parse(file.raw,kind==Visual?where:Range{-1,-1});
+            return bool(GetWindowLongW(w,GWL_STYLE)&ES_READONLY)==(kind==Reader) &&
+                richText(w)==(kind==Source?file.raw:ref.text);
+        };
+        for(auto l:{Visual,Source,Reader})for(auto r:{Reader,Source,Visual}){
+            action(PaneView+l);action(PaneView+4+r);
+            VERIFY(sidePane.right && sidePane.mode==l && doc().mode==r);
+            VERIFY(matches(editor,l,doc(),sidePane.sel) && matches(preview,r,doc(),doc().sel));
+            auto first=[](HWND w){return send(w,EM_GETFIRSTVISIBLELINE);};
+            auto rightLine=first(preview);auto leftLine=first(editor);
+            send(editor,EM_LINESCROLL,0,3);
+            VERIFY(first(editor)>leftLine && first(preview)==rightLine);
+            leftLine=first(editor);send(preview,EM_LINESCROLL,0,5);
+            VERIFY(first(preview)>rightLine && first(editor)==leftLine);
+            send(editor,EM_LINESCROLL,0,-500);send(preview,EM_LINESCROLL,0,-500);
+            VERIFY(keyDown(VK_F6) && !sidePane.right && surface()==editor);
+        }
+        // Use real child messages as well as direct command dispatch. A
+        // click selects the correct document even with the parent hidden.
+        send(preview,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(px(54),px(38)));
+        send(preview,WM_LBUTTONUP,0,MAKELPARAM(px(54),px(38)));
+        VERIFY(sidePane.right && surface()==preview);
+        send(editor,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(px(54),px(38)));
+        send(editor,WM_LBUTTONUP,0,MAKELPARAM(px(54),px(38)));
+        VERIFY(!sidePane.right && surface()==editor);
+        action(PaneView+Visual);action(PaneView+4+Visual);
+        selectRange(preview,{4,4});syncLive();
+        auto rightCursor=selection(preview);
+        send(preview,EM_LINESCROLL,0,40);
+        auto savedFirst=send(preview,EM_GETFIRSTVISIBLELINE);
+        action(PaneNext);
+        selectRange(editor,{2,2});syncLive();
+        send(editor,WM_CHAR,'X',1);
+        VERIFY(sidePane.stale && doc().raw.find(L"# XObservaciones")==0);
+        // Changing focus before the debounce timer must flush pending edits.
+        action(PaneNext);VERIFY(!sidePane.stale && sidePane.right && selection(preview).a==rightCursor.a+1);
+        VERIFY(send(preview,EM_GETFIRSTVISIBLELINE)==savedFirst && richText(preview).find(L"# XObservaciones")==0);
+        send(preview,WM_CHAR,'Y',1);
+        VERIFY(doc().raw.find(L"# XObYservaciones")==0);
+        action(PaneNext);VERIFY(richText(editor).find(L"# XObYservaciones")==0);
+        action(Undo);VERIFY(doc().raw.find(L"# XObservaciones")==0 && richText(preview).find(L"# XObservaciones")==0);
+        action(Redo);VERIFY(doc().raw.find(L"# XObYservaciones")==0);
+        action(PaneView+4+Source);
+        selectRange(preview,{2,6});ptr(preview,EM_REPLACESEL,TRUE,L"C");
+        send(win,WM_TIMER,peerTimer);VERIFY(!sidePane.stale && richText(editor).find(L"# Cservaciones")==0);
+        action(PaneView+Reader);
+        auto protectedText=doc().raw;send(editor,WM_CHAR,'!',1);action(Undo);
+        VERIFY(doc().raw==protectedText && richText(editor).find(L"Cservaciones")==0);
+        action(PaneView+4+Visual);
+        VERIFY(openFile(pathB) && docs.size()==2 && doc().path==pathB && sidePane.file().path==pathA);
+        VERIFY(richText(editor).find(L"Cservaciones")==0 && richText(preview).find(L"# Notas")==0);
+        selectRange(preview,{2,2});send(preview,WM_CHAR,'Z',1);
+        VERIFY(doc().raw.find(L"# ZNotas")==0 && sidePane.file().raw==protectedText && !sidePane.stale);
+        action(PaneView+Visual);
+        VERIFY(doc().path==pathA && doc().raw==protectedText && sidePane.file().path==pathB);
+        action(PaneView+Source);
+        selectRange(editor,{2,2});send(editor,WM_CHAR,'A',1);
+        VERIFY(doc().raw.find(L"# ACservaciones")==0 && richText(preview).find(L"# ZNotas")==0);
+        std::string savedA,savedB;
+        cfg.autosave=true;
+        doc().changed=sidePane.file().changed=GetTickCount64()-3000;autosave();
+        VERIFY(!doc().dirty && !sidePane.file().dirty && files::read(pathA,savedA) && files::read(pathB,savedB));
+        a.replace(2,2,"AC");b.insert(2,"Z");
+        VERIFY(savedA==a && savedB==b);
+        if(GetEnvironmentVariableW(L"QILLQAY_SPLIT_CAPTURE",nullptr,0)){
+            RECT bounds{};GetClientRect(win,&bounds);
+            VERIFY(previewPng(L"paneles.png",bounds.right,bounds.bottom,[&](HDC dc){
+                rect(dc,bounds,pal.bg);drawChrome(dc,bounds.right,bounds.bottom,true);
+                drawChrome(dc,bounds.right,bounds.bottom,false);
+                for(auto w:{editor,preview}){
+                    RECT c{};GetWindowRect(w,&c);MapWindowPoints(nullptr,win,reinterpret_cast<POINT*>(&c),2);
+                    auto state=SaveDC(dc);SetViewportOrgEx(dc,c.left,c.top,nullptr);
+                    send(w,WM_PRINTCLIENT,reinterpret_cast<WPARAM>(dc),PRF_CLIENT|PRF_ERASEBKGND);
+                    RestoreDC(dc,state);
+                }
+                rect(dc,{bounds.right/2,areaY,bounds.right/2+1,areaY+areaH},pal.border);
+            }));
+        }
+        // Dispatch mouse clicks through the real button rectangles. A close
+        // on the opposite strip must leave the foreground tab and focus alone.
+        auto clickTab=[](int id,UINT message=WM_LBUTTONUP,int width=0){
+            RECT bounds{};GetClientRect(win,&bounds);
+            if(!width)width=bounds.right;
+            HDC dc=CreateCompatibleDC(nullptr);
+            drawChrome(dc,width,bounds.bottom,true);DeleteDC(dc);
+            for(const auto& h:hits)if(h.id==id){
+                int x=(h.r.left+h.r.right)/2,y=(h.r.top+h.r.bottom)/2;
+                if(hitAt({x,y})!=id || y>=px(42))return false;
+                bool right=id==PaneNew+1 || id>=RightTab;
+                if((x>=width/2)!=right || x>=width-px(155))return false;
+                send(win,message,0,MAKELPARAM(x,y));return true;
+            }
+            return false;
+        };
+        int ia=openIndex(pathA),ib=openIndex(pathB);
+        VERIFY(groups[0].tabs.size()==1 && groups[1].tabs.size()==2);
+        selectRange(editor,{9,12});send(editor,EM_LINESCROLL,0,34);
+        auto leftTop=send(editor,EM_GETFIRSTVISIBLELINE);
+        VERIFY(leftTop>0 && clickTab(PaneNew+1,WM_LBUTTONUP,px(650)));
+        VERIFY(sidePane.right && docs.size()==3 && groups[1].tabs.size()==3 && groups[0].tabs.size()==1);
+        int blankRight=active;
+        VERIFY(clickTab(PaneNew,WM_LBUTTONUP,px(650)));
+        int blankLeft=active;
+        VERIFY(!sidePane.right && blankLeft!=blankRight && sidePane.index==blankRight && groups[0].tabs.size()==2);
+        VERIFY(doc().draft && sidePane.file().draft && doc().title()!=sidePane.file().title());
+        VERIFY(toolbar(px(650)) && hasButton(PanePick) && hasButton(PanePick+1));
+        int savedDpi=dpi,savedLang=uiLanguage;
+        for(int scale:{96,120,144,192}){
+            dpi=scale;areaY=px(90);
+            for(int lang=0;lang<3;++lang){
+                uiLanguage=lang;
+                for(int w:{630,650,760,960,1009,1010,1080,1120,1280,1366,1440,1536,1920})
+                    VERIFY(toolbar(px(w)));
+            }
+        }
+        uiLanguage=savedLang;dpi=savedDpi;areaY=px(90);
+        VERIFY(captureBar(L"estrecha.png",px(650),true));
+        VERIFY(captureBar(L"ancha.png",px(1920),false));
+        VERIFY(captureBar(L"clara.png",px(1280),true));
+        mode(Visual);
+        VERIFY(clickTab(TabStart+ia) && doc().mode==Source && selection(editor).a==9 && selection(editor).b==12);
+        VERIFY(send(editor,EM_GETFIRSTVISIBLELINE)==leftTop && sidePane.index==blankRight);
+        VERIFY(clickTab(RightTab+ib,WM_LBUTTONUP,px(1920)) && sidePane.right && sidePane.index==ia && doc().mode==Visual);
+        cycleTab(false);VERIFY(active==blankRight && sidePane.index==ia);
+        cycleTab(true);VERIFY(active==ib && sidePane.index==ia);
+        VERIFY(clickTab(TabX+blankLeft) && docs.size()==3 && sidePane.right && active==ib);
+        VERIFY(clickTab(RightTab+blankRight,WM_MBUTTONUP,px(1920)) && docs.size()==2 && active==ib);
+        VERIFY(clickTab(RightTab+ia,WM_LBUTTONUP,px(1920)) && active==ia && sidePane.index==ia);
+        mode(Source);selectRange(preview,{8,8});send(preview,EM_LINESCROLL,0,18);
+        auto rightTop=send(preview,EM_GETFIRSTVISIBLELINE);
+        switchTab(ib);
+        action(PaneNext);selectRange(editor,{2,2});send(editor,WM_CHAR,'Q',1);
+        VERIFY(doc().dirty && sidePane.index==ib && doc().raw.find(L"# QAC")==0);
+        action(PaneNext);switchTab(ia);
+        VERIFY(doc().mode==Source && selection(preview).a==9 && send(preview,EM_GETFIRSTVISIBLELINE)==rightTop);
+        action(Close);
+        VERIFY(sidePane.open() && sidePane.right && active==ib && sidePane.index==ia && sidePane.file().dirty);
+        VERIFY(groups[1].find(ia)<0 && docs.size()==2);
+        action(PaneNext);action(Undo);VERIFY(doc().raw==protectedText.substr(0,2)+L"A"+protectedText.substr(2));
+        VERIFY(saveDoc(active));action(PaneNext);mode(Visual);
+        VERIFY(openFile(pathA) && docs.size()==2 && active==sidePane.index);
+        VERIFY(doc().mode==Visual && sidePane.mode==Source && doc().raw==sidePane.file().raw);
+        mode(Split);VERIFY(!sidePane.open() && doc().path==pathA && docs.size()==2);
+        VERIFY(groups[0].tabs.empty() && groups[1].tabs.empty());
+        VERIFY(toolbar(px(630)) && toolbar(px(1080)) && !hasButton(PanePick));
+        VERIFY(captureBar(L"simple.png",px(960),true));
+        printf("Barras: geometria, F6, idioma, borradores y busqueda OK\n");
+        mode(Split);action(PaneNext);switchTab(openIndex(pathB));VERIFY(doc().mode==Reader);
+        action(New);VERIFY(doc().mode==Visual && docs.size()==3 && sidePane.file().path==pathA);
+        action(Close);VERIFY(sidePane.open() && doc().path==pathB && doc().mode==Reader);
+        // Close the selected tab of the inactive pane, then its last tab.
+        VERIFY(clickTab(TabX+ia) && sidePane.right && active==ib && sidePane.index==ib && docs.size()==2);
+        VERIFY(clickTab(TabX+ib) && !sidePane.open() && active==ib && docs.size()==2);
+        mode(Split);action(PaneNext);action(Close);
+        VERIFY(!sidePane.open() && active==ib && docs.size()==2);
+        mode(Split);action(PaneNext);action(New);int onlyRight=active;
+        closeTab(ib,true);
+        VERIFY(sidePane.open() && active==onlyRight && groups[1].tabs.size()==1);
+        action(Close);VERIFY(!sidePane.open() && docs.size()==2 && active==ib);
+        // Erasing a unique file below the selected index reindexes both strips.
+        splitTab(ia,false);
+        VERIFY(sidePane.open() && active==ia && sidePane.index==ia && groups[1].tabs.size()==1);
+        splitTab(ib,false);
+        VERIFY(sidePane.right && active==ib && sidePane.index==ia && groups[1].tabs.size()==2);
+        splitTab(ib,true);
+        VERIFY(!sidePane.right && active==ib && sidePane.index==ib && groups[0].tabs.size()==2);
+        closeTab(ia,true);closeTab(ia,false);
+        VERIFY(sidePane.open() && active==0 && sidePane.index==0 && groups[0].find(0)==0 && groups[1].find(0)==0);
+        mode(Split);
+        VERIFY(!sidePane.open() && docs.size()==1 && doc().path==pathB);
+        printf("Pestanas: dos barras, altas, cierre, foco, vistas, cursor e historial OK\n");
+        action(Close);VERIFY(docs.size()==1 && doc().raw.empty());
+        VERIFY(DeleteFileW(pathA.c_str()) && DeleteFileW(pathB.c_str()));
+        printf("Paneles: 9 combinaciones, desplazamiento, cursores, historial y dos autoguardados OK\n");
+    }
+    if(testTabMove(tests))return 1;
+    if(testOpenFromWindows(tests))return 1;
+    if(tableViews(tests))return 1;
+    tablas::State grid;
+    grid.model=tablas::GridData::make(3,3);grid.model.cells[2][2]=L"Perú";
+    grid.cell(1,1);grid.endRow=2;grid.selected=tablas::Rows;
+    VERIFY(grid.transform(tablas::Below,1) && grid.model.rows()==5);
+    VERIFY(grid.transform(tablas::DropRow,1) && grid.model.rows()==3);
+    grid.cell(1,0);grid.endCol=1;grid.selected=tablas::Columns;
+    VERIFY(grid.transform(tablas::After,1) && grid.model.cols()==5);
+    VERIFY(grid.transform(tablas::DropColumn,1) && grid.model.cols()==3 && grid.model.cells[2][2]==L"Perú");
+    auto table=grid.model.markdown();
+    replaceRange({0,0},table);
+    mode(Split);VERIFY(sidePane.open() && sidePane.mode==Reader && !sidePane.view.spans.empty());
+    auto oldWidth=displayed.previewWidth();
+    mode(Split);mode(Reader);VERIFY(displayed.tables && displayed.width>oldWidth);
+    mode(Visual);
+    VERIFY(tablas::locate(doc().raw,3).found);action(Undo);VERIFY(doc().raw.empty());
+    action(Redo);VERIFY(doc().raw==table);
+    action(Undo);VERIFY(doc().raw.empty());
+    type(L"Café en Perú");
+    VERIFY(doc().raw==L"Café en Perú");
+    action(SelectAll);VERIFY(selection(editor).size()==12);
+    action(Strong);
+    VERIFY(doc().raw==L"**Café en Perú**" && richText(editor)==doc().raw);
+    action(Undo);VERIFY(doc().raw==L"Café en Perú");
+    action(Redo);VERIFY(doc().raw==L"**Café en Perú**");
+    action(Strong);VERIFY(doc().raw==L"Café en Perú");
+    action(H1);VERIFY(doc().raw==L"# Café en Perú");
+    mode(Split);VERIFY(richText(editor)==doc().raw && richText(preview)==L"Café en Perú");
+    mode(Split);mode(Reader);VERIFY((GetWindowLongW(preview,GWL_STYLE)&ES_READONLY)!=0);
+    action(Strong);VERIFY(doc().raw==L"# Café en Perú");
+    mode(Visual);
+    VERIFY(richText(editor)==L"# Café en Perú");
+    selectRange(editor,{14,14});send(editor,WM_KEYDOWN,VK_RETURN,1);send(editor,WM_CHAR,'\r',1);
+    VERIFY(doc().raw==L"# Café en Perú\n");
+    action(Todo);type(L"Leer");
+    VERIFY(doc().raw==L"# Café en Perú\n- [ ] Leer");
+    send(editor,WM_KEYDOWN,VK_RETURN,1);send(editor,WM_CHAR,'\r',1);
+    VERIFY(doc().raw==L"# Café en Perú\n- [ ] Leer\n- [ ] ");
+    send(editor,WM_KEYDOWN,VK_RETURN,1);send(editor,WM_CHAR,'\r',1);
+    VERIFY(doc().raw==L"# Café en Perú\n- [ ] Leer\n");
+    type(L"Uno, uno. Dos.");
+    SetWindowTextW(findBox,L"uno");SetWindowTextW(replaceBox,L"tres");
+    action(ReplaceAll);
+    VERIFY(doc().raw==L"# Café en Perú\n- [ ] Leer\ntres, tres. Dos.");
+    action(Undo);VERIFY(doc().raw.find(L"Uno, uno.")!=wstring::npos);
+    wstring before=doc().raw;
+    action(New);VERIFY(docs.size()==2 && doc().raw.empty());
+    type(L"¡Hola!");switchTab(0);VERIFY(doc().raw==before);
+    switchTab(1);VERIFY(richText(editor)==L"¡Hola!");
+    action(Undo);VERIFY(!doc().dirty);action(Close);
+    VERIFY(docs.size()==1 && doc().raw==before);
+    mode(Source);action(SelectAll);type(L"# Texto\r\n\r\n**Hola** y [enlace](ejemplo.md)\r\n");
+    VERIFY(doc().raw==L"# Texto\n\n**Hola** y [enlace](ejemplo.md)\n");
+    mode(Visual);VERIFY(richText(editor)==L"Texto\n\nHola y enlace\n");
+    selectRange(editor,{7,11});syncLive();
+    VERIFY(richText(editor)==L"Texto\n\n**Hola** y enlace\n");
+    VERIFY(selection(editor).a==9 && selection(editor).b==13);
+    type(L"Adiós");
+    VERIFY(doc().raw==L"# Texto\n\n**Adiós** y [enlace](ejemplo.md)\n");
+    auto name=files::full(L"validar-"+to_wstring(GetCurrentProcessId()));
+    wstring path=name+L".md";
+    VERIFY(files::save(path,"",nullptr)==files::Ok);
+    doc().path=path;doc().changed=GetTickCount64()-3000;cfg.autosave=true;autosave();
+    VERIFY(!doc().dirty && !doc().blocked);
+    std::string onDisk;
+    VERIFY(files::read(path,onDisk) && onDisk=="# Texto\n\n**Adiós** y [enlace](ejemplo.md)\n");
+    action(Close);VERIFY(openFile(path));VERIFY(richText(editor)==L"# Texto\n\nAdiós y enlace\n");
+    selectRange(editor,{9,9});syncLive();
+    VERIFY(!doc().dirty && doc().history.undo.empty() && projection.text.find(L"**Adiós**")!=wstring::npos);
+    selectRange(editor,{0,0});syncLive();
+    VERIFY(!doc().dirty && doc().history.undo.empty() && richText(editor).find(L"# Texto")==0);
+    VERIFY(files::save(path,"externo",&onDisk)==files::Ok);
+    type(L"nuevo");doc().changed=GetTickCount64()-3000;autosave();
+    VERIFY(doc().blocked && doc().dirty && files::read(path,onDisk) && onDisk=="externo");
+    VERIFY(DeleteFileW(path.c_str()));
+    doc().path.clear();doc().blocked=false;
+    mode(Source);action(SelectAll);insertPlain(editor,L"{\\rtf1 texto literal}");afterEdit();mode(Visual);
+    VERIFY(richText(editor)==L"{\\rtf1 texto literal}");
+    if(language(L"en-US")||language(L"en-GB")){
+        ComPtr<IEnumSpellingError> errors;ComPtr<ISpellingError> error;
+        VERIFY(SUCCEEDED(speller->Check(L"hello wrognnnn",&errors)) && errors && errors->Next(&error)==S_OK);
+        spell();printf("Ingles de Windows: OK\n");
+    }else printf("Ingles no instalado.\n");
+    speller.Reset();spellLang.clear();
+    if(language(L"es-ES")||language(L"es-PE")||language(L"es-MX")){
+        spell();printf("Espanol de Windows: OK\n");
+    }else if(spanish.start()){
+        VERIFY(spanish.correct(L"árbol") && !spanish.correct(L"arblozzzz"));
+        spell();printf("Espanol local Hunspell: OK\n");
+    }else printf("Espanol no instalado.\n");
+    spanish.reset();speller.Reset();spellLang.clear();
+    mode(Source);action(SelectAll);
+    std::string ico;VERIFY(files::read(L"qillqay.ico",ico));
+    auto sig=ico.find("\x89PNG");auto marker=ico.find("IEND",sig);
+    VERIFY(sig!=std::string::npos && marker!=std::string::npos);
+    auto png=name+L".png";
+    VERIFY(files::save(png,ico.substr(sig,marker+8-sig),nullptr)==files::Ok);
+    type(L"![Icono](<"+png+L">)\r\nFoto");
+    mode(Reader);
+    VERIFY(displayed.images && !displayed.reusable());
+    auto imageText=richText(preview);
+    printf("Imagen: %04X, longitud %zu, esperada %zu\n",int(imageText[0]),imageText.size(),projection.text.size());
+    // EM_INSERTIMAGE stores a native image run, not an OLE object.
+    GETTEXTEX g{1024,GT_RAWTEXT,1200,nullptr,nullptr};wchar_t rawImage[512]{};
+    send(preview,EM_GETTEXTEX,reinterpret_cast<WPARAM>(&g),reinterpret_cast<LPARAM>(rawImage));
+    printf("Representacion nativa de imagen: %04X\n",int(rawImage[0]));
+    VERIFY(rawImage[0]==0xFFFC && imageText.size()==projection.text.size() && imageText.substr(1)==projection.text.substr(1));
+    auto embedded=preview;
+    mode(Visual);VERIFY(editor!=embedded && richText(editor,true)==projection.text);
+    VERIFY(!(GetWindowLongW(editor,GWL_STYLE)&ES_READONLY));
+    if(testPortable(tests,name,png,ico.substr(sig,marker+8-sig),imageText))return 1;
+    VERIFY(images::pathFor(L"https://example.com/image.png",name).empty());
+    VERIFY(images::pathFor(L"\\\\remoto\\carpeta\\imagen.png",name).empty());
+    mode(Source);action(SelectAll);
+    wstring pages=L"# Prueba de impresión\n\n**Texto de Qillqay** y café.\n";
+    for(int i=0;i<75;++i)pages+=L"\nLínea "+to_wstring(i+1)+L" con tilde y eñe.";
+    // Include a still-unsaved paste and a highlight in the PDF job snapshot.
+    auto pageAsset=images::newName();
+    doc().pictures.push_back({pageAsset,std::make_shared<std::string>(ico.substr(sig,marker+8-sig)),{}});
+    pages+=L"\n==Prueba==\n![Foto]("+pageAsset+L")\n";
+    type(pages);
+    if(auto dc=CreateDCW(L"WINSPOOL",L"Microsoft Print to PDF",nullptr,nullptr)){
+        DeleteDC(dc);
+        auto pdf=name+L".pdf";
+        VERIFY(GetFileAttributesW(pdf.c_str())==INVALID_FILE_ATTRIBUTES);
+        auto original=doc().raw;
+        exportPdf(pdf);
+        VERIFY(pdf::thread!=nullptr);
+        action(New);type(L"Seguir escribiendo");VERIFY(doc().raw==L"Seguir escribiendo");
+        action(Undo);action(Close);
+        VERIFY(doc().raw==original);
+        VERIFY(WaitForSingleObject(pdf::thread,30000)==WAIT_OBJECT_0);
+        DWORD result;
+        VERIFY(pdf::done(result) && result==pdf::Success);KillTimer(win,pdfTimer);
+        for(int k=0;k<60 && !files::read(pdf,onDisk);++k)Sleep(100);
+        VERIFY(onDisk.size()>1000 && onDisk.substr(0,5)=="%PDF-" && onDisk.find("%%EOF")!=std::string::npos);
+        printf("PDF generado: %zu bytes.\n",onDisk.size());
+        if(!GetEnvironmentVariableW(L"QILLQAY_DEJAR_PDF",nullptr,0)){VERIFY(DeleteFileW(pdf.c_str()));}
+    }
+    // Loading a plugin while the Markdown pane is parked must pin the
+    // published handles. Plugins can keep them or subclass them directly.
+    action(New);replaceRange({0,0},L"## Ave");
+    auto shortEditor=editor;
+    mode(Reader);VERIFY(preview!=shortEditor && richText(preview)==L"Ave");
+    mode(Visual);VERIFY(editor==shortEditor && richText(editor)==L"## Ave");
+    action(Undo);
+    wstring padding=L"\n"+wstring(8192,L'a');
+    replaceRange({0,0},L"## Ave"+padding,3,3);mode(Source);mode(Reader);mode(Visual);
+    VERIFY(displayed.parkedSource);
+    auto fixedEditor=editor,fixedPreview=preview;
+    VERIFY(plugins::loadApproved(files::full(L"Mayusculas.dll")));
+    VERIFY(!plugins::loadApproved(files::full(L"Mayusculas.dll")));
+    VERIFY(plugins::pinned() && !displayed.parkedSource);
+    for(auto m:{Source,Split,Reader,Visual,Reader,Visual}){
+        if(sidePane.open())mode(Split);
+        mode(m);VERIFY(editor==fixedEditor && preview==fixedPreview);
+        VERIFY(richText(surface())==(m==Reader?L"Ave":L"## Ave")+padding);
+    }
+    action(Undo);VERIFY(doc().raw.empty());
+    replaceRange({0,0},L"área Perú");selectRange(editor,{0,4});plugins::invoke(plugins::first);
+    VERIFY(doc().raw==L"ÁREA Perú");
+    action(Undo);VERIFY(doc().raw==L"área Perú");action(Undo);
+    printf("%d pruebas de integracion Win32 correctas.\n",tests);return 0;
+}

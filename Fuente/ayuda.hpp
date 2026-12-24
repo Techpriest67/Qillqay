@@ -1,0 +1,64 @@
+#pragma once
+// UTF-16 for Win32. Keep key names identical to the accelerator dispatch table.
+inline int uiLanguage=0;
+inline const wchar_t* tx(const wchar_t* es,const wchar_t* en,const wchar_t* qu){
+    return uiLanguage==1?en:uiLanguage==2?qu:es;
+}
+inline std::wstring manual(){
+    std::wstring s=L"# Qillqay  ·  ";
+    s+=tx(L"Ayuda y comandos",L"Help and commands",L"Yanapay, kamachiykuna");
+    s+=L"\n";
+    auto title=[&](const wchar_t* es,const wchar_t* en,const wchar_t* qu){s+=L"\n## ";s+=tx(es,en,qu);s+=L"\n";};
+    auto row=[&](const wchar_t* key,const wchar_t* es,const wchar_t* en,const wchar_t* qu){
+        if(*key){s+=L"**";s+=key;s+=L"**    ";}
+        s+=tx(es,en,qu);s+=L"\n";
+    };
+    row(L"Ctrl+N",L"Nuevo      **Ctrl+O** Abrir      **Ctrl+F** Buscar      **Ctrl+F1** Guía rápida",L"New      **Ctrl+O** Open      **Ctrl+F** Find      **Ctrl+F1** Quick guide",L"Musuq      **Ctrl+O** Kichay      **Ctrl+F** Maskay      **Ctrl+F1** Utqay yanapay");
+    row(L"Ctrl + clic",L"[Imágenes](#imágenes)  ·  [Tablas](#tablas)  ·  [Enlaces](#enlaces)  ·  [Formato](#formato)  ·  [Temas](#temas)",L"[Images](#images)  ·  [Tables](#tables)  ·  [Links](#links)  ·  [Formatting](#formatting)  ·  [Themes](#themes)",L"[Rikch’aykuna](#rikchaykuna)  ·  [Tawa kuchukuna](#tawa-kuchukuna)  ·  [Tinkinakuna](#tinkinakuna)  ·  [Sumachay](#sumachay)  ·  [Llimp’ikuna](#llimpikuna)");
+    title(L"Iconos de la barra",L"Toolbar icons",L"Sananpakuna");
+    s+=tx(L"![Botones y funciones](barra.png)\n",L"![Buttons and actions](barra.png)\n",L"![Sananpakuna](barra.png)\n");
+    row(L"+ / Ctrl+N",L"Abre una pestaña en **Visual**. Esta ayuda es de solo lectura.",L"Opens a tab in **Visual**. This guide is read-only.",L"**Rikuy** nisqapi musuq raphita kichan. Kay yanapayqa ñawirinallapaqmi.");
+    title(L"Imágenes",L"Images",L"Rikch’aykuna");
+    row(L"Ctrl+V",L"Pegar imagen      **Ctrl+Shift+I** Insertar desde un archivo",L"Paste image      **Ctrl+Shift+I** Insert from file",L"Rikch’ayta k’askachiy      **Ctrl+Shift+I** Kichay");
+    row(L"",L"`![Atardecer](lima.png)`",L"`![Sunset](lima.png)`",L"`![Inti haykuy](lima.png)`");
+    s+=tx(L"![Atardecer](lima.png)\n",L"![Sunset](lima.png)\n",L"![Inti haykuy](lima.png)\n");
+    row(L"",L"En Visual, arrastra una esquina. Clic derecho para elegir el ancho.",L"In Visual, drag a corner. Right-click to set the width.",L"Rikuypi k’uchunta aysay. Paña ñit’iy anchunta akllanaykipaq.");
+    row(L"",L"**Preferencias** → Guardar dentro del .md o en una carpeta y ajustar la compresión.",L"**Preferences** → Embed images or use a folder and choose compression.",L"**Akllanakuna** → .md ukhupi utaq wayaqapi waqaychay. Huch’uyachiy.");
+    title(L"Tablas",L"Tables",L"Tawa kuchukuna");
+    row(L"Ctrl+T",L"Crear o editar. Elige cuántas filas o columnas añadir o quitar.",L"Create or edit. Choose how many rows or columns to add or remove.",L"Ruray utaq tikray. Hayka wachuta saywatawan yapayta utaq qichuyta akllay.");
+    s+=tx(L"| Lugar | Hora | Actividad |\n|---|---:|---|\n| **Miraflores** | 07:30 | Caminata |\n| **Barranco** | 09:00 | Fotos |\n",
+          L"| Place | Time | Activity |\n|---|---:|---|\n| **Miraflores** | 07:30 | Walk |\n| **Barranco** | 09:00 | Photos |\n",
+          L"| Kiti | Pacha | Ruway |\n|---|---:|---|\n| **Miraflores** | 07:30 | Puriy |\n| **Barranco** | 09:00 | Rikch’aykuna |\n");
+    row(L"Tab / Shift+Tab",L"Avanzar o volver. **Enter** Bajar. **F2** Editar celda.",L"Next or previous cell. **Enter** Move down. **F2** Edit cell.",L"Ñawpaqman utaq qhipaman. **Enter** Urayman. **F2** Tikray.");
+    row(L"Ctrl+Enter / Esc",L"Aplicar o cancelar. **Shift + rueda** Desplazar una tabla ancha.",L"Apply or cancel. **Shift + wheel** Scroll a wide table.",L"Churay utaq saqiy. **Shift + rueda** Ancha tawa kuchuta kuyuchiy.");
+    row(L"",L"**Preferencias → Tablas** Ajustar texto o desplazar horizontalmente.",L"**Preferences → Tables** Wrap text or scroll sideways.",L"**Akllanakuna → Tawa kuchukuna** Qillqata allichay utaq waqtaman kuyuchiy.");
+    title(L"Enlaces",L"Links",L"Tinkinakuna");
+    row(L"Ctrl+K",L"Insertar enlace      **Ctrl + clic** Abrir archivo, página o sección",L"Insert link      **Ctrl + click** Open a file, page or section",L"Tinkinata yapay      **Ctrl + clic** Kichay");
+    row(L"",L"`[Notas](Notas.md)`    `[Sección](guia.html#inicio)`    [Volver arriba](#qillqay-·-ayuda-y-comandos)",L"`[Notes](Notes.md)`    `[Section](guide.html#start)`    [Back to top](#qillqay-·-help-and-commands)",L"`[Qillqa](Notas.md)`    `[T’aqa](guia.html#inicio)`    [Hanayman](#qillqay-·-yanapay-kamachiykuna)");
+    title(L"Formato",L"Formatting",L"Sumachay");
+    row(L"Ctrl+B / Ctrl+I",L"**Negrita** o *cursiva*",L"**Bold** or *italic*",L"**Raku** utaq *kinrasqa*");
+    row(L"Ctrl+0 / Ctrl+1, 2, 3",L"Párrafo o título. **Ctrl+H** Alternar H2, H3 y párrafo.",L"Paragraph or heading. **Ctrl+H** Cycle H2, H3 and paragraph.",L"Rimay qutu utaq uma suti. **Ctrl+H** H2, H3, rimay qutu.");
+    row(L"Ctrl+Alt+U",L"~~Tachar~~    **Ctrl+Shift+K** `Código`    **Ctrl+Shift+H** ==Resaltar==",L"~~Strike~~    **Ctrl+Shift+K** `Code`    **Ctrl+Shift+H** ==Highlight==",L"~~Chakay~~    **Ctrl+Shift+K** `Código`    **Ctrl+Shift+H** ==K’anchay==");
+    row(L"Ctrl+L / Ctrl+Q",L"Viñetas o cita. **Aa** Más formatos, numeración y tareas.",L"Bullets or quote. **Aa** More formats, numbering and tasks.",L"Chikukuna utaq rimay. **Aa** Yupasqa sinri, ruwaykuna.");
+    title(L"Documentos y pestañas",L"Documents and tabs",L"Qillqakuna, raphikuna");
+    row(L"Ctrl+S / Ctrl+Shift+S",L"Guardar o guardar como. El punto indica cambios pendientes.",L"Save or save as. A dot marks unsaved changes.",L"Waqaychay utaq huk sutiyuq waqaychay. Ch’ikuqa mana waqaychasqatam rikuchin.");
+    row(L"Ctrl+P",L"Revisa el PDF. Ajusta papel, orientación, márgenes, tema, enlaces y numeración. Cambia de página con las flechas.",L"Preview the PDF. Set paper size, orientation, margins, colors, links and page numbers. Use the arrows to turn pages.",L"PDFta qhaway. Raphi sayayta, churayta, kantukunata, llimp’ikunata, tinkinakunata, raphi yupayta akllay.");
+    row(L"Ctrl+Tab / Ctrl+Shift+Tab",L"Pestaña siguiente o anterior. Arrástrala a otra ventana o panel.",L"Next or previous tab. Drag to another window or pane.",L"Qatiq utaq ñawpaq raphi. Huk wintanaman utaq t’aqaman aysay.");
+    row(L"Ctrl+W / Alt+F4",L"Cerrar pestaña o salir.",L"Close tab or exit.",L"Raphita wichq’ay utaq lluqsiy.");
+    row(L"☰",L"En Preferencias configura el autoguardado y cómo abrir archivos desde Windows.",L"Preferences controls autosave and how files open from Windows.",L"Akllanakunapi kikillan waqaychayta, Windowsmanta kichayta akllay.");
+    row(L"",L"Usa **Guardar copia con imágenes** para compartir un solo archivo.",L"Use **Save copy with images** to share one file.",L"Rikch’ayniyuq kikinchata waqaychay.");
+    title(L"Edición y vistas",L"Editing and views",L"Tikray, qhaway");
+    row(L"Ctrl+A / X / C / V",L"Seleccionar todo, cortar, copiar o pegar.",L"Select all, cut, copy or paste.",L"Llapanta akllay, kuchuy, kikinchay, k’askachiy.");
+    row(L"Ctrl+Z / Ctrl+Y",L"Deshacer o rehacer. **Ctrl+Shift+Z** también rehace.",L"Undo or redo. **Ctrl+Shift+Z** also redoes.",L"Kutichiy. **Ctrl+Shift+Z** Yapamanta ruway.");
+    row(L"Ctrl+F / F3",L"Buscar y reemplazar o ir a la próxima coincidencia.",L"Find and replace or skip to next match.",L"Maskay, tikray utaq qatiqman riy.");
+    row(L"Ctrl+Shift+1, 2, 4",L"Visual, Markdown o Lectura. En Visual, pulsa el texto con formato para ver sus marcas.",L"Visual, Markdown or Read. Click formatted text in Visual to see its markup.",L"Rikuy, Markdown, Ñawiriy. Rikuypi sumachasqa qillqata ñit’iy.");
+    row(L"Ctrl+Shift+3",L"Dividir. **F6** Cambiar de panel. Cada lado tiene sus propias pestañas.",L"Split. **F6** Switch panes. Each side has its own tabs.",L"Rakiy. **F6** Huk t’aqaman riy. Sapa t’aqap raphinkuna kan.");
+    row(L"F11 / Esc",L"Concentración o volver. **F1** Abrir esta ayuda.",L"Focus or return. **F1** Open this guide.",L"Yuyay huñuy utaq kutiy. **F1** Yanapay.");
+    title(L"Temas",L"Themes",L"Llimp’ikuna");
+    row(L"Ctrl+Shift+T",L"Elegir tema. El sol y la luna alternan claro y oscuro.",L"Choose a theme. Sun and moon switch light and dark.",L"Rikch’ayta akllay. Inti, killa k’anchayta tutayatawan tikran.");
+    row(L"☰",L"**Apariencia → Personalizar tema** para crear, editar o restablecer.",L"**Appearance → Customize theme** to create, edit or reset.",L"**Rikch’ay → Rikch’ayta tikray** Ruray, tikray, kutichiy.");
+    row(L"Ctrl++ / Ctrl+-",L"Aumentar o reducir la letra. También funciona Ctrl + rueda.",L"Zoom in or out. Ctrl + wheel works too.",L"Hatunyachiy utaq huch’uyachiy. Ctrl + rueda.");
+    row(L"☰",L"**Idioma** cambia la interfaz. **Ortografía** revisa español o inglés.",L"**Language** changes the interface. **Spelling** checks Spanish or English.",L"**Simi** tikray. **Qillqa** Castilla simita utaq inglés simita qhaway.");
+    row(L"Plugins",L"Carga solo DLL x64 de confianza. Tienen acceso a tus documentos.",L"Load only trusted x64 DLLs. They can access your documents.",L"Iñisqayki DLL x64 nisqallata yapay. Qillqaykikunata ñawiriyta atinku.");
+    return s;
+}
