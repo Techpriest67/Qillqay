@@ -1,4 +1,4 @@
-﻿Unicode true
+Unicode true
 !include "LogicLib.nsh"
 !include "x64.nsh"
 !include "nsDialogs.nsh"
@@ -321,10 +321,12 @@ FunctionEnd
     ${EndIf}
     DeleteRegValue ${ROOT} "${PREF}" "DesktopStamp"
     Delete "$INSTDIR\LEEME.txt"
+    Delete "$INSTDIR\MANUAL.md"
     Delete "$INSTDIR\LICENSE"
     Delete "$INSTDIR\Desinstalar.exe"
     IfFileExists "${LINK}" failed
     IfFileExists "$INSTDIR\LEEME.txt" failed
+    IfFileExists "$INSTDIR\MANUAL.md" failed
     IfFileExists "$INSTDIR\LICENSE" failed
     IfFileExists "$INSTDIR\Desinstalar.exe" failed
     DeleteRegValue ${ROOT} "${BASE}\RegisteredApplications" "Qillqay"
@@ -395,6 +397,7 @@ Section
             Goto failed
         stageOK:
         File "..\LEEME.txt"
+        File "..\MANUAL.md"
         File "..\LICENSE"
         WriteUninstaller "$INSTDIR\Desinstalar.exe"
         IfErrors failed

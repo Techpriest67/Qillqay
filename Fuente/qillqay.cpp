@@ -1954,8 +1954,13 @@ void fonts(bool create){
     for(auto w:{findBox,replaceBox})send(w,WM_SETFONT,reinterpret_cast<WPARAM>(regular),TRUE);
 }
 int searchWidth(int w){return clamp((w-px(332))/2,px(70),px(256));}
+// Moving sibling controls and resizing RichEdit can re-enter WM_PAINT
+// synchronously on Windows Server. Never compose tables against an old
+// formatting rectangle. The outermost pass invalidates both visible panes.
+static unsigned placingPanes=0;
 void layout(){
     if(active<0)return;
+    ++placingPanes;
     RECT c{};GetClientRect(win,&c);int w=c.right,h=c.bottom;
     int top=focusMode?0:px(90);
     int box=searchWidth(w);
@@ -1974,10 +1979,13 @@ void layout(){
         int pad=split?px(21):px(focusMode?54:34);
         RECT r{edge,pad,max(edge+px(30),width-edge-px(12)),max(pad+px(30),areaH)};
         ptr(v,EM_SETRECTNP,0,&r);
-        RedrawWindow(v,nullptr,nullptr,RDW_INVALIDATE|RDW_FRAME|RDW_ERASE);ShowWindow(v,SW_SHOWNA);
+        ShowWindow(v,SW_SHOWNA);
     };
     place(editor,0,split?w/2:w,split || doc().mode!=Reader);
     place(preview,split?w/2+1:0,split?w-w/2-1:w,split || doc().mode==Reader);
+    if(--placingPanes)return;
+    for(HWND v:{editor,preview})if(split || v==surface())
+        RedrawWindow(v,nullptr,nullptr,RDW_INVALIDATE|RDW_FRAME|RDW_ERASE);
     invalidate();
 }
 void rect(HDC dc,RECT r,COLORREF color,int radius=0){
@@ -2429,7 +2437,7 @@ LRESULT CALLBACK editProc(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR,DWORD_PTR
         // Showing a scrollbar during reflow can synchronously request a
         // second paint with intermediate row heights. The outer pass will
         // invalidate the complete client once its measurements are final.
-        if(!wp && tablas::layoutFor(w).measuring){ValidateRect(w,nullptr);return 0;}
+        if(!wp && (placingPanes || tablas::layoutFor(w).measuring)){ValidateRect(w,nullptr);return 0;}
         // Reserve grid pixels before RichEdit can paint its backing paragraphs.
         tablas::paintPending(w);
         auto result=DefSubclassProc(w,msg,wp,lp);
