@@ -1,5 +1,45 @@
 # Code signing policy
 
+**English** · [Español](#política-de-firma)
+
+**Version 0.23.5 is unsigned.** Qillqay has not yet been approved by SignPath Foundation. Each release must disclose its actual signing status.
+
+## Roles and review
+
+- **Author and repository owner** — [Heretek67](https://github.com/Heretek67).
+- **Reviewer** — [Heretek67](https://github.com/Heretek67) reviews external contributions and their test results before merging.
+- **Proposed release approver** — [Heretek67](https://github.com/Heretek67) will review and manually approve each signing request once signing is available.
+
+Team members must use multi-factor authentication on GitHub and SignPath. External contributions are built and tested without access to signing secrets.
+
+## Build provenance
+
+The [Windows workflow](.github/workflows/windows.yml) builds the source revision recorded by GitHub Actions. It checks product metadata and validates version tags. It cannot publish a release or request a signature.
+
+| Workflow artifact | Contents |
+| --- | --- |
+| `Qillqay-app-unsigned` | `Qillqay.exe`, license and user guides |
+| `Qillqay-setup-unsigned` | `Instalar Qillqay.exe` |
+| `Qillqay-windows-x64` | Distribution ZIP and `SHA256SUMS.txt` |
+
+Checksums let users verify that their files match the published build. A checksum does not authenticate the publisher.
+
+## Signing readiness
+
+1. Review the [Foundation terms](https://signpath.org/terms), check team MFA and include the repository, released installer and workflow links in the [application](https://signpath.org/apply).
+2. After acceptance, connect only this repository to the [official GitHub integration](https://docs.signpath.io/trusted-build-systems/github). Restrict submissions to reviewed releases with manual approval. Keep the submitter token in a protected GitHub environment.
+3. Configure each ZIP with an exact executable name, `ProductName = Qillqay` and the same `ProductVersion` across the build. Use GitHub Actions artifact IDs for provenance. Validate using a test policy first.
+4. Sign the application, verify its Authenticode signature and rebuild the installer with that signed executable. Review the NSIS uninstaller and submit the final installer for signing separately.
+5. Verify the final installer and the installed application, then regenerate the ZIP and checksums. Include the required SignPath credit in this policy and on signed release pages once the service is active.
+
+## Privacy policy
+
+Qillqay stores documents and settings locally. Neither the editor nor its installer sends data to other systems unless the user or operator requests it. There is no telemetry or automatic updater. Following a link can pass its destination to a browser or another Windows application. Manually loaded plugins can access the network and are subject to their own privacy practices. See [Security](SECURITY.md).
+
+---
+
+# Política de firma
+
 **Estado inicial · Sin firma digital.** La versión 0.23.5 se ofrece para evaluación. El proyecto aún no cuenta con aprobación ni certificado de SignPath Foundation. Cada publicación debe identificar el estado real de sus archivos.
 
 ## Responsabilidades
@@ -16,7 +56,7 @@ El [flujo de Windows](.github/workflows/windows.yml) usa el código del commit i
 
 | Artefacto | Contenido |
 | --- | --- |
-| `Qillqay-app-unsigned` | `Qillqay.exe`, manual y licencia |
+| `Qillqay-app-unsigned` | `Qillqay.exe`, manuales y licencia |
 | `Qillqay-setup-unsigned` | `Instalar Qillqay.exe` |
 | `Qillqay-windows-x64` | ZIP para distribución y `SHA256SUMS.txt` |
 

@@ -1,3 +1,17 @@
+# Security
+
+**English** · [Español](#seguridad)
+
+Use the most recent build available from [Releases](https://github.com/Heretek67/Qillqay/releases). Read the [code signing policy](SIGNING.md) and verify the download against the published SHA-256. If Windows blocks the file, keep the warning and wait for the issue to be resolved.
+
+Embedded images travel with the document. Plugins are native libraries and run with your Windows permissions, including file and network access. Only load plugins you trust.
+
+## Reporting a vulnerability
+
+Use **Security → Report a vulnerability** when available. Otherwise, open an issue requesting a private reporting channel without disclosing the vulnerability. Include the Qillqay and Windows versions. Do not publish personal paths, real documents, secrets or third-party data.
+
+---
+
 # Seguridad
 
 Usa la versión más reciente disponible en [Releases](https://github.com/Heretek67/Qillqay/releases). Comprueba la [política de firma](SIGNING.md) y el SHA-256 del archivo descargado. Si Windows lo bloquea, conserva el aviso y evita ejecutar el archivo hasta que se aclare la causa.

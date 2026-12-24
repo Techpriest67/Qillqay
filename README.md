@@ -1,49 +1,51 @@
 # Qillqay
 
+**English** · [Español](README.es.md)
+
 [![Windows x64](https://github.com/Heretek67/Qillqay/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/Heretek67/Qillqay/actions/workflows/windows.yml)
-[Licencia MIT](LICENSE)
+[MIT license](LICENSE)
 
-Editor Markdown para Windows 10 y 11 x64. Escribe en una vista visual, edita el texto Markdown o abre la misma nota en dos paneles independientes. Funciona sin conexión, sin cuentas y sin telemetría.
+Qillqay is a lightweight Markdown editor for Windows 10 and 11 x64. Write visually, edit raw Markdown or open two views side by side. Your notes stay in local text files. No account, telemetry or internet connection is required.
 
-![Barra de Qillqay con pestañas, formato y controles de vista](Fuente/vista.png)
+![Qillqay toolbar with tabs, formatting controls and view options](Fuente/vista.png)
 
-**[Descargar para Windows](https://github.com/Heretek67/Qillqay/releases)** · [Manual](LEEME.txt) · [Plugins](Fuente/PLUGINS.md) · [Code signing policy](SIGNING.md)
+**[Download for Windows](https://github.com/Heretek67/Qillqay/releases)** · [User guide](MANUAL.md) · [Plugin API](Fuente/PLUGINS.md) · [Code signing policy](SIGNING.md)
 
-## Primeros pasos
+## Get started
 
-1. Descarga el ZIP de la versión que quieras probar. Comprueba su SHA-256 con `Get-FileHash` y compáralo con `SHA256SUMS.txt` de esa versión. Las primeras compilaciones se distribuyen **sin firma digital**.
-2. Extrae `Instalar Qillqay.exe`. El instalador requiere permisos de administrador y permite instalar, reparar o desinstalar para todos los usuarios. Puedes elegir español, inglés o quechua.
-3. Pulsa **Ctrl+N** para escribir en Visual, **Ctrl+O** para abrir un archivo y **F1** para consultar la ayuda. **Ctrl+F1** muestra los atajos de Markdown.
+1. Download the Windows x64 ZIP and `SHA256SUMS.txt` from the same release. Compare the ZIP's SHA-256 using `Get-FileHash` in PowerShell. Version 0.23.5 is **unsigned**.
+2. Extract the ZIP and open **Instalar Qillqay.exe**. Choose English, Spanish or Quechua. The installer requires administrator rights and supports installation, repair and removal for all users.
+3. Press **Ctrl+N** for a new visual tab, **Ctrl+O** to open a file, **F1** for help or **Ctrl+F1** for the Markdown reference.
 
-## Para escribir y revisar
+## Write and review
 
-- Al editar un fragmento, aparecen sus marcas de formato. Los archivos siguen siendo texto Markdown.
-- Arrastra pestañas entre ventanas y combina Visual, Markdown y Lectura en cada panel.
-- Edita tablas, pega imágenes dentro del documento o guárdalas como archivos aparte. Otros lectores pueden interpretar las imágenes incrustadas de manera distinta.
-- Personaliza los temas, busca y reemplaza texto o activa el modo de concentración con **F11**.
-- Previsualiza y exporta PDF con márgenes, orientación, enlaces y colores opcionales. Requiere Microsoft Print to PDF.
+- Place the caret inside formatted text to reveal its Markdown markers.
+- Drag tabs between windows. Combine Visual, Markdown and Reading in independently scrollable panes.
+- Edit tables visually. Paste images directly into a note or keep them in a separate folder. Support for embedded images varies across Markdown readers.
+- Customize themes, find and replace text, or press **F11** to focus on writing.
+- Preview PDFs with adjustable margins, page orientation, hyperlinks and optional theme colors. Requires Microsoft Print to PDF.
 
-Qillqay está en desarrollo. Conserva una copia de los documentos importantes y revisa las [precauciones de seguridad](SECURITY.md) antes de cargar extensiones.
+This is experimental software. Back up important documents and read the [security notes](SECURITY.md) before loading native plugins.
 
-## Compilar desde el código fuente
+## Build from source
 
-Necesitas Windows x64, Visual Studio 2022 o Build Tools con **Desarrollo para el escritorio con C++**, MSVC x64 y el SDK de Windows. El editor usa C++17, Win32, RichEdit y GDI.
+Use Windows x64, Visual Studio 2022 or Build Tools with **Desktop development with C++**, MSVC x64 and the Windows SDK. Qillqay uses C++17, Win32, RichEdit and GDI.
 
-Desde la raíz del repositorio en PowerShell 7, ejecuta un paso a la vez y continúa solo si terminó correctamente.
+From the repository root, run these commands in PowerShell 7. Check that each succeeds before continuing.
 
 ```powershell
 .\Fuente\compilar.cmd validar
 .\Fuente\ci.ps1
 ```
 
-El primer comando compila `Qillqay.exe`, ejecuta las pruebas básicas y las de integración Win32. Para ejecutar solo las básicas usa `.\Fuente\compilar.cmd test`. La suite de integración comprueba los diccionarios y la impresora PDF cuando están disponibles.
+The first command builds `Qillqay.exe` and runs the core and Win32 integration tests. For core tests alone, use `.\Fuente\compilar.cmd test`. Integration tests exercise spell checking and PDF printing when the corresponding Windows components are available.
 
-El segundo comando descarga NSIS 3.13, comprueba el SHA-256 del compilador antes de usarlo y genera el instalador y deposita el ZIP y las sumas en `dist`. Con NSIS instalado puedes evitar la descarga pasando `-MakeNSIS 'C:\Program Files (x86)\NSIS\makensis.exe'`. Para crear solo el instalador usa `.\Fuente\empaquetar.ps1`.
+The second command downloads NSIS 3.13 and verifies its SHA-256 before use. It creates `Instalar Qillqay.exe` in the project root and a distribution ZIP and checksums in `dist`. To build offline with an existing NSIS installation, pass `-MakeNSIS 'C:\Program Files (x86)\NSIS\makensis.exe'`. Use `.\Fuente\empaquetar.ps1` for just the installer.
 
-[GitHub Actions](.github/workflows/windows.yml) prueba cada cambio en `main`, las propuestas dirigidas a esa rama y las etiquetas `v*`. La compilación se puede iniciar también desde **Actions → Windows x64 → Run workflow**.
+[GitHub Actions](.github/workflows/windows.yml) runs on pushes to `main`, pull requests targeting `main`, version tags matching `v*` and manual runs from **Actions → Windows x64 → Run workflow**.
 
-## Contribuir
+## Contribute
 
-Incluye un ejemplo mínimo sin datos personales, la versión de Windows y los pasos para reproducir un problema. Si propones un cambio, añade una prueba y conserva la compatibilidad con documentos existentes. Las capturas, notas y binarios locales se excluyen del repositorio.
+Please include the Windows version, steps to reproduce and a minimal example without private data. For code changes, add a regression test and preserve existing Markdown documents. Local notes, captures and generated binaries are excluded from version control.
 
-Qillqay se distribuye bajo la [licencia MIT](LICENSE). El instalador se genera con [NSIS](https://nsis.sourceforge.io/License), que conserva sus propias licencias.
+Qillqay is released under the [MIT license](LICENSE). The installer is built with [NSIS](https://nsis.sourceforge.io/License), which retains its own licenses.
