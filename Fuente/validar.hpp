@@ -953,7 +953,18 @@ static int testOpenFromWindows(int& tests){
     printf("Open from Windows: queue, paths, focus, panes, unsaved edits and undo OK.\n");
     return 0;
 }
+// Let the test window use the requested dimensions even on a small virtual
+// display. The normal tracking limit depends on the monitor's work area.
+static LRESULT CALLBACK tableTestSize(HWND h,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR,DWORD_PTR){
+    auto result=DefSubclassProc(h,msg,wp,lp);
+    if(msg==WM_GETMINMAXINFO){
+        auto& limits=reinterpret_cast<MINMAXINFO*>(lp)->ptMaxTrackSize;
+        limits.x=max<LONG>(limits.x,px(1920));limits.y=max<LONG>(limits.y,px(920));
+    }
+    return result;
+}
 static int tableViews(int& tests){
+    VERIFY(SetWindowSubclass(win,tableTestSize,1,0));
     Config saved=cfg;int lang=uiLanguage;
     RECT bounds{};GetWindowRect(win,&bounds);
     auto resize=[](int width,int height){
@@ -997,18 +1008,34 @@ static int tableViews(int& tests){
         auto prior=selection(control);
         tablas::watchedPane=control;
         tablas::paintedRows.clear();
+        // Some non-interactive desktops have no exposed pixels. Queue the
+        // damage before resizing, then inspect only the first paint.
+        InvalidateRect(control,nullptr,FALSE);
         SetWindowPos(win,nullptr,0,0,px(width),px(920),SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
         UpdateWindow(control);
         tablas::watchedPane=nullptr;
         auto after=selection(control);
-        if(tablas::resized(control) || prior.a!=after.a || prior.b!=after.b ||
-           doc().raw!=example || !fit(control))return false;
+        RECT frame{};GetWindowRect(win,&frame);
+        if(frame.right-frame.left!=px(width) || frame.bottom-frame.top!=px(920) ||
+           tablas::resized(control) || prior.a!=after.a || prior.b!=after.b ||
+           doc().raw!=example || !fit(control)){
+            printf("Grid layout failed: requested %dx%d, actual %ldx%ld, pending %d, selection %d:%d -> %d:%d\n",
+                   px(width),px(920),frame.right-frame.left,frame.bottom-frame.top,int(tablas::resized(control)),
+                   int(prior.a),int(prior.b),int(after.a),int(after.b));
+            return false;
+        }
         vector<int> actual;
         tablas::visibleSheets(control,[&](tablas::OnScreen& t){
             for(size_t j=t.first;j<=t.end;++j)actual.push_back(t.rowY(j));
             return true;
         });
-        return !actual.empty() && actual==tablas::paintedRows;
+        if(!actual.empty() && actual==tablas::paintedRows)return true;
+        printf("Grid first paint at %d, layout:",width);
+        for(int y:actual)printf(" %d",y);
+        printf(", painted:");
+        for(int y:tablas::paintedRows)printf(" %d",y);
+        printf("\n");
+        return false;
     };
     for(int width:{1920,685,1040,1600,720,1080})VERIFY(firstFrame(width));
     mode(Reader);
@@ -1224,6 +1251,7 @@ static int tableViews(int& tests){
     VERIFY(richText(surface())==note && doc().raw==note);
     mode(Visual);action(Undo);VERIFY(doc().raw.empty());
     VERIFY(DeleteFileW(path.c_str()));cfg=saved;uiLanguage=lang;
+    VERIFY(RemoveWindowSubclass(win,tableTestSize,1));
     resize(bounds.right-bounds.left,bounds.bottom-bounds.top);render();
     printf("Tablas: ajuste, desplazamiento, enlaces, dos paneles y preferencias OK\n");
     return 0;
