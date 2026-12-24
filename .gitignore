@@ -1,0 +1,29 @@
+# This checkout may also contain the local editor, notes and test captures.
+# Track source files deliberately. Never include user notes or build output.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/LICENSE
+!/LEEME.txt
+!/SIGNING.md
+!/SECURITY.md
+!/.github/
+/.github/*
+!/.github/workflows/
+/.github/workflows/*
+!/.github/workflows/windows.yml
+!/Fuente/
+/Fuente/*
+!/Fuente/*.cpp
+!/Fuente/*.hpp
+!/Fuente/qillqay_plugin.h
+!/Fuente/qillqay.ico
+!/Fuente/qillqay.rc
+!/Fuente/qillqay.manifest
+!/Fuente/instalador.nsi
+!/Fuente/compilar.cmd
+!/Fuente/empaquetar.ps1
+!/Fuente/ci.ps1
+!/Fuente/PLUGINS.md
+!/Fuente/vista.png

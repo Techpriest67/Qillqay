@@ -1,0 +1,315 @@
+Qillqay 0.23.5
+Editor Markdown local para Windows 10 y 11 de 64 bits (x64)
+
+INICIO
+Al iniciar Qillqay por primera vez verás la guía rápida. Pulsa Esc
+para escribir en Visual o F1 para consultar la ayuda de solo lectura.
+La guía rápida no vuelve a mostrarse al reparar o actualizar.
+El botón + y Ctrl+N crean un borrador en Visual, también en vista dividida.
+Si abres un documento directamente, la guía espera al siguiente inicio sin
+archivo. Usa Ctrl+N para empezar a escribir y Ctrl+O para abrir tus notas.
+
+Abre Qillqay desde Inicio o abre un archivo .md con Qillqay. El menú ☰
+está en la esquina superior izquierda. F1 abre la guía de funciones y
+atajos, que puedes explorar con Ctrl+F. Ctrl+W cierra la pestaña.
+Ctrl+F1 abre la guía rápida con ejemplos de formato y atajos.
+Ctrl+H aplica título 2, luego título 3 y finalmente párrafo. Para
+buscar y reemplazar usa Ctrl+F. Ctrl+Mayús+H aplica ==resaltado==.
+Otros editores Markdown pueden mostrar los signos de esta extensión.
+
+IDIOMA
+☰ > Idioma > Español, English o Runasimi · Quechua.
+English    ☰ > Language > English. Press F1 for the complete guide.
+Runasimi   ☰ > Simi > Runasimi · Quechua. Yanapaypaq F1 ñit’iy.
+La versión en quechua sureño está en revisión. Los diálogos de archivos
+y las confirmaciones del sistema usan el idioma de Windows.
+Las preferencias se guardan en %LOCALAPPDATA%\Qillqay\Qillqay.ini.
+
+VISTA PREVIA EN VIVO
+En Visual (Ctrl+Mayús+1), pulsa una palabra en negrita o un enlace para
+ver sus marcas. Las demás se mantienen ocultas. Al seleccionar un tramo
+verás las marcas del texto incluido. Los títulos, citas y listas muestran
+el prefijo de la línea activa. Las tablas conservan su cuadrícula.
+Ctrl+K selecciona la dirección del enlace sin salir de Visual.
+Markdown (Ctrl+Mayús+2) muestra todo el código. Lectura (Ctrl+Mayús+4)
+y la exportación a PDF mantienen el formato sin las marcas de edición.
+Al pasar de Lectura a Visual en documentos extensos, Qillqay reutiliza
+el texto con formato y muestra las marcas correspondientes. En notas
+cortas con poco formato resulta más rápido reconstruir la vista.
+
+ABRIR VÍNCULOS
+Mantén pulsada Ctrl y haz clic izquierdo sobre un enlace en Visual,
+Markdown, Lectura o cualquiera de los dos paneles. Un clic normal sigue
+sirviendo para colocar el cursor. Prueba estos ejemplos en tus notas.
+
+• [Mis notas](Notas.md) abre el documento de la misma carpeta en Qillqay.
+• [Guía](LEEME.txt) abre el archivo de texto junto al documento guardado.
+• [Informe](docs/Informe%20final.pdf) se abre con la aplicación de Windows.
+• [Reproductor](<../Videos/Ver todo.html>) abre una página HTML local.
+• [Receta](menu.html#receta) abre la sección indicada en el navegador.
+  Los enlaces a archivos HTML locales también conservan parámetros como
+  en [Menú](menu.html?idioma=es#bebidas). Para estos enlaces con sección
+  o parámetros, Waterfox y Firefox reciben una solicitud de pestaña nueva.
+  Si ya hay varias ventanas visibles del navegador, se pide una ventana
+  nueva para que puedas identificar la página que acabas de abrir.
+• [Ver inicio](#inicio) lleva al título «Inicio» del propio documento.
+• [Sitio web](https://example.org) usa el navegador predeterminado.
+
+Se admiten rutas relativas a la nota guardada y rutas locales absolutas.
+Qillqay abre archivos .md, .markdown y .txt en pestañas. Windows abre PDF,
+páginas .html o .htm, imágenes, audio, vídeo y documentos ofimáticos.
+Al abrir un enlace externo, Qillqay pide a Windows que muestre la ventana
+de destino, incluso si está minimizada. Si cambias de aplicación o sigues
+escribiendo, Qillqay deja de intentar traer esa ventana al frente.
+Los vínculos a programas, scripts y accesos directos no se ejecutan.
+Las selecciones de varias líneas, las imágenes y otros casos especiales
+también pueden requerir reconstruir la vista.
+Con plugins nativos activos, se conserva el cambio de vista anterior para
+mantener estables las ventanas que los plugins pueden personalizar.
+
+ABRIR DESDE WINDOWS
+
+Al abrir un archivo .md o .markdown desde el Explorador, Qillqay usa una
+pestaña de la última ventana activa. Si ya tienes el archivo abierto, se
+selecciona su pestaña y se conservan los cambios pendientes. En la vista
+dividida, los archivos nuevos se abren en el panel activo.
+
+En ☰ → Preferencias → Abrir desde Windows, elige «En una pestaña nueva»
+(predeterminado) o «En una ventana nueva». La elección se aplica a partir
+del siguiente archivo que abras desde Windows. Ctrl+O y los archivos que
+sueltes sobre un panel siguen abriéndose en ese panel. Para abrir otra
+ventana, también puedes iniciar Qillqay sin archivo o separar una pestaña.
+
+MOVER PESTAÑAS
+Arrastra una pestaña por la barra para reordenarla. La línea de color indica
+dónde quedará. También puedes soltarla en otro panel o en otra ventana de
+Qillqay. Pulsa Esc para cancelar. Al soltarla fuera de la barra, se separa
+en una ventana propia. Con una sola pestaña se mueve la ventana actual.
+También puedes usar clic derecho > Mover a una ventana nueva.
+Los borradores pasan con sus cambios, imágenes, selección e historial.
+Si el mismo documento está en los dos paneles, al moverlo a otra ventana
+se trasladará una sola vez y se retirarán ambas vistas del origen.
+Si hay versiones distintas abiertas, se conservan ambas sin sobrescribirlas.
+El traslado requiere que ambas ventanas usen la misma versión compatible.
+
+DOS PANELES CON PESTAÑAS
+Dividir (Ctrl+Mayús+3) conserva tus pestañas a la izquierda y abre
+otra vista del archivo actual a la derecha, inicialmente en Lectura.
+Con un clic derecho sobre una pestaña puedes elegir «Dividir pestaña»
+o, si ya hay dos paneles, «Mostrar en el otro panel».
+Cada lado tiene su barra de pestañas y su propio botón +. Elige Visual,
+Markdown o Lectura en cada pestaña. Los archivos grandes usan Markdown.
+
+↔ F6 cambia el foco al otro panel. La pestaña activa se subraya en el
+color del tema. Los borradores tienen un número propio. Ctrl+N y
+Ctrl+O crean o abren una pestaña en él. Ctrl+Tab y Ctrl+Mayús+Tab
+recorren solo sus pestañas. También puedes arrastrar archivos a un lado.
+Si hay pestañas fuera de la vista o archivos solo en el otro panel,
+aparece una flecha junto a +. Ábrela para elegir cualquiera de ellos.
+En ventanas estrechas, pulsa el nombre de la vista para cambiarla.
+El menú Aa incluye las herramientas de formato que no quepan en la
+barra. En Lectura, Ctrl+F muestra solo las opciones de búsqueda.
+
+Cada pestaña conserva la vista, el cursor y el desplazamiento. Dos
+vistas de un archivo comparten los cambios, el historial y el guardado.
+Ctrl+S guarda el archivo activo. Ctrl+W, la × o el clic central cierran
+una sola pestaña. Si queda otra vista de ese archivo puedes seguir
+editando en ella. Al cerrar la última pestaña de un lado queda el otro
+panel. Unir o Ctrl+Mayús+3 reúne los archivos abiertos en
+una barra, sin duplicados, y deja seleccionado el archivo activo.
+
+TEMAS
+Abre ☰ > Apariencia > Temas o pulsa Ctrl+Mayús+T. Elige una muestra
+con el ratón o usa las flechas y Enter. Esc cierra la galería sin aplicar.
+El botón del sol o la luna alterna los últimos temas claro y oscuro.
+En Apariencia > Personalizar tema, elige un tema para editarlo o pulsa
+Nuevo tema para crear una copia con otro nombre. Pulsa una muestra o
+escribe su color en hexadecimal. Las pestañas Interfaz, Texto y Tablas
+incluyen 22 colores. Puedes asignar una fuente y un tamaño al tema.
+Guardar y usar aplica los cambios. Cancelar los descarta.
+Restablecer recupera el diseño de fábrica o el que guardaste al crear tu
+tema personal. Pulsa Guardar y usar para confirmar. Tus temas aparecen
+en Mis temas dentro de la galería. Cada usuario tiene su propia colección.
+
+Claros    Qillqay Claro, Solarized Light, Catppuccin Latte y Rosé Pine Dawn.
+Oscuros   Qillqay Oscuro, Monokai, Solarized Dark, Dracula, Nord,
+          Tokyo Night, Catppuccin Mocha y Gruvbox Dark.
+
+TABLAS
+Visual y Lectura muestran negrita, cursiva, tachado, resaltado, código y
+enlaces en las celdas. Usa Markdown para ver o editar los delimitadores.
+En Preferencias → Tablas, elige Ajustar texto (predeterminado) para leer
+cada celda en varias líneas o Desplazamiento horizontal para ver las
+columnas a su ancho natural. En las tablas anchas, arrastra la barra
+inferior o usa Mayús + rueda sobre la tabla. Cada tabla se mueve de forma
+independiente. Puedes combinar varios enlaces con texto en la misma celda.
+Pulsa Ctrl + clic sobre el nombre subrayado que quieras abrir.
+La preferencia se guarda en tu perfil para Visual y Lectura. El archivo
+Markdown conserva su contenido.
+
+Pulsa Ctrl+T o usa el icono de tabla. Elige las dimensiones en Tamaño.
+Haz clic junto a una letra o un número para editarlo. Las flechas recorren
+las celdas. Para abrir la cuadrícula, haz doble clic o pulsa Ctrl+T.
+Escribe en una celda. Tab avanza y Mayús+Tab retrocede. Para seleccionar
+varias filas o columnas, arrastra los números o las letras o usa Mayús+clic.
+Los botones de posición insertan a cada lado de la selección. Usa Cantidad
+para añadir o quitar varias. Ctrl+Enter aplica la tabla y Ctrl+Z revierte
+la operación completa en el documento. La primera fila es el encabezado.
+El editor conserva las alineaciones Markdown y escapa las barras verticales.
+El formato de las tablas se normaliza al aplicar los cambios. Guarda una
+copia antes de editar documentos importantes en esta versión experimental.
+
+ARCHIVOS
+Se usa texto UTF-8 con o sin BOM. El guardado automático necesita una ruta
+y espera unos 2,5 segundos de inactividad. Si detecta cambios externos,
+se detiene y permite Guardar como. Los documentos sin nombre no se recuperan
+al cerrar sin guardar. El texto admite hasta 16 MiB. El archivo completo
+puede llegar a 64 MiB con imágenes. Las notas de más de 1 048 576
+unidades UTF-16 se abren como texto Markdown. La edición visual cubre los
+formatos habituales. Para sintaxis avanzada o contenido que no se vea como
+esperas, usa la vista Markdown.
+
+PEGAR IMÁGENES
+Pega una captura, un mapa de bits o una imagen copiada del Explorador
+con Ctrl+V o Mayús+Insert. Por defecto, al guardar con Ctrl+S o mediante
+el guardado automático, la imagen queda dentro del archivo .md. Si todas
+las imágenes están integradas, puedes enviar solo el .md.
+
+En ☰ → Preferencias → Imágenes pegadas puedes elegir el destino.
+
+• Dentro del .md guarda la imagen en el propio documento.
+• En la carpeta «imagenes» crea un archivo PNG o JPEG. Envía la carpeta
+  junto con el .md cuando lo compartas.
+
+La elección se recuerda por usuario. Se aplica al pegar, incluso si
+cambias de opción antes de guardar. Las fotos anteriores se mantienen
+donde estaban. En Preferencias también puedes activar el autoguardado.
+Antes del primer guardado la imagen permanece en memoria. Deshacer quita
+la referencia. Qillqay conserva las imágenes externas ya guardadas para
+proteger otras notas que las usen. Guardar como en otra carpeta copia los
+archivos de imagen gestionados por Qillqay.
+
+COMPRESIÓN AL PEGAR
+En ☰ → Preferencias → Compresión al pegar elige una de estas opciones.
+
+• Equilibrada viene activada. Mantiene la resolución y prueba JPEG al
+  90 % para las fotos. Usa PNG para las transparencias y para las capturas
+  que reconoce por las zonas de color uniforme.
+• Compacta prueba JPEG al 80 % y puede reducir el lado más largo a 1600 px.
+  Las transparencias siguen en PNG. El texto pequeño puede perder nitidez.
+• Sin compresión adicional conserva el PNG o JPEG que recibe. Los mapas
+  de bits se guardan en PNG sin pérdida.
+
+Si el original ya es PNG o JPEG, se conserva cuando ocupa menos o cuando
+el ahorro al convertir a JPEG sería inferior al 5 %. Un original conservado
+puede incluir sus metadatos. Se aplica a las próximas imágenes pegadas en
+ambos destinos. Guardar, cambiar el ancho o abrir una nota no vuelve a
+comprimir las fotos. Para conservar fielmente una captura con texto
+elige Sin compresión adicional antes de pegarla.
+
+VINCULAR FOTOS Y COMPARTIR DOCUMENTOS ANTERIORES
+Ctrl+Mayús+I integra la foto en documentos que ya tengan fotos integradas.
+En los demás crea un enlace al archivo elegido. Para mantener siempre
+una ruta externa, escribe ![Ave](foto.jpg) o ![Ave](<fotos/mi ave.jpg>).
+Las rutas escritas a mano se conservan tal como las escribiste.
+
+Si tu documento tiene imágenes externas y quieres enviar un único .md,
+elige ☰ → Guardar copia con imágenes… Revisa las rutas antes de confirmar.
+Los archivos completos pueden contener metadatos de ubicación o cámara.
+Tu pestaña sigue en el original. Comparte la copia. Esta opción admite
+rutas locales en la sintaxis de Qillqay, fuera de tablas y código.
+
+Las imágenes integradas usan referencias Markdown y datos Base64 al final
+del .md. Qillqay 0.14 o posterior muestra solo las referencias cortas
+al editar el Markdown. Si quitas la última referencia a una foto, el
+próximo guardado omite sus datos. Cada imagen ocupa aproximadamente un
+tercio más en Base64. El archivo admite 64 MiB en total y un máximo de
+128 imágenes integradas. Algunos lectores ocultan las imágenes Base64.
+Para compartir una versión de lectura puedes exportar a PDF.
+
+En Visual, las marcas aparecen al editar el código de la imagen. Al salir se ve la
+imagen. Lectura y PDF también muestran imágenes locales compatibles.
+Qillqay no descarga imágenes. Admite PNG, JPEG, BMP y GIF de hasta 8 MiB
+y 12 megapíxeles por foto. Qillqay adapta las vistas previas a la
+memoria disponible para ellas y muestra hasta 128 referencias por vista.
+Las notas con 2 MiB o más de imágenes codificadas se autoguardan en
+segundo plano. El guardado manual y el cierre esperan si hay una escritura
+pendiente para evitar que se solapen dos versiones del mismo archivo.
+
+AJUSTAR EL TAMAÑO DE UNA IMAGEN
+En Visual, haz clic izquierdo en la imagen y arrastra cualquiera de sus
+cuatro esquinas. El marco indica el ancho de la columna en porcentaje.
+Suelta para aplicar. Esc cancela, Ctrl+Z deshace y Ctrl+Y rehace el
+cambio. La proporción de la imagen se conserva.
+Con el clic derecho puedes elegir Automático, 25, 50, 75 o 100 % del
+ancho de la columna o editar la referencia en Markdown.
+
+Automático ajusta las fotos grandes a la columna y evita ampliar las
+pequeñas. El tamaño se adapta a cada panel y se conserva al exportar a PDF.
+El texto alternativo sigue en el Markdown. Elige Editar Markdown para
+verlo. El ancho se guarda en la descripción, por ejemplo
+![Ave|75%](foto.jpg). La ruta y los bytes originales no cambian. Otros
+lectores pueden ignorar el tamaño o mostrar el porcentaje en la descripción.
+
+EXPORTAR A PDF
+Pulsa Ctrl+P para revisar tu documento con los cambios sin guardar.
+Usa las flechas o la rueda para pasar de página en la vista Ajustar.
+Con zoom de 100, 150 o 200 %, arrastra la página para moverla.
+• Elige Carta, A4, Legal, A3, A5, A6 o Tabloid en vertical u horizontal.
+• Ajusta cada margen en milímetros. Puedes usar una cifra decimal con
+  punto o coma. Restablecer vuelve a 17 mm en los cuatro lados.
+• Deja al menos 30 × 55 mm para el contenido. Al numerar las páginas
+  se reservan al menos 9 mm en la parte inferior para el número.
+• Usar colores del tema y fondo conserva la paleta. Sin marcar, el papel
+  es blanco. Las tablas llevan cuadrícula en ambos casos, ajustan el texto
+  al ancho imprimible y repiten su cabecera al cambiar de página.
+• Conservar hipervínculos viene activado. Incluye enlaces web, correo,
+  saltos a títulos y rutas locales compatibles. Los archivos enlazados
+  deben seguir disponibles en la misma ubicación relativa al PDF.
+  Algunos lectores bloquean los vínculos locales. Al desactivar la opción,
+  el PDF conserva el estilo de los enlaces sin añadir zonas de clic.
+• Numerar páginas añade el número de página en el margen inferior.
+Al cambiar los márgenes o el papel, Qillqay actualiza primero la página
+visible. Guarda en memoria la distribución del texto y las tablas. Puedes
+seguir ajustando la vista mientras termina de contar las páginas.
+Al pulsar Guardar en y elegir el destino, Microsoft Print to PDF crea el
+archivo en segundo plano con esa distribución. La barra inferior indica
+cuándo termina. Se recuerdan el papel, la orientación y los márgenes
+después de exportar. Cancelar conserva los ajustes anteriores.
+Espera a que acabe antes de cerrar Qillqay o de iniciar otro PDF.
+El documento original no se modifica. DOCX no está implementado.
+
+ORTOGRAFÍA
+Usa los diccionarios locales de Windows para español e inglés. Si Windows
+no tiene español y Calibre ya está instalado en su ruta estándar, se puede
+usar su diccionario Hunspell. No se instala ni descarga ningún diccionario.
+
+PLUGINS
+☰ > Plugins > Cargar plugin local… acepta extensiones x64 de la API 1.
+El código nativo tiene acceso completo a tu sesión de Windows, incluidos
+archivos y red. La aplicación funciona sin plugins y sin conexión.
+Carga solo bibliotecas que conozcas y en las que confíes. Se descargan
+al salir del programa. No hay carga automática desde carpetas o documentos.
+Para crear extensiones consulta Fuente\PLUGINS.md en el proyecto.
+
+INSTALACIÓN
+Los iconos están integrados en Qillqay y funcionan sin fuentes de iconos.
+En Windows 10 la barra de título puede conservar los colores del sistema.
+En versiones antiguas se usa la escala de pantalla del sistema.
+Para exportar a PDF se necesita la impresora Microsoft Print to PDF.
+Abre Instalar Qillqay.exe y elige español, inglés o quechua. El idioma
+del instalador será el inicial de los usuarios sin preferencia propia.
+Instalar agrega Qillqay a Inicio para todos los usuarios. Las opciones
+de crear un acceso directo en el escritorio compartido y abrir Qillqay al
+finalizar vienen marcadas. Puedes desmarcar cualquiera antes de continuar.
+La instalación silenciosa (/S) omite la apertura. Añade /NODESKTOP para
+omitir también la creación del acceso directo.
+Si ya está instalado, abre el mismo instalador y usa Reparar para restaurar el
+programa, el acceso de Inicio y las entradas de Abrir con. Desinstalar
+pide confirmación y conserva documentos, imágenes y preferencias.
+También puedes quitar Qillqay desde Aplicaciones instaladas de Windows.
+Para elegirla como editor predeterminado, abre Configuración > Aplicaciones
+> Aplicaciones predeterminadas > Qillqay y elige .md y .markdown.
+El archivo LICENSE contiene la licencia MIT de Qillqay.
+Consulta el estado de la firma y las sumas SHA-256 de cada versión en
+https://github.com/Heretek67/Qillqay/releases.
