@@ -1,0 +1,71 @@
+name: Windows x64
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: MSVC, Win32 y NSIS
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Obtener código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compilar y probar el editor
+        run: |
+          .\Fuente\compilar.cmd validar
+          if ($LASTEXITCODE) { throw "MSVC or tests failed ($LASTEXITCODE)" }
+
+      - name: Comprobar iconos y escalado sin las API recientes de Windows
+        working-directory: Fuente
+        env:
+          QILLQAY_ICON_TEST: '1'
+          QILLQAY_TEST_WIN10_RTM: '1'
+        run: |
+          .\validar.exe
+          if ($LASTEXITCODE) { throw 'Windows compatibility tests failed' }
+
+      - name: Crear instalador y verificar versión, ZIP y sumas SHA-256
+        run: .\Fuente\ci.ps1
+
+      - name: Aplicación sin firmar
+        id: app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Qillqay-app-unsigned
+          path: |
+            Qillqay.exe
+            LICENSE
+            LEEME.txt
+          if-no-files-found: error
+
+      - name: Instalador sin firmar
+        id: setup
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Qillqay-setup-unsigned
+          path: Instalar Qillqay.exe
+          if-no-files-found: error
+
+      - name: Paquete de distribución y sumas de verificación
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Qillqay-windows-x64
+          path: |
+            dist/Qillqay-*-windows-x64.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
