@@ -312,4 +312,4 @@ Para elegirla como editor predeterminado, abre Configuración > Aplicaciones
 > Aplicaciones predeterminadas > Qillqay y elige .md y .markdown.
 El archivo LICENSE contiene la licencia MIT de Qillqay.
 Consulta el estado de la firma y las sumas SHA-256 de cada versión en
-https://github.com/Heretek67/Qillqay/releases.
+https://github.com/Techpriest67/Qillqay/releases.

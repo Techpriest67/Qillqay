@@ -2,14 +2,14 @@
 
 **English** · [Español](README.es.md)
 
-[![Windows x64](https://github.com/Heretek67/Qillqay/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/Heretek67/Qillqay/actions/workflows/windows.yml)
+[![Windows x64](https://github.com/Techpriest67/Qillqay/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/Techpriest67/Qillqay/actions/workflows/windows.yml)
 [MIT license](LICENSE)
 
 Qillqay is a lightweight Markdown editor for Windows 10 and 11 x64. Write visually, edit raw Markdown or open two views side by side. Your notes stay in local text files. No account, telemetry or internet connection is required.
 
 ![Qillqay toolbar with tabs, formatting controls and view options](Fuente/vista.png)
 
-**[Download for Windows](https://github.com/Heretek67/Qillqay/releases)** · [User guide](MANUAL.md) · [Plugin API](Fuente/PLUGINS.md) · [Code signing policy](SIGNING.md)
+**[Download for Windows](https://github.com/Techpriest67/Qillqay/releases)** · [User guide](MANUAL.md) · [Plugin API](Fuente/PLUGINS.md) · [Code signing policy](SIGNING.md)
 
 ## Get started
 

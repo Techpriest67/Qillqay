@@ -2,14 +2,14 @@
 
 [English](README.md) · **Español**
 
-[![Windows x64](https://github.com/Heretek67/Qillqay/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/Heretek67/Qillqay/actions/workflows/windows.yml)
+[![Windows x64](https://github.com/Techpriest67/Qillqay/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/Techpriest67/Qillqay/actions/workflows/windows.yml)
 [Licencia MIT](LICENSE)
 
 Editor Markdown para Windows 10 y 11 x64. Escribe en una vista visual, edita el texto Markdown o abre la misma nota en dos paneles independientes. Funciona sin conexión, sin cuentas y sin telemetría.
 
 ![Barra de Qillqay con pestañas, formato y controles de vista](Fuente/vista.png)
 
-**[Descargar para Windows](https://github.com/Heretek67/Qillqay/releases)** · [Manual](LEEME.txt) · [Plugins](Fuente/PLUGINS.md#plugins-de-qillqay) · [Code signing policy](SIGNING.md)
+**[Descargar para Windows](https://github.com/Techpriest67/Qillqay/releases)** · [Manual](LEEME.txt) · [Plugins](Fuente/PLUGINS.md#plugins-de-qillqay) · [Code signing policy](SIGNING.md)
 
 ## Primeros pasos
 

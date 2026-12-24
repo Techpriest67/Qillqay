@@ -2,7 +2,7 @@
 
 **English** · [Español](#seguridad)
 
-Use the most recent build available from [Releases](https://github.com/Heretek67/Qillqay/releases). Read the [code signing policy](SIGNING.md) and verify the download against the published SHA-256. If Windows blocks the file, keep the warning and wait for the issue to be resolved.
+Use the most recent build available from [Releases](https://github.com/Techpriest67/Qillqay/releases). Read the [code signing policy](SIGNING.md) and verify the download against the published SHA-256. If Windows blocks the file, keep the warning and wait for the issue to be resolved.
 
 Embedded images travel with the document. Plugins are native libraries and run with your Windows permissions, including file and network access. Only load plugins you trust.
 
@@ -14,7 +14,7 @@ Use **Security → Report a vulnerability** when available. Otherwise, open an i
 
 # Seguridad
 
-Usa la versión más reciente disponible en [Releases](https://github.com/Heretek67/Qillqay/releases). Comprueba la [política de firma](SIGNING.md) y el SHA-256 del archivo descargado. Si Windows lo bloquea, conserva el aviso y evita ejecutar el archivo hasta que se aclare la causa.
+Usa la versión más reciente disponible en [Releases](https://github.com/Techpriest67/Qillqay/releases). Comprueba la [política de firma](SIGNING.md) y el SHA-256 del archivo descargado. Si Windows lo bloquea, conserva el aviso y evita ejecutar el archivo hasta que se aclare la causa.
 
 Los documentos se guardan localmente. Una nota con imágenes incrustadas contiene también esos datos al compartirla. Los plugins son bibliotecas nativas que pueden leer archivos y acceder a la red con los permisos de tu sesión. Carga únicamente extensiones de confianza.
 

@@ -6,7 +6,7 @@ Qillqay edits Markdown files on Windows 10 and 11 x64. It works offline, stores 
 
 ## Install and start writing
 
-Download the Windows x64 ZIP and SHA256SUMS.txt from [Releases](https://github.com/Heretek67/Qillqay/releases). Run `Get-FileHash .\Qillqay-0.23.5-windows-x64.zip` in PowerShell and compare it with the ZIP entry. Version 0.23.5 is experimental and unsigned. If Windows blocks the program, keep the warning and wait for the issue to be resolved.
+Download the Windows x64 ZIP and SHA256SUMS.txt from [Releases](https://github.com/Techpriest67/Qillqay/releases). Run `Get-FileHash .\Qillqay-0.23.5-windows-x64.zip` in PowerShell and compare it with the ZIP entry. Version 0.23.5 is experimental and unsigned. If Windows blocks the program, keep the warning and wait for the issue to be resolved.
 
 Extract the ZIP, open **Instalar Qillqay.exe** and choose a language. Installing for all users requires administrator rights. The desktop shortcut and launch options are optional. Run the installer again to repair or uninstall. Uninstalling leaves your documents, images and preferences intact. In Windows Settings, choose Qillqay as the default app for `.md` and `.markdown` if you prefer.
 
@@ -59,7 +59,7 @@ Text is limited to 16 MiB, or 64 MiB for the full file with images. Documents ab
 
 Open **Appearance** to choose or customize a theme. You can save a copy, change the font, size and palette, or reset a preset. Spell checking uses the Windows dictionaries for English and Spanish. A local Calibre Hunspell dictionary can supply Spanish when available. No dictionary downloads are required by the editor.
 
-Only load trusted x64 plugins. They execute with your Windows permissions and can access files and the network. The editor does not load them automatically at startup. See the [plugin guide](https://github.com/Heretek67/Qillqay/blob/main/Fuente/PLUGINS.md).
+Only load trusted x64 plugins. They execute with your Windows permissions and can access files and the network. The editor does not load them automatically at startup. See the [plugin guide](https://github.com/Techpriest67/Qillqay/blob/main/Fuente/PLUGINS.md).
 
 ## PDF export
 
