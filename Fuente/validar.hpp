@@ -1005,12 +1005,13 @@ static int tableViews(int& tests){
         SetWindowPos(win,nullptr,-30000,-30000,0,0,SWP_NOZORDER|SWP_NOACTIVATE|SWP_NOSIZE|SWP_SHOWWINDOW);
     auto firstFrame=[&](int width){
         auto control=surface();
+        // Finish the previous mode's pending paint before watching the resize.
+        // UpdateWindow can otherwise service that older frame synchronously
+        // during SetWindowPos on a non-composited Windows Server desktop.
+        UpdateWindow(control);
         auto prior=selection(control);
         tablas::watchedPane=control;
         tablas::paintedRows.clear();
-        // Some non-interactive desktops have no exposed pixels. Queue the
-        // damage before resizing, then inspect only the first paint.
-        InvalidateRect(control,nullptr,FALSE);
         SetWindowPos(win,nullptr,0,0,px(width),px(920),SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
         UpdateWindow(control);
         tablas::watchedPane=nullptr;
