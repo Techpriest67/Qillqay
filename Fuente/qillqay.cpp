@@ -102,9 +102,10 @@ struct Config : themes::Preferences{
         CreateDirectoryW(files::dir(file).c_str(),nullptr);
         return WritePrivateProfileStringW(L"Qillqay",L"PasteCompression",to_wstring(int(mode)).c_str(),file.c_str())!=FALSE;
     }
-    // Unset means the user has not yet chosen whether to contact GitHub.
-    int autoUpdates()const{
-        return file.empty()?0:int(GetPrivateProfileIntW(L"Qillqay",L"AutoUpdates",-1,file.c_str()));
+    // Missing preference defaults to daily checks. Preserve explicit opt-outs
+    // across upgrades and changes made in another window.
+    bool autoUpdates()const{
+        return !file.empty() && GetPrivateProfileIntW(L"Qillqay",L"AutoUpdates",1,file.c_str())==1;
     }
     bool setUpdates(bool enabled)const{
         if(file.empty())return false;
@@ -1746,6 +1747,17 @@ inline UINT minutes(){
     return UINT(t.QuadPart/600000000ull);
 }
 inline bool due(UINT last,UINT now){return !last || last>now || now-last>=1440;}
+// On first run the INI directory may not exist yet. If it cannot be
+// written, still respect the interval instead of polling every 1.5 seconds.
+UINT lastAttempt=0;
+UINT lastCheck(){
+    return max(lastAttempt,GetPrivateProfileIntW(L"Qillqay",L"UpdateCheckMinute",0,cfg.file.c_str()));
+}
+void recordCheck(){
+    lastAttempt=minutes();
+    CreateDirectoryW(files::dir(cfg.file).c_str(),nullptr);
+    WritePrivateProfileStringW(L"Qillqay",L"UpdateCheckMinute",to_wstring(lastAttempt).c_str(),cfg.file.c_str());
+}
 DWORD WINAPI worker(void* param){
     Release found;
     try{found=check();}catch(...){found={};}
@@ -1755,8 +1767,8 @@ DWORD WINAPI worker(void* param){
 }
 void schedule(){
     KillTimer(win,updateTimer);
-    if(!started || running || cfg.autoUpdates()!=1)return;
-    UINT now=minutes(),last=GetPrivateProfileIntW(L"Qillqay",L"UpdateCheckMinute",0,cfg.file.c_str());
+    if(!started || running || !cfg.autoUpdates())return;
+    UINT now=minutes(),last=lastCheck();
     arm(updateTimer,due(last,now)?1500:(1440-(now-last))*60000);
 }
 void begin(bool byUser){
@@ -1765,8 +1777,8 @@ void begin(bool byUser){
         invalidate();return;
     }
     if(!byUser){
-        if(cfg.autoUpdates()!=1)return;
-        auto last=GetPrivateProfileIntW(L"Qillqay",L"UpdateCheckMinute",0,cfg.file.c_str());
+        if(!cfg.autoUpdates())return;
+        auto last=lastCheck();
         if(!due(last,minutes())){schedule();return;}
     }
     HANDLE job=CreateThread(nullptr,0,worker,win,0,nullptr);
@@ -1776,23 +1788,14 @@ void begin(bool byUser){
     }
     CloseHandle(job);
     running=true;manual=byUser;waiting=false;
-    if(cfg.autoUpdates()==1)
-        WritePrivateProfileStringW(L"Qillqay",L"UpdateCheckMinute",to_wstring(minutes()).c_str(),cfg.file.c_str());
+    if(cfg.autoUpdates())recordCheck();
     invalidate();
 }
 void start(){
-    if(cfg.autoUpdates()<0 && !cfg.file.empty()){
-        int answer=MessageBoxW(win,tx(
-            L"¿Consultar GitHub una vez al día para buscar nuevas versiones de Qillqay?\n\nTus documentos se quedan en tu PC. Tú decides si descargas cada actualización. Puedes cambiarlo en Preferencias.",
-            L"Check GitHub once a day for new versions of Qillqay?\n\nDocuments stay on your PC. You choose whether to download each update. You can change this in Preferences.",
-            L"¿Sapa p’unchaw GitHub nisqapi musuq Qillqayta maskaychu?\n\nQillqaykikuna PC nisqaykipi qhipan. Qammi uraykachiyta akllanki. Akllanakunapi tikray."),
-            L"Qillqay",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2);
-        cfg.setUpdates(answer==IDYES);
-    }
     started=true;schedule();
 }
 void toggle(){
-    bool enable=cfg.autoUpdates()!=1;
+    bool enable=!cfg.autoUpdates();
     if(!cfg.setUpdates(enable)){
         alert(tx(L"No se pudo guardar la preferencia.",L"Could not save this preference.",L"Manam akllanata waqaychayta atikunchu."));
         return;
@@ -1804,7 +1807,7 @@ void toggle(){
 void show(){
     if(!waiting || busy || composing || active<0 || !IsWindowEnabled(win) || GetForegroundWindow()!=win)return;
     waiting=false;
-    if(!manual && cfg.autoUpdates()!=1)return;
+    if(!manual && !cfg.autoUpdates())return;
     if(!result){
         if(manual)alert(tx(L"No se pudo consultar GitHub. Puedes seguir trabajando sin conexión y volver a intentarlo más tarde.",
             L"Could not check GitHub. You can keep working offline and try again later.",L"Manam GitHub nisqaman yaykuyta atikunchu. Qhipaman yapamanta maskay."));
@@ -1835,7 +1838,7 @@ void finish(WPARAM options,LPARAM code){
 }
 HMENU preferencesMenu(){
     HMENU prefs=menu();
-    item(prefs,AutoUpdates,tx(L"Buscar actualizaciones a diario en GitHub",L"Check GitHub for updates daily",L"Sapa p’unchaw GitHubpi musuq Qillqayta maskay"),cfg.autoUpdates()==1);
+    item(prefs,AutoUpdates,tx(L"Buscar actualizaciones a diario en GitHub",L"Check GitHub for updates daily",L"Sapa p’unchaw GitHubpi musuq Qillqayta maskay"),cfg.autoUpdates());
     item(prefs,AutoSave,tx(L"Guardado automático",L"Autosave",L"Kikillan waqaychay"),cfg.autosave);
     divider(prefs);
     item(prefs,0,tx(L"Abrir desde Windows",L"Open from Windows",L"Windowsmanta kichay"),false,false);
@@ -2902,7 +2905,7 @@ int WINAPI wWinMain(HINSTANCE h,HINSTANCE,LPWSTR,int show){
     }
     startup.release();
     if(ordinaryStart)welcome();
-    if(!tabmove::waiting && !IsIconic(win))updates::start();
+    if(!tabmove::waiting)updates::start();
 #endif
     MSG msg{};
     while(GetMessageW(&msg,nullptr,0,0)>0){

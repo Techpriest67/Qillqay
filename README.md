@@ -15,9 +15,9 @@ Qillqay is a lightweight Markdown editor for Windows 10 and 11 x64. Write visual
 
 [All releases](https://github.com/Techpriest67/Qillqay/releases) · [User guide](MANUAL.md) · [Plugin API](Fuente/PLUGINS.md) · [Code signing policy](SIGNING.md)
 
-## Changes in 0.25.0
+## Changes in 0.25.1
 
-Use **Help → Check for updates on GitHub** at any time. In **Preferences**, you can also opt into daily checks while Qillqay is running. You decide whether to download a new version.
+Qillqay checks GitHub for updates once a day by default while the app is running. You can turn this off in **Preferences** or check anytime under **Help → Check for updates on GitHub**. Qillqay asks before downloading an update.
 
 ## Changes in 0.24.1
 

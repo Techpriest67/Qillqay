@@ -1,11 +1,12 @@
-Qillqay 0.25.0
+Qillqay 0.25.1
 Editor Markdown local para Windows 10 y 11 de 64 bits (x64)
 
 ACTUALIZACIONES
 Descarga la última versión de Windows en https://techpriest67.github.io/Qillqay/
 o usa Ayuda > Buscar actualizaciones en GitHub. Incluye versiones preliminares.
-Al iniciar, puedes autorizar la consulta diaria en segundo plano. Cambia tu
-elección en Preferencias > Buscar actualizaciones a diario en GitHub.
+La consulta diaria en segundo plano está activada de forma predeterminada.
+Puedes desactivarla en Preferencias > Buscar actualizaciones a diario en GitHub.
+Si ya la desactivaste, la actualización respeta tu elección.
 Si aceptas una descarga, se abrirá tu navegador. Guarda tu trabajo y cierra
 Qillqay antes de instalar. Las consultas no envían tus documentos ni sus rutas.
 

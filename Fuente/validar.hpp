@@ -1686,8 +1686,11 @@ int validate(){
             using updates::newest;
             Microsoft::WRL::Wrappers::RoInitializeWrapper runtime(RO_INIT_SINGLETHREADED);
             VERIFY(SUCCEEDED(runtime));
-            VERIFY(migrated.autoUpdates()==-1 && migrated.setUpdates(true) && migrated.autoUpdates()==1);
-            VERIFY(migrated.setUpdates(false) && migrated.autoUpdates()==0);
+            VERIFY(migrated.autoUpdates());
+            VERIFY(migrated.setUpdates(false) && !migrated.autoUpdates());
+            Config reopened;reopened.read(newPath);
+            VERIFY(!reopened.autoUpdates());
+            VERIFY(reopened.setUpdates(true) && migrated.autoUpdates());
             VERIFY(updates::due(0,10) && !updates::due(100,1539) && updates::due(100,1540) && updates::due(200,100));
             VERIFY(rank(L"0.10.0")>rank(L"0.9.99") && rank(L"1.0.0")>rank(L"0.99999.99999"));
             for(auto invalid:{L"",L"1",L"0.01.2",L"2.3",L"0.25.0-rc1",L"X.Y.Z",L"1.2.3/",L"0.123456.0",L"1.2.3.4"})
@@ -1724,10 +1727,34 @@ int validate(){
         VERIFY(files::save(tmp,"[Qillqay]\r\nOscuro=1\r\nIdioma=2\r\nKikillan waqaychasqa=0\r\nAcento=123456\r\nPuntos=17\r\nFuente=Arial\r\n",nullptr)==files::Ok);
         cfg.read(tmp);VERIFY(cfg.dark() && cfg.current==themes::classicDark && cfg.colors().accent==123456);
         VERIFY(!cfg.autosave && cfg.fontSize==17 && cfg.face==L"Arial" && cfg.embedOnPaste());
+        // First use without an INI or an opt-in dialog. No network is needed.
+        {
+            auto path=cfg.file;
+            cfg.file=tmp+L".fresh";
+            VERIFY(cfg.autoUpdates());
+            updates::recordCheck();
+            auto stamp=updates::lastAttempt;
+            updates::lastAttempt=0;
+            VERIFY(stamp && updates::lastCheck()==stamp);
+            VERIFY(DeleteFileW(cfg.file.c_str()));
+            updates::lastAttempt=stamp;
+            VERIFY(!updates::due(updates::lastCheck(),updates::minutes()));
+            updates::lastAttempt=0;
+            cfg.file=path;
+        }
         Config otherWindow;otherWindow.read(tmp);
         for(int lang=0;lang<3;++lang){
             uiLanguage=lang;
             auto prefs=preferencesMenu();
+            VERIFY(GetMenuState(prefs,AutoUpdates,MF_BYCOMMAND)&MF_CHECKED);
+            DestroyMenu(prefs);
+            action(AutoUpdates);
+            VERIFY(!otherWindow.autoUpdates());
+            prefs=preferencesMenu();
+            VERIFY(!(GetMenuState(prefs,AutoUpdates,MF_BYCOMMAND)&MF_CHECKED));
+            DestroyMenu(prefs);
+            VERIFY(otherWindow.setUpdates(true) && cfg.autoUpdates());
+            prefs=preferencesMenu();
             VERIFY((GetMenuState(prefs,PasteEmbedded,MF_BYCOMMAND)&MF_CHECKED) &&
                    !(GetMenuState(prefs,PasteFolder,MF_BYCOMMAND)&MF_CHECKED));
             DestroyMenu(prefs);
