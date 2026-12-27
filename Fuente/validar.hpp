@@ -1697,16 +1697,16 @@ int validate(){
                 return L"{\"tag_name\":\"v"+v+L"\",\"draft\":"+(draft?L"true":L"false")+
                     L",\"prerelease\":true,\"published_at\":\"2026-01-01\",\"assets\":[{\"size\":500,\"state\":\"uploaded\",\"browser_download_url\":\""+url+L"\"}]}";
             };
-            auto old=row(L"0.9.9",L"-Setup-x64.exe"), preview=row(L"0.10.0",L"-Setup-x64.exe");
+            auto old=row(L"0.9.9",L"-Setup-x64.exe"), previewRow=row(L"0.10.0",L"-Setup-x64.exe");
             auto zip=row(L"0.10.0",L"-windows-x64.zip"),draft=row(L"1.0.0",L"-Setup-x64.exe",true);
-            auto r=newest(L"["+draft+L","+preview+L","+old+L"]");
+            auto r=newest(L"["+draft+L","+previewRow+L","+old+L"]");
             VERIFY(r.number==rank(L"0.10.0") && !r.zip && r.preview);
             VERIFY(r.url()==L"https://github.com/Techpriest67/Qillqay/releases/download/v0.10.0/Qillqay-0.10.0-Setup-x64.exe");
             r=newest(L"["+old+L","+zip+L"]");VERIFY(r.zip && r.number==rank(L"0.10.0"));
-            auto merged=zip.substr(0,zip.size()-2)+L","+preview.substr(preview.find(L"[")+1);
+            auto merged=zip.substr(0,zip.size()-2)+L","+previewRow.substr(previewRow.find(L"[")+1);
             r=newest(L"["+merged+L"]");VERIFY(r && !r.zip);
-            preview.replace(preview.find(L"github.com"),10,L"example.org");
-            VERIFY(!newest(L"["+draft+L","+preview+L"]") && !newest(L"bad JSON") && !newest(L"{}"));
+            previewRow.replace(previewRow.find(L"github.com"),10,L"example.org");
+            VERIFY(!newest(L"["+draft+L","+previewRow+L"]") && !newest(L"bad JSON") && !newest(L"{}"));
             auto blocked=old;blocked.replace(blocked.find(L"uploaded"),8,L"pending");
             VERIFY(!newest(L"["+blocked+L"]") && !newest(L"[]"));
             updates::running=true;updates::manual=false;updates::finish(0,LPARAM(rank(updates::current)));
