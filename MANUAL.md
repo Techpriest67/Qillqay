@@ -6,7 +6,7 @@ Qillqay edits Markdown files on Windows 10 and 11 x64. It works offline, stores 
 
 ## Install and start writing
 
-Download the Windows x64 ZIP and SHA256SUMS.txt from [Releases](https://github.com/Techpriest67/Qillqay/releases). Run `Get-FileHash .\Qillqay-0.24.0-windows-x64.zip` in PowerShell and compare it with the ZIP entry. Version 0.24.0 is experimental and unsigned. If Windows blocks the program, keep the warning and wait for the issue to be resolved.
+Download the Windows x64 ZIP and SHA256SUMS.txt from [Releases](https://github.com/Techpriest67/Qillqay/releases). Run `Get-FileHash .\Qillqay-0.24.1-windows-x64.zip` in PowerShell and compare it with the ZIP entry. Version 0.24.1 is experimental and unsigned. If Windows blocks the program, keep the warning and wait for the issue to be resolved.
 
 Extract the ZIP, open **Instalar Qillqay.exe** and choose a language. Installing for all users requires administrator rights. The desktop shortcut and launch options are optional. Run the installer again to repair or uninstall. Uninstalling leaves your documents, images and preferences intact. In Windows Settings, choose Qillqay as the default app for `.md` and `.markdown` if you prefer.
 
@@ -34,6 +34,8 @@ A new tab starts in Visual. Click formatted text to reveal its Markdown. Markdow
 Each split pane has its own tabs, view and scroll position. Edit a single file in two views or open different files. The accent underline marks the active pane. Saving, searching and closing act on that pane. Merging preserves open documents.
 
 ## Formatting and links
+
+In Visual mode, **Enter** leaves a blank line between paragraphs. **Shift+Enter** starts a new line without the gap. In Markdown mode, **Enter** still inserts one line break.
 
 Select text and press **Ctrl+B** for bold, **Ctrl+I** for italic, **Ctrl+Alt+U** for strikethrough, **Ctrl+Shift+K** for inline code or **Ctrl+Shift+H** for highlight. **Ctrl+1**, **Ctrl+2** and **Ctrl+3** apply headings. **Ctrl+L** creates a list and **Ctrl+Q** starts a quotation. Other readers may display the literal highlight markers.
 

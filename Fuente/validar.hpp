@@ -1925,6 +1925,57 @@ int validate(){
         printf("Guia Markdown, resaltado y combinaciones de teclado OK\n");
     }
     {
+        // Exercise both RichEdit messages, including Shift on this test thread only.
+        auto enter=[](bool shift=false){
+            BYTE initial[256]{},keys[256]{};
+            if(!GetKeyboardState(initial))return false;
+            if(shift)keys[VK_SHIFT]=keys[VK_LSHIFT]=0x80;
+            if(!SetKeyboardState(keys))return false;
+            send(surface(),WM_KEYDOWN,VK_RETURN,1);
+            send(surface(),WM_CHAR,'\r',1);
+            bool ok=SetKeyboardState(initial)!=0;
+            finishTyping();return ok;
+        };
+        auto place=[](const wstring& raw,int pos=-1){
+            int i=pos<0?length(raw):pos;
+            replaceRange({0,length(doc().raw)},raw,i,i);
+        };
+        VERIFY(doc().mode==Visual);
+        place(L"Uno");
+        VERIFY(enter() && doc().raw==L"Uno\n\n" && doc().sel.a==5);
+        VERIFY(richText(editor)==doc().raw && selection(editor).a==5);
+        action(Undo);VERIFY(doc().raw==L"Uno" && doc().sel.a==3);
+        action(Redo);VERIFY(doc().raw==L"Uno\n\n");
+        type(L"Dos");finishTyping();
+        VERIFY(enter(true) && doc().raw==L"Uno\n\nDos\n" && doc().sel.a==9);
+        type(L"Tres");finishTyping();
+        VERIFY(doc().raw==L"Uno\n\nDos\nTres" && richText(editor)==doc().raw);
+        place(L"UnoDos",3);
+        VERIFY(enter() && doc().raw==L"Uno\n\nDos" && doc().sel.a==5);
+        action(Undo);VERIFY(enter(true) && doc().raw==L"Uno\nDos" && doc().sel.a==4);
+        place(L"Uno --- Dos");selectRange(editor,{3,8});
+        VERIFY(enter() && doc().raw==L"Uno\n\nDos");
+        for(auto end:{L"**café**",L"[Lima](https://example.org)"}){
+            wstring text=wstring(L"En ")+end;
+            place(text);
+            VERIFY(enter() && doc().raw==text+L"\n\n");
+            action(Undo);VERIFY(enter(true) && doc().raw==text+L"\n");
+        }
+        place(L"---\ntitle: Uno\n---\n\nDos",14);
+        VERIFY(enter() && doc().raw==L"---\ntitle: Uno\n\n---\n\nDos");
+        place(L"---\ntitle: Uno\n---\n\nDos");
+        VERIFY(enter() && doc().raw==L"---\ntitle: Uno\n---\n\nDos\n\n");
+        place(L"~~~\n- Uno\n~~~",9);
+        VERIFY(enter() && doc().raw==L"~~~\n- Uno\n\n~~~");
+        place(L"1. Uno");VERIFY(enter() && doc().raw==L"1. Uno\n2. ");
+        place(L"- Uno");VERIFY(enter(true) && doc().raw==L"- Uno\n");
+        place(L"");VERIFY(enter() && doc().raw==L"\n");
+        mode(Source);place(L"Uno");VERIFY(enter() && doc().raw==L"Uno\n");
+        mode(Visual);place(L"");
+        doc().history=History{};doc().dirty=false;
+        printf("Enter entre parrafos y Shift+Enter en Visual OK\n");
+    }
+    {
         for(int level=1;level<=6;++level){
             wstring heading=wstring(level,L'#')+L" 8. Next flavor";
             wstring prefixText=L"Un [enlace](https://example.org)\n";

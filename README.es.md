@@ -11,13 +11,17 @@ Editor Markdown para Windows 10 y 11 x64. Escribe en una vista visual, edita el 
 
 **[Descargar para Windows](https://github.com/Techpriest67/Qillqay/releases)** · [Manual](LEEME.txt) · [Plugins](Fuente/PLUGINS.md#plugins-de-qillqay) · [Code signing policy](SIGNING.md)
 
+## Novedades de la versión 0.24.1
+
+En Visual, pulsa **Enter** para separar los párrafos con una línea en blanco o **Shift+Enter** para bajar una línea sin espacio adicional. En Markdown, **Enter** sigue insertando un solo salto de línea.
+
 ## Novedades de la versión 0.24.0
 
 Qillqay se abre maximizado. **Abrir recientes** aparece debajo de **Abrir**. En **Ortografía**, elige español de España, inglés o quechua (Cusco-Collao, sureño unificado o chanka experimental). Si falta el diccionario, la aplicación pide permiso para descargarlo.
 
 ## Primeros pasos
 
-1. Descarga el ZIP de la versión que quieras probar. Comprueba su SHA-256 con `Get-FileHash` y compáralo con `SHA256SUMS.txt` de esa versión. La versión 0.24.0 se distribuye **sin firma digital**.
+1. Descarga el ZIP de la versión que quieras probar. Comprueba su SHA-256 con `Get-FileHash` y compáralo con `SHA256SUMS.txt` de esa versión. La versión 0.24.1 se distribuye **sin firma digital**.
 2. Extrae `Instalar Qillqay.exe`. El instalador requiere permisos de administrador y permite instalar, reparar o desinstalar para todos los usuarios. Puedes elegir español, inglés o quechua.
 3. Pulsa **Ctrl+N** para escribir en Visual, **Ctrl+O** para abrir un archivo y **F1** para consultar la ayuda. **Ctrl+F1** muestra los atajos de Markdown.
 

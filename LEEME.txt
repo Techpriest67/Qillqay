@@ -1,4 +1,4 @@
-Qillqay 0.24.0
+Qillqay 0.24.1
 Editor Markdown local para Windows 10 y 11 de 64 bits (x64)
 
 INICIO
@@ -9,6 +9,8 @@ Al iniciar Qillqay por primera vez verás la guía rápida. Pulsa Esc
 para escribir en Visual o F1 para consultar la ayuda de solo lectura.
 La guía rápida no vuelve a mostrarse al reparar o actualizar.
 El botón + y Ctrl+N crean un borrador en Visual, también en vista dividida.
+En Visual, Enter separa los párrafos con una línea en blanco. Shift+Enter
+baja una línea sin espacio adicional. En Markdown, Enter sigue bajando una línea.
 Si abres un documento directamente, la guía espera al siguiente inicio sin
 archivo. Usa Ctrl+N para empezar a escribir y Ctrl+O para abrir tus notas.
 

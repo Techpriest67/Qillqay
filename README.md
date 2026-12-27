@@ -11,13 +11,17 @@ Qillqay is a lightweight Markdown editor for Windows 10 and 11 x64. Write visual
 
 **[Download for Windows](https://github.com/Techpriest67/Qillqay/releases)** · [User guide](MANUAL.md) · [Plugin API](Fuente/PLUGINS.md) · [Code signing policy](SIGNING.md)
 
+## Changes in 0.24.1
+
+In Visual mode, press **Enter** to start a new paragraph with a blank line, or **Shift+Enter** to start a new line without extra space. In Markdown mode, **Enter** still inserts a single line break.
+
 ## Changes in 0.24.0
 
 Qillqay opens maximized and adds **Open recent** below **Open**. Under **Spelling**, select Spanish (Spain), English or Quechua (Cusco-Collao, Unified Southern or experimental Chanka). Missing dictionaries are downloaded only with your consent. [How spelling works](MANUAL.md#spelling).
 
 ## Get started
 
-1. Download the Windows x64 ZIP and `SHA256SUMS.txt` from the same release. Compare the ZIP's SHA-256 using `Get-FileHash` in PowerShell. Version 0.24.0 is **unsigned**.
+1. Download the Windows x64 ZIP and `SHA256SUMS.txt` from the same release. Compare the ZIP's SHA-256 using `Get-FileHash` in PowerShell. Version 0.24.1 is **unsigned**.
 2. Extract the ZIP and open **Instalar Qillqay.exe**. Choose English, Spanish or Quechua. The installer requires administrator rights and supports installation, repair and removal for all users.
 3. Press **Ctrl+N** for a new visual tab, **Ctrl+O** to open a file, **F1** for help or **Ctrl+F1** for the Markdown reference.
 

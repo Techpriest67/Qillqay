@@ -36,6 +36,7 @@ inline std::wstring manual(){
     row(L"Ctrl+K",L"Insertar enlace      **Ctrl + clic** Abrir archivo, página o sección",L"Insert link      **Ctrl + click** Open a file, page or section",L"Tinkinata yapay      **Ctrl + clic** Kichay");
     row(L"",L"`[Notas](Notas.md)`    `[Sección](guia.html#inicio)`    [Volver arriba](#qillqay-·-ayuda-y-comandos)",L"`[Notes](Notes.md)`    `[Section](guide.html#start)`    [Back to top](#qillqay-·-help-and-commands)",L"`[Qillqa](Notas.md)`    `[T’aqa](guia.html#inicio)`    [Hanayman](#qillqay-·-yanapay-kamachiykuna)");
     title(L"Formato",L"Formatting",L"Sumachay");
+    row(L"Enter / Shift+Enter",L"En Visual, nuevo párrafo o salto de línea sin espacio extra.",L"In Visual, start a paragraph or break the line without extra spacing.",L"Visual nisqapi, musuq rimay qutu utaq musuq sinri.");
     row(L"Ctrl+B / Ctrl+I",L"**Negrita** o *cursiva*",L"**Bold** or *italic*",L"**Raku** utaq *kinrasqa*");
     row(L"Ctrl+0 / Ctrl+1, 2, 3",L"Párrafo o título. **Ctrl+H** Alternar H2, H3 y párrafo.",L"Paragraph or heading. **Ctrl+H** Cycle H2, H3 and paragraph.",L"Rimay qutu utaq uma suti. **Ctrl+H** H2, H3, rimay qutu.");
     row(L"Ctrl+Alt+U",L"~~Tachar~~    **Ctrl+Shift+K** `Código`    **Ctrl+Shift+H** ==Resaltar==",L"~~Strike~~    **Ctrl+Shift+K** `Code`    **Ctrl+Shift+H** ==Highlight==",L"~~Chakay~~    **Ctrl+Shift+K** `Código`    **Ctrl+Shift+H** ==K’anchay==");

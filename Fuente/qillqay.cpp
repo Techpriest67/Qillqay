@@ -1462,41 +1462,60 @@ void insertMarkup(int id){
     int a=r.a+length(label)+3;
     replaceRange(r,L"["+label+L"](https://)",a,a+8);
 }
-bool enterList(){
-    remember();auto &d=doc();auto r=d.sel;
-    if(!r.empty())return false;
-    int a=lineStart(d.raw,r.a),b=lineEnd(d.raw,r.a);
-    View line=View(d.raw).substr(a,b-a);
-    Prefix p=prefix(line);wstring tag;
-    if(visual() && a==b && b<length(d.raw)){
-        // Insert into this blank line, before the next block's hidden prefix.
-        replaceRange(r,L"\n");return true;
-    }
-    if(visual() && p.type>=Heading && p.type<=6 && r.a<=a+p.size){
-        auto i=projection.firstSpan(a);
-        for(;i<projection.spans.size() && projection.spans[i].raw.a<=b;++i){
-            const auto& f=projection.spans[i];
-            if(f.raw.a==a && f.style==p.type){
-                replaceRange({a,a},L"\n",a,a);return true;
-            }
-        }
-    }
-    if(p.type==Task || p.type==Done)tag=L"- [ ] ";
-    else if(p.type==Bullet||p.type==Quote)tag=line.substr(0,p.size);
-    else{
-        int n=0;while(n<length(line) && iswdigit(line[n]) && n<8)++n;
-        if(n && at(line,n,L". ")){p.size=n+2;tag=to_wstring(_wtoi(d.raw.c_str()+a)+1)+L". ";}
-    }
-    if(!tag.empty() && r.a>=a+p.size){
-        if(length(line)==p.size)replaceRange({a,b},L"");
-        else replaceRange(r,L"\n"+tag);
-        return true;
-    }
-    if(visual() && r.a<b && r.a==projection.left(selection(surface()).a)){
-        int i=selection(surface()).a;
-        if(i==length(projection.text)||projection.text[i]=='\n'){replaceRange({b,b},L"\n");return true;}
+// Keep YAML fields together. An opening horizontal rule alone is not front matter.
+bool inFrontMatter(View raw,int start){
+    if(!at(raw,0,L"---\n"))return false;
+    for(int i=4;i<length(raw);){
+        int end=lineEnd(raw,i);
+        View line=raw.substr(i,end-i);
+        if(line==L"---" || line==L"...")return start<=i;
+        i=end+1;
     }
     return false;
+}
+bool editorEnter(bool shift){
+    if(!visual() && shift)return false;
+    remember();auto &d=doc();auto r=d.sel;
+    if(!visual() && !r.empty())return false;
+    int a=lineStart(d.raw,r.a),b=lineEnd(d.raw,r.a);
+    View line=View(d.raw).substr(a,b-a);
+    Prefix p=prefix(line);
+    bool literal=false;
+    if(visual()){
+        pending=0;
+        if(r.empty() && a==b){
+            // Stay before the next block's hidden prefix, even after repeated Enter.
+            replaceRange(r,L"\n");return true;
+        }
+        auto i=projection.firstSpan(a);
+        int kind=i<projection.spans.size() && projection.spans[i].raw.a==a?projection.spans[i].style:0;
+        literal=kind==Fence || kind==CodeBlock || kind==Table || kind==Divider ||
+                at(line,0,L"    ") || at(line,0,L"\t") || inFrontMatter(d.raw,a);
+        if(!literal && r.empty() && p.type>=Heading && p.type<=6 && r.a<=a+p.size){
+            replaceRange({a,a},L"\n",a,a);return true;
+        }
+    }
+    if(!shift && !literal && r.empty()){
+        wstring tag;
+        if(p.type==Task || p.type==Done)tag=L"- [ ] ";
+        else if(p.type==Bullet||p.type==Quote)tag=line.substr(0,p.size);
+        else{
+            int n=0;while(n<length(line) && iswdigit(line[n]) && n<8)++n;
+            if(n && at(line,n,L". ")){p.size=n+2;tag=to_wstring(_wtoi(d.raw.c_str()+a)+1)+L". ";}
+        }
+        if(!tag.empty() && r.a>=a+p.size){
+            if(length(line)==p.size)replaceRange({a,b},L"");
+            else replaceRange(r,L"\n"+tag);
+            return true;
+        }
+    }
+    if(!visual())return false;
+    // A Markdown paragraph is separated by a blank line. Use one history entry
+    // for both LFs and keep the insertion outside hidden closing delimiters.
+    bool paragraph=!shift && !literal && !p.type && line.find_first_not_of(L" \t")!=View::npos;
+    auto patch=projection.change(d.raw,selection(surface()),paragraph?L"\n\n":L"\n");
+    replaceRange(patch.range,patch.text);
+    return true;
 }
 bool equalCase(View s,int a,View key){
     return a>=0 && a+key.size()<=s.size() && CompareStringOrdinal(s.data()+a,length(key),key.data(),length(key),TRUE)==CSTR_EQUAL;
@@ -1960,7 +1979,7 @@ void action(int id){
     case Spanish:case English:case NoSpell:case Chanka:case Collao:case Unified:
         spelling::start(id);break;
     case About:
-        MessageBoxW(win,(wstring(L"Qillqay 0.24.0 · Windows x64\n\n")+tx(L"Editor Markdown local. Pulsa F1 para abrir la guía.\nVersión experimental.",L"Local Markdown editor. Press F1 for help.\nExperimental release.",L"Markdown qillqana. Yanapaypaq F1 ñit’iy.\nYachachkanraqmi.")).c_str(),L"Qillqay",MB_OK);break;
+        MessageBoxW(win,(wstring(L"Qillqay 0.24.1 · Windows x64\n\n")+tx(L"Editor Markdown local. Pulsa F1 para abrir la guía.\nVersión experimental.",L"Local Markdown editor. Press F1 for help.\nExperimental release.",L"Markdown qillqana. Yanapaypaq F1 ñit’iy.\nYachachkanraqmi.")).c_str(),L"Qillqay",MB_OK);break;
     }
 }
 HFONT font(int size,LPCWSTR name,int weight=400,bool italic=false){
@@ -2487,7 +2506,8 @@ LRESULT CALLBACK editProc(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR,DWORD_PTR
         if(msg==WM_IME_ENDCOMPOSITION){
             auto r=DefSubclassProc(w,msg,wp,lp);composing=false;afterEdit();return r;
         }
-        if(msg==WM_KEYDOWN && wp==VK_RETURN && editable(w) && GetKeyState(VK_SHIFT)>=0 && !composing && enterList())return 0;
+        if(msg==WM_KEYDOWN && wp==VK_RETURN && editable(w) && ready && !composing &&
+           GetKeyState(VK_CONTROL)>=0 && GetKeyState(VK_MENU)>=0 && editorEnter(GetKeyState(VK_SHIFT)<0))return 0;
         if(msg==WM_KEYDOWN && editable(w)){
             if(wp>=VK_PRIOR && wp<=VK_DOWN){if(pending)invalidateButton(pending);pending=0;doc().history.grouping=false;}
         }

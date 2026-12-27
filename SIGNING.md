@@ -2,7 +2,7 @@
 
 **English** · [Español](#política-de-firma)
 
-**Version 0.24.0 is unsigned.** Qillqay has not yet been approved by SignPath Foundation. Each release must disclose its actual signing status.
+**Version 0.24.1 is unsigned.** Qillqay has not yet been approved by SignPath Foundation. Each release must disclose its actual signing status.
 
 ## Roles and review
 
@@ -40,7 +40,7 @@ Qillqay stores documents and settings locally. Neither the editor nor its instal
 
 # Política de firma
 
-**Estado inicial · Sin firma digital.** La versión 0.24.0 se ofrece para evaluación. El proyecto aún no cuenta con aprobación ni certificado de SignPath Foundation. Cada publicación debe identificar el estado real de sus archivos.
+**Estado inicial · Sin firma digital.** La versión 0.24.1 se ofrece para evaluación. El proyecto aún no cuenta con aprobación ni certificado de SignPath Foundation. Cada publicación debe identificar el estado real de sus archivos.
 
 ## Responsabilidades
 
