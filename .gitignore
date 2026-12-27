@@ -31,3 +31,8 @@
 !/Fuente/ci.ps1
 !/Fuente/PLUGINS.md
 !/Fuente/vista.png
+!/docs/
+/docs/*
+!/docs/.nojekyll
+!/docs/index.html
+!/docs/download.js
