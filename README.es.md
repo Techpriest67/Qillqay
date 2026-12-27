@@ -5,11 +5,15 @@
 [![Windows x64](https://github.com/Techpriest67/Qillqay/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/Techpriest67/Qillqay/actions/workflows/windows.yml)
 [Licencia MIT](LICENSE)
 
+## [Descargar Qillqay para Windows x64 (.exe)](https://github.com/Techpriest67/Qillqay/releases/download/v0.24.1/Qillqay-0.24.1-Setup-x64.exe)
+
+0.24.1 · Versión preliminar sin firma digital · [ZIP](https://github.com/Techpriest67/Qillqay/releases/download/v0.24.1/Qillqay-0.24.1-windows-x64.zip) · [SHA-256](https://github.com/Techpriest67/Qillqay/releases/download/v0.24.1/SHA256SUMS.txt)
+
 Editor Markdown para Windows 10 y 11 x64. Escribe en una vista visual, edita el texto Markdown o abre la misma nota en dos paneles independientes. Funciona sin conexión, sin cuentas y sin telemetría.
 
 ![Barra de Qillqay con pestañas, formato y controles de vista](Fuente/vista.png)
 
-**[Descargar para Windows](https://github.com/Techpriest67/Qillqay/releases)** · [Manual](LEEME.txt) · [Plugins](Fuente/PLUGINS.md#plugins-de-qillqay) · [Code signing policy](SIGNING.md)
+[Todas las versiones](https://github.com/Techpriest67/Qillqay/releases) · [Manual](LEEME.txt) · [Plugins](Fuente/PLUGINS.md#plugins-de-qillqay) · [Code signing policy](SIGNING.md)
 
 ## Novedades de la versión 0.24.1
 
@@ -21,8 +25,8 @@ Qillqay se abre maximizado. **Abrir recientes** aparece debajo de **Abrir**. En 
 
 ## Primeros pasos
 
-1. Descarga el ZIP de la versión que quieras probar. Comprueba su SHA-256 con `Get-FileHash` y compáralo con `SHA256SUMS.txt` de esa versión. La versión 0.24.1 se distribuye **sin firma digital**.
-2. Extrae `Instalar Qillqay.exe`. El instalador requiere permisos de administrador y permite instalar, reparar o desinstalar para todos los usuarios. Puedes elegir español, inglés o quechua.
+1. Descarga el [instalador](https://github.com/Techpriest67/Qillqay/releases/download/v0.24.1/Qillqay-0.24.1-Setup-x64.exe). Para verificarlo, compara su SHA-256 con la línea de `Instalar Qillqay.exe` en [SHA256SUMS.txt](https://github.com/Techpriest67/Qillqay/releases/download/v0.24.1/SHA256SUMS.txt). Es el mismo instalador que contiene el ZIP.
+2. Guarda tu trabajo, cierra Qillqay y abre el archivo descargado. Elige el idioma y confirma la instalación para todos los usuarios. Necesitarás permisos de administrador.
 3. Pulsa **Ctrl+N** para escribir en Visual, **Ctrl+O** para abrir un archivo y **F1** para consultar la ayuda. **Ctrl+F1** muestra los atajos de Markdown.
 
 ## Para escribir y revisar

@@ -5,11 +5,15 @@
 [![Windows x64](https://github.com/Techpriest67/Qillqay/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/Techpriest67/Qillqay/actions/workflows/windows.yml)
 [MIT license](LICENSE)
 
+## [Download Qillqay for Windows x64 (.exe)](https://github.com/Techpriest67/Qillqay/releases/download/v0.24.1/Qillqay-0.24.1-Setup-x64.exe)
+
+0.24.1 · Unsigned pre-release · [ZIP](https://github.com/Techpriest67/Qillqay/releases/download/v0.24.1/Qillqay-0.24.1-windows-x64.zip) · [SHA-256](https://github.com/Techpriest67/Qillqay/releases/download/v0.24.1/SHA256SUMS.txt)
+
 Qillqay is a lightweight Markdown editor for Windows 10 and 11 x64. Write visually, edit raw Markdown or open two views side by side. Your notes stay in local text files. No account, telemetry or internet connection is required.
 
 ![Qillqay toolbar with tabs, formatting controls and view options](Fuente/vista.png)
 
-**[Download for Windows](https://github.com/Techpriest67/Qillqay/releases)** · [User guide](MANUAL.md) · [Plugin API](Fuente/PLUGINS.md) · [Code signing policy](SIGNING.md)
+[All releases](https://github.com/Techpriest67/Qillqay/releases) · [User guide](MANUAL.md) · [Plugin API](Fuente/PLUGINS.md) · [Code signing policy](SIGNING.md)
 
 ## Changes in 0.24.1
 
@@ -21,8 +25,8 @@ Qillqay opens maximized and adds **Open recent** below **Open**. Under **Spellin
 
 ## Get started
 
-1. Download the Windows x64 ZIP and `SHA256SUMS.txt` from the same release. Compare the ZIP's SHA-256 using `Get-FileHash` in PowerShell. Version 0.24.1 is **unsigned**.
-2. Extract the ZIP and open **Instalar Qillqay.exe**. Choose English, Spanish or Quechua. The installer requires administrator rights and supports installation, repair and removal for all users.
+1. Download the [installer](https://github.com/Techpriest67/Qillqay/releases/download/v0.24.1/Qillqay-0.24.1-Setup-x64.exe). To verify it, compare its SHA-256 with the `Instalar Qillqay.exe` entry in [SHA256SUMS.txt](https://github.com/Techpriest67/Qillqay/releases/download/v0.24.1/SHA256SUMS.txt). The ZIP contains the same installer.
+2. Save your work, close Qillqay and open the downloaded file. Choose English, Spanish or Quechua and confirm installation for all users. Administrator permission is required.
 3. Press **Ctrl+N** for a new visual tab, **Ctrl+O** to open a file, **F1** for help or **Ctrl+F1** for the Markdown reference.
 
 ## Write and review
