@@ -618,7 +618,7 @@ static int testPortable(int& tests,const wstring& name,const wstring& png,const 
         };
         auto pic=firstImage();
         printf("Image %d x %d, dpi %d, stored column %d vs now %d\n",pic.imageW,pic.imageH,dpi,projection.imageColumn,images::column(editor));
-        VERIFY(pic.imageW==min(768,projection.imageColumn) && abs(pic.imageH*3-pic.imageW*2)<=2);
+        VERIFY(pic.imageW==min(MulDiv(768,max(96,int(winScale::window(editor))),96),projection.imageColumn) && abs(pic.imageH*3-pic.imageW*2)<=2);
         VERIFY(pic.show.size()==1 && projection.text.find(L"Grande")==wstring::npos && projection.text.find(L"Icono")==wstring::npos);
         auto box=[](Span f){
             POINTL origin{};send(editor,EM_POSFROMCHAR,reinterpret_cast<WPARAM>(&origin),f.show.a);
@@ -2463,13 +2463,32 @@ int validate(){
         spell();printf("Ingles de Windows: OK\n");
     }else printf("Ingles no instalado.\n");
     speller.Reset();spellLang.clear();
-    if(language(L"es-ES")||language(L"es-PE")||language(L"es-MX")){
-        spell();printf("Espanol de Windows: OK\n");
+    if(language(L"es-ES")){
+        VERIFY(spellLang==L"es-ES");spell();printf("Espanol de Windows: OK\n");
     }else if(spanish.start()){
         VERIFY(spanish.correct(L"árbol") && !spanish.correct(L"arblozzzz"));
         spell();printf("Espanol local Hunspell: OK\n");
     }else printf("Espanol no instalado.\n");
     spanish.reset();speller.Reset();spellLang.clear();
+    wchar_t dictionaries[MAX_PATH]{};
+    if(GetEnvironmentVariableW(L"QILLQAY_TEST_DICTIONARIES",dictionaries,MAX_PATH)){
+        auto previous=cfg.file;
+        cfg.file=wstring(dictionaries)+L"\\test.ini";
+        for(auto option:{Collao,Unified,Chanka}){
+            VERIFY(spelling::choose(option,false) && lexicon.ready() && !speller && spelling::selected==option);
+            action(SelectAll);insertPlain(editor,L"Qillqay wasikunapi zzqqq");afterEdit();
+            auto text=doc().raw;auto pos=selection(editor);
+            spell();
+            VERIFY(doc().raw==text && selection(editor).a==pos.a && selection(editor).b==pos.b);
+            selectRange(editor,{21,22});
+            CHARFORMAT2W cf{};cf.cbSize=sizeof cf;
+            ptr(editor,EM_GETCHARFORMAT,SCF_SELECTION,&cf);
+            VERIFY(cf.bUnderlineType==CFU_UNDERLINEWAVE);
+        }
+        VERIFY(spelling::choose(NoSpell,false) && !checking());
+        cfg.file=previous;
+        printf("Quechua spell checking in RichEdit: OK\n");
+    }
     mode(Source);action(SelectAll);
     std::string ico;VERIFY(files::read(L"qillqay.ico",ico));
     auto sig=ico.find("\x89PNG");auto marker=ico.find("IEND",sig);

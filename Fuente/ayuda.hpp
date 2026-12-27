@@ -41,6 +41,7 @@ inline std::wstring manual(){
     row(L"Ctrl+Alt+U",L"~~Tachar~~    **Ctrl+Shift+K** `Código`    **Ctrl+Shift+H** ==Resaltar==",L"~~Strike~~    **Ctrl+Shift+K** `Code`    **Ctrl+Shift+H** ==Highlight==",L"~~Chakay~~    **Ctrl+Shift+K** `Código`    **Ctrl+Shift+H** ==K’anchay==");
     row(L"Ctrl+L / Ctrl+Q",L"Viñetas o cita. **Aa** Más formatos, numeración y tareas.",L"Bullets or quote. **Aa** More formats, numbering and tasks.",L"Chikukuna utaq rimay. **Aa** Yupasqa sinri, ruwaykuna.");
     title(L"Documentos y pestañas",L"Documents and tabs",L"Qillqakuna, raphikuna");
+    row(L"☰",L"**Abrir recientes** muestra los últimos diez archivos. **Borrar historial** conserva tus documentos.",L"**Open recent** lists the last ten files. **Clear history** keeps your documents.",L"**Qhipa qillqakunata kichay** chunka qillqata rikuchin. **Lista pichay** qillqaykikunata waqaychan.");
     row(L"Ctrl+S / Ctrl+Shift+S",L"Guardar o guardar como. El punto indica cambios pendientes.",L"Save or save as. A dot marks unsaved changes.",L"Waqaychay utaq huk sutiyuq waqaychay. Ch’ikuqa mana waqaychasqatam rikuchin.");
     row(L"Ctrl+P",L"Revisa el PDF. Ajusta papel, orientación, márgenes, tema, enlaces y numeración. Cambia de página con las flechas.",L"Preview the PDF. Set paper size, orientation, margins, colors, links and page numbers. Use the arrows to turn pages.",L"PDFta qhaway. Raphi sayayta, churayta, kantukunata, llimp’ikunata, tinkinakunata, raphi yupayta akllay.");
     row(L"Ctrl+Tab / Ctrl+Shift+Tab",L"Pestaña siguiente o anterior. Arrástrala a otra ventana o panel.",L"Next or previous tab. Drag to another window or pane.",L"Qatiq utaq ñawpaq raphi. Huk wintanaman utaq t’aqaman aysay.");
@@ -58,7 +59,8 @@ inline std::wstring manual(){
     row(L"Ctrl+Shift+T",L"Elegir tema. El sol y la luna alternan claro y oscuro.",L"Choose a theme. Sun and moon switch light and dark.",L"Rikch’ayta akllay. Inti, killa k’anchayta tutayatawan tikran.");
     row(L"☰",L"**Apariencia → Personalizar tema** para crear, editar o restablecer.",L"**Appearance → Customize theme** to create, edit or reset.",L"**Rikch’ay → Rikch’ayta tikray** Ruray, tikray, kutichiy.");
     row(L"Ctrl++ / Ctrl+-",L"Aumentar o reducir la letra. También funciona Ctrl + rueda.",L"Zoom in or out. Ctrl + wheel works too.",L"Hatunyachiy utaq huch’uyachiy. Ctrl + rueda.");
-    row(L"☰",L"**Idioma** cambia la interfaz. **Ortografía** revisa español o inglés.",L"**Language** changes the interface. **Spelling** checks Spanish or English.",L"**Simi** tikray. **Qillqa** Castilla simita utaq inglés simita qhaway.");
+    row(L"☰",L"**Idioma** cambia la interfaz. **Ortografía** elige español de España, inglés o quechua.",L"**Language** changes the interface. **Spelling** selects Spanish (Spain), English or Quechua.",L"**Simi** tikray. **Allin qillqay** Kastilla simita, inglés simita utaq qichwata akllay.");
+    row(L"",L"Si falta un diccionario, confirma su descarga. Después funciona sin conexión. Chanka es experimental.",L"Confirm a missing dictionary’s download to use it offline. Chanka is experimental.",L"Simi qullqata uraykachiy. Chanka qichwaqa yachachkanraq.");
     row(L"Plugins",L"Carga solo DLL x64 de confianza. Tienen acceso a tus documentos.",L"Load only trusted x64 DLLs. They can access your documents.",L"Iñisqayki DLL x64 nisqallata yapay. Qillqaykikunata ñawiriyta atinku.");
     return s;
 }

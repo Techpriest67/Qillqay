@@ -1,7 +1,10 @@
-Qillqay 0.23.5
+Qillqay 0.24.0
 Editor Markdown local para Windows 10 y 11 de 64 bits (x64)
 
 INICIO
+Qillqay se abre maximizado. En ☰ > Abrir recientes, justo debajo de Abrir,
+verás los diez últimos archivos abiertos o guardados manualmente. Borrar
+historial quita las rutas de la lista local y conserva los documentos.
 Al iniciar Qillqay por primera vez verás la guía rápida. Pulsa Esc
 para escribir en Visual o F1 para consultar la ayuda de solo lectura.
 La guía rápida no vuelve a mostrarse al reparar o actualizar.
@@ -280,9 +283,22 @@ Espera a que acabe antes de cerrar Qillqay o de iniciar otro PDF.
 El documento original no se modifica. DOCX no está implementado.
 
 ORTOGRAFÍA
-Usa los diccionarios locales de Windows para español e inglés. Si Windows
-no tiene español y Calibre ya está instalado en su ruta estándar, se puede
-usar su diccionario Hunspell. No se instala ni descarga ningún diccionario.
+Elige un idioma en ☰ > Ortografía. Qillqay lo recordará al volver a abrir.
+Si falta el diccionario, confirma su descarga. La revisión funciona sin
+conexión y el texto de tus notas permanece en tu equipo.
+
+• Español (España) usa exclusivamente es-ES, también con Calibre.
+• Inglés usa el diccionario de Windows disponible. Si falta el corrector
+  de español o inglés, Qillqay ofrece instalar la escritura básica de
+  Windows Update (es-ES o en-GB). Windows pide permiso de administrador.
+• Quechua Cusco-Collao y sureño unificado usan los diccionarios de SQUOIA.
+  Chanka es experimental. Usa el modelo sureño con reglas adaptadas y un
+  glosario parcial. Puede marcar palabras correctas o pasar por alto errores.
+
+Los dos archivos de quechua se descargan desde GitHub solo al confirmarlo.
+Se verifica su SHA-256 y se guardan en %LOCALAPPDATA%\Qillqay. Para volver
+a descargarlos, cierra Qillqay, elimina collao.fst o unificado.fst de esa
+carpeta y selecciona el idioma. Consulta MANUAL.md para ver las fuentes.
 
 PLUGINS
 ☰ > Plugins > Cargar plugin local… acepta extensiones x64 de la API 1.

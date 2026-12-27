@@ -6,13 +6,15 @@ Qillqay edits Markdown files on Windows 10 and 11 x64. It works offline, stores 
 
 ## Install and start writing
 
-Download the Windows x64 ZIP and SHA256SUMS.txt from [Releases](https://github.com/Techpriest67/Qillqay/releases). Run `Get-FileHash .\Qillqay-0.23.5-windows-x64.zip` in PowerShell and compare it with the ZIP entry. Version 0.23.5 is experimental and unsigned. If Windows blocks the program, keep the warning and wait for the issue to be resolved.
+Download the Windows x64 ZIP and SHA256SUMS.txt from [Releases](https://github.com/Techpriest67/Qillqay/releases). Run `Get-FileHash .\Qillqay-0.24.0-windows-x64.zip` in PowerShell and compare it with the ZIP entry. Version 0.24.0 is experimental and unsigned. If Windows blocks the program, keep the warning and wait for the issue to be resolved.
 
 Extract the ZIP, open **Instalar Qillqay.exe** and choose a language. Installing for all users requires administrator rights. The desktop shortcut and launch options are optional. Run the installer again to repair or uninstall. Uninstalling leaves your documents, images and preferences intact. In Windows Settings, choose Qillqay as the default app for `.md` and `.markdown` if you prefer.
 
 When you start without a document for the first time, press **Esc** to close the quick guide. Open the top-left menu to change the language under **Language** (Idioma in Spanish, Simi in Quechua). **F1** opens read-only help in the selected language. **Ctrl+F1** shows Markdown examples.
 
 ## Documents and views
+
+Qillqay starts maximized. **Open recent** sits directly below **Open** and remembers up to ten paths per Windows account. Opening a file or saving manually moves it to the top. **Clear history** removes the list from HKCU\Software\Qillqay\RecentFiles and keeps every file.
 
 | Action | Shortcut |
 | --- | --- |
@@ -57,7 +59,20 @@ Text is limited to 16 MiB, or 64 MiB for the full file with images. Documents ab
 
 ## Appearance, spelling and plugins
 
-Open **Appearance** to choose or customize a theme. You can save a copy, change the font, size and palette, or reset a preset. Spell checking uses the Windows dictionaries for English and Spanish. A local Calibre Hunspell dictionary can supply Spanish when available. No dictionary downloads are required by the editor.
+Open **Appearance** to choose or customize a theme. You can save a copy, change the font, size and palette, or reset a preset.
+
+### Spelling
+
+Choose one language under **Spelling**. Qillqay remembers it and checks your writing locally. When a dictionary is missing, the menu asks before installing it. No document text is sent. Editing works offline, including with spelling turned off.
+
+- **Spanish (Spain)** uses es-ES only. A local es-ES Hunspell installation in Calibre can also supply it.
+- **English** uses an available Windows English dictionary. The status bar shows the actual locale. If needed, the Spanish and English options offer to install Basic typing (es-ES or en-GB) through Windows Update with administrator consent.
+- **Cusco-Collao** and **Unified Southern Quechua** download two separate spelling networks from [SQUOIA](https://github.com/a-rios/squoia/tree/3f3c3c253bdb2d891889e0427790e6c972870f08/morphology). Each download is under 400 kB. Qillqay checks the SHA-256 before saving and before loading the data. To remove either model, close the editor and delete collao.fst or unificado.fst from %LOCALAPPDATA%\Qillqay.
+- **Chanka (experimental)** reuses the Southern network. It tries plain consonants in place of aspirated and ejective stops and recognizes a limited glossary. Expect false positives and missed errors. See the [Southern Quechua writing manual](https://repositorio.minedu.gob.pe/handle/20.500.12799/7190).
+
+The Chanka glossary includes individual words from Wilfredo Ardito Vega, *Manual para el empleo del Quechua Chanka en la administración de justicia*, Ministerio de Cultura del Perú, Lima, 2014, ISBN 978-612-4126-20-8, via the [transcribed glossary](https://huggingface.co/datasets/somosnlp-hackathon-2026/rosettia-chanka-data/tree/f8f40b82c0d552fb3e1a0d3972add8fbe0806c0e). Reproduction is permitted with attribution. SQUOIA data remains with its original providers. Qillqay uses Mark Adler’s [puff](https://github.com/madler/zlib/tree/v1.3.1/contrib/puff) decompressor under the terms in Fuente/puff.h.
+
+### Plugins
 
 Only load trusted x64 plugins. They execute with your Windows permissions and can access files and the network. The editor does not load them automatically at startup. See the [plugin guide](https://github.com/Techpriest67/Qillqay/blob/main/Fuente/PLUGINS.md).
 

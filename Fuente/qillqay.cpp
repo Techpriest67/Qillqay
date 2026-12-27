@@ -1,4 +1,6 @@
 #include "archivos.hpp"
+#include "recientes.hpp"
+#include "quechua.hpp"
 #include "escalado.hpp"
 #include "ayuda.hpp"
 #include "qillqay_plugin.h"
@@ -29,8 +31,8 @@ enum Mode {Visual, Source, Split, Reader};
 enum Id {Menu=100,New,Open,Save,SaveAs,Close,Exit,Print,AutoSave,RegisterMD,Undo,Redo,SelectAll,
     Find,Next,ReplaceOne,ReplaceAll,HideFind,Concentrate,Theme,ThemeGallery,Font,ZoomIn,ZoomOut,ResetZoom,EditTheme,
     FormatMenu,H1,H2,H3,Paragraph,Strong,Emphasis,Cross,Mono,HighlightText,Unordered,Ordered,Todo,Blockquote,Hyperlink,Picture,Grid,More,
-    Spelling,Spanish,English,NoSpell,About,Guide,QuickGuide,PluginGuide,LoadPlugin,LangEs,LangEn,LangQu,SavePortable,PasteEmbedded,PasteFolder,CompressOff,CompressBalanced,CompressCompact,WrapTables,SlideTables,OpenInTab,OpenInWindow,ModeStart=200,PaneNext=210,PanePick=220,PaneView=230,PaneNew=240,ViewMenu=250,TabStart=1000,TabX=2000,RightTab=3000,RightX=4000};
-enum Timer : UINT_PTR {paintTimer=1,saveTimer,statsTimer,spellTimer,pdfTimer,peerTimer,imageTimer,writerTimer};
+    Spelling,Spanish,English,NoSpell,About,Guide,QuickGuide,PluginGuide,LoadPlugin,LangEs,LangEn,LangQu,SavePortable,PasteEmbedded,PasteFolder,CompressOff,CompressBalanced,CompressCompact,WrapTables,SlideTables,OpenInTab,OpenInWindow,Chanka,Collao,Unified,ClearRecent,ModeStart=200,PaneNext=210,PanePick=220,PaneView=230,PaneNew=240,ViewMenu=250,RecentStart=320,TabStart=1000,TabX=2000,RightTab=3000,RightX=4000};
+enum Timer : UINT_PTR {paintTimer=1,saveTimer,statsTimer,spellTimer,pdfTimer,peerTimer,imageTimer,writerTimer,dictionaryTimer};
 constexpr UINT liveSelection=WM_APP+26;
 bool liveQueued=false;
 constexpr int visualLimit=1024*1024;
@@ -207,7 +209,8 @@ struct SpanishEngine {
         return check(dict,utf8)!=0;
     }
 } spanish;
-bool checking(){return speller || spanish.dict;}
+quechua::Lexicon lexicon;
+bool checking(){return speller || spanish.dict || lexicon.ready();}
 int pending=0;
 LPCWSTR inlineMark(int id){
     return id==Strong?L"**":id==Emphasis?L"*":id==Cross?L"~~":id==HighlightText?L"==":L"\x60";
@@ -988,7 +991,7 @@ int openIndex(const wstring& path){
 bool openFile(const wstring& file){
     if(composing)return false;
     auto path=files::full(file);
-    int n=openIndex(path);if(n>=0){switchTab(n);return true;}
+    int n=openIndex(path);if(n>=0){switchTab(n);recent::update(path);return true;}
     auto d=std::make_unique<Document>();d->path=path;
     if(!files::read(path,d->disk,files::maxDocumentBytes)){alert(tx(L"No se pudo abrir el archivo. El límite es de 64 MiB.\n",L"Unable to open file. The limit is 64 MiB.\n",L"Manam kichayta atikunchu. 64 MiB kama.\n")+path);return false;}
     if(!portable::decode(*d)){alert(tx(L"Se admite texto UTF-8 de hasta 16 MiB más imágenes integradas de Qillqay, hasta 64 MiB en total.\n",L"Up to 16 MiB of UTF-8 text plus embedded Qillqay images, 64 MiB total.\n",L"UTF-8 qillqa 16 MiB kama. Rikch’aykunawan 64 MiB kama.\n")+path);return false;}
@@ -998,6 +1001,7 @@ bool openFile(const wstring& file){
         ready=false;docs.clear();active=-1;
     }
     addDoc(std::move(d));
+    recent::update(path);
     if(doc().raw.size()>visualLimit)statusText=tx(L"Archivo grande · Markdown",L"Large file · Markdown",L"Hatun qillqa · Markdown");
     return true;
 }
@@ -1178,6 +1182,7 @@ bool saveDoc(int i,bool as=false,bool automatic=false){
         return false;
     }
     d.path=path;d.dirty=d.blocked=false;
+    if(!automatic)recent::update(path);
     if(i==active){plugins::notify(Q_SAVED);statusText=automatic?tx(L"Autoguardado",L"Autosaved",L"Kikillan waqaychasqa"):tx(L"Guardado",L"Saved",L"Waqaychasqa");updateTitle();}
     invalidate();return true;
 }
@@ -1532,13 +1537,7 @@ void findAction(int id){
     invalidate();
 }
 
-bool language(LPCWSTR lang){
-    speller.Reset();spellLang.clear();
-    ComPtr<ISpellCheckerFactory> factory;
-    if(FAILED(CoCreateInstance(__uuidof(SpellCheckerFactory),nullptr,CLSCTX_INPROC_SERVER|CLSCTX_LOCAL_SERVER,IID_PPV_ARGS(&factory))))return false;
-    if(FAILED(factory->CreateSpellChecker(lang,&speller)) || !speller)return false;
-    spellLang=lang;return true;
-}
+#include "ortografia.hpp"
 void spell(){
     if(!checking() || busy || composing || doc().mode==Reader)return;
     const auto& s=visual()?projection.text:doc().raw;
@@ -1547,11 +1546,15 @@ void spell(){
     int atLine=lineStart(s,clamp(first,0,length(s)));
     wstring sample=s.substr(atLine,6000);
     std::vector<Range> mistakes;
-    if(spanish.dict){
+    if(spanish.dict || lexicon.ready()){
         for(int i=0;i<length(sample) && mistakes.size()<200;){
             if(!iswalpha(sample[i])){++i; continue;}
-            int a=i;while(i<length(sample) && iswalpha(sample[i]))++i;
-            if(!spanish.correct(View(sample).substr(a,i-a)))mistakes.push_back({a,i});
+            int a=i++;
+            while(i<length(sample) && (iswalpha(sample[i]) || (lexicon.ready() &&
+                  quechua::apostrophe(sample[i]) && i+1<length(sample) && iswalpha(sample[i+1]))))++i;
+            if(i==length(sample) && size_t(atLine+i)<s.size() && iswalpha(s[atLine+i]))break;
+            auto word=View(sample).substr(a,i-a);
+            if(!(lexicon.ready()?lexicon.correct(word):spanish.correct(word)))mistakes.push_back({a,i});
         }
     }else{
         ComPtr<IEnumSpellingError> errors;
@@ -1731,9 +1734,20 @@ HMENU preferencesMenu(){
     return prefs;
 }
 void showMenu(int id){
+    recent::Paths paths;
     HMENU m=id==FormatMenu?formats():menu();
     if(id!=FormatMenu){
-        item(m,New,tx(L"Nuevo\tCtrl+N",L"New\tCtrl+N",L"Musuq\tCtrl+N"));item(m,Open,tx(L"Abrir…\tCtrl+O",L"Open…\tCtrl+O",L"Kichay…\tCtrl+O"));item(m,Save,tx(L"Guardar\tCtrl+S",L"Save\tCtrl+S",L"Waqaychay\tCtrl+S"));
+        item(m,New,tx(L"Nuevo\tCtrl+N",L"New\tCtrl+N",L"Musuq\tCtrl+N"));item(m,Open,tx(L"Abrir…\tCtrl+O",L"Open…\tCtrl+O",L"Kichay…\tCtrl+O"));
+        paths=recent::read();
+        HMENU history=menu();
+        if(paths.empty())item(history,0,tx(L"Sin archivos recientes",L"No recent files",L"Manam qhipa qillqa kanchu"),false,false);
+        else{
+            for(int i=0;i<int(paths.size());++i)item(history,RecentStart+i,recent::label(paths[i]).c_str());
+            divider(history);
+            item(history,ClearRecent,tx(L"Borrar historial",L"Clear history",L"Lista pichay"));
+        }
+        submenu(m,history,tx(L"Abrir recientes",L"Open recent",L"Qhipa qillqakunata kichay"));
+        item(m,Save,tx(L"Guardar\tCtrl+S",L"Save\tCtrl+S",L"Waqaychay\tCtrl+S"));
         item(m,SaveAs,tx(L"Guardar como…\tCtrl+Mayús+S",L"Save as…\tCtrl+Shift+S",L"Huk sutiyuqta waqaychay…\tCtrl+Shift+S"));
         item(m,SavePortable,tx(L"Guardar copia con imágenes…",L"Save a copy with images…",L"Rikch’aykunawan kikinchata waqaychay…"),false,!doc().guide);
         item(m,Print,tx(L"Exportar a PDF…\tCtrl+P",L"Export PDF…\tCtrl+P",L"PDF lluqsichiy…\tCtrl+P"));divider(m);
@@ -1756,9 +1770,16 @@ void showMenu(int id){
 
         submenu(m,colors,tx(L"Apariencia",L"Appearance",L"Rikch’ay"));
         submenu(m,preferencesMenu(),tx(L"Preferencias",L"Preferences",L"Akllanakuna"));
-        HMENU spelling=menu();item(spelling,NoSpell,tx(L"Desactivado",L"Off",L"Wañusqa"),!checking());
-        item(spelling,Spanish,tx(L"Español",L"Spanish",L"Kastilla simi"),spellLang.substr(0,2)==L"es");item(spelling,English,tx(L"Inglés",L"English",L"Inglés simi"),spellLang.substr(0,2)==L"en");
-        submenu(m,spelling,tx(L"Ortografía",L"Spelling",L"Allin qillqay"));
+        HMENU spellingMenu=menu();
+        item(spellingMenu,NoSpell,tx(L"Desactivado",L"Off",L"Wañusqa"),!checking(),!spelling::pendingJob);
+        divider(spellingMenu);
+        for(auto& o:spelling::options)
+            item(spellingMenu,o.id,spelling::label(o),spelling::selected==o.id,!spelling::pendingJob);
+        divider(spellingMenu);
+        item(spellingMenu,0,spelling::pendingJob?
+            tx(L"Instalando…",L"Installing…",L"Churachkan…"):
+            tx(L"Elige un idioma para instalarlo",L"Select a language to install it",L"Churanapaq simita akllay"),false,false);
+        submenu(m,spellingMenu,tx(L"Ortografía",L"Spelling",L"Allin qillqay"));
         languageMenu(m);plugins::menus(m,LoadPlugin,PluginGuide);
         HMENU help=menu();
         item(help,QuickGuide,tx(L"Guía rápida de Markdown\tCtrl+F1",L"Markdown quick reference\tCtrl+F1",L"Markdown yanapay\tCtrl+F1"));
@@ -1771,7 +1792,11 @@ void showMenu(int id){
     POINT pos{px(8),px(41)};for(auto &h:hits)if(h.id==id)pos={h.r.left,h.r.bottom};
     ClientToScreen(win,&pos);
     auto hit=TrackPopupMenu(m,TPM_RETURNCMD|TPM_RIGHTBUTTON,pos.x,pos.y,0,win,nullptr);
-    DestroyMenu(m);if(hit)action(hit);
+    DestroyMenu(m);
+    if(hit>=RecentStart && hit<RecentStart+int(paths.size()))openFile(paths[hit-RecentStart]);
+    else if(hit==ClearRecent){
+        if(!recent::update())alert(tx(L"No se pudo borrar el historial.",L"Could not clear history.",L"Manam pichayta atikunchu."));
+    }else if(hit)action(hit);
 }
 
 int popupAtButton(HMENU m,int button){
@@ -1932,15 +1957,10 @@ void action(int id){
         // otherwise repaints individual children with their previous content.
         {FrameUpdate frame;appearance();if(sidePane.open()){rememberOther();sidePane.row={-1,-1};sidePane.stale=true;}render(false);}
         cfg.write();break;
-    case Spanish:case English:case NoSpell:
-        remember();speller.Reset();spanish.reset();spellLang.clear();
-        if(id==Spanish && !language(L"es-ES") && !language(L"es-PE") && !language(L"es-MX") && !spanish.start())
-            alert(tx(L"Falta el diccionario de español en Windows.",L"The Spanish dictionary is unavailable.",L"Manam kastilla simi qullqa kanchu."));
-        if(id==English && !language(L"en-US") && !language(L"en-GB"))
-            alert(tx(L"Falta el diccionario de inglés en Windows.",L"The English dictionary is unavailable.",L"Manam inglés simi qullqa kanchu."));
-        render(false);break;
+    case Spanish:case English:case NoSpell:case Chanka:case Collao:case Unified:
+        spelling::start(id);break;
     case About:
-        MessageBoxW(win,(wstring(L"Qillqay 0.23.5 · Windows x64\n\n")+tx(L"Editor Markdown local. Pulsa F1 para abrir la guía.\nVersión experimental.",L"Local Markdown editor. Press F1 for help.\nExperimental release.",L"Markdown qillqana. Yanapaypaq F1 ñit’iy.\nYachachkanraqmi.")).c_str(),L"Qillqay",MB_OK);break;
+        MessageBoxW(win,(wstring(L"Qillqay 0.24.0 · Windows x64\n\n")+tx(L"Editor Markdown local. Pulsa F1 para abrir la guía.\nVersión experimental.",L"Local Markdown editor. Press F1 for help.\nExperimental release.",L"Markdown qillqana. Yanapaypaq F1 ñit’iy.\nYachachkanraqmi.")).c_str(),L"Qillqay",MB_OK);break;
     }
 }
 HFONT font(int size,LPCWSTR name,int weight=400,bool italic=false){
@@ -2252,7 +2272,8 @@ void drawChrome(HDC dc,int w,int h,bool top){
         auto state=doc().blocked?tx(L"Guardado bloqueado",L"Save blocked",L"Waqaychay hark’asqa"):!statusText.empty()?statusText:doc().dirty?tx(L"Sin guardar",L"Unsaved",L"Mana waqaychasqa"):doc().path.empty()?L"":tx(L"Guardado",L"Saved",L"Waqaychasqa");
         wstring right=pdf::thread?pdfProgress():state;
         if(!right.empty())right+=L"     ·     ";
-        if(!spellLang.empty())right+=spellLang+L"     ·     ";
+        if(spelling::pendingJob)right+=tx(L"Instalando diccionario…     ·     ",L"Installing dictionary…     ·     ",L"Churachkan…     ·     ");
+        else if(!spellLang.empty())right+=spellLang+L"     ·     ";
         right+=L"UTF-8     ·     "+to_wstring(cfg.fontSize)+L" pt";
         label(dc,{w/2,h-px(30),w-px(18),h},right,smallFont,doc().blocked?pal.accent:pal.muted,DT_RIGHT);
     }
@@ -2584,6 +2605,7 @@ LRESULT CALLBACK windowProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         if(wp==tabmove::startupTimer){
             KillTimer(w,wp);if(tabmove::waiting)DestroyWindow(w);return 0;
         }
+        if(wp==dictionaryTimer){spelling::poll();return 0;}
         if(wp==pdfTimer){pollPdf();return 0;}
         if(wp==writerTimer){collectSave(false);return 0;}
         if(active<0||busy||composing)return 0;
@@ -2700,6 +2722,9 @@ int WINAPI wWinMain(HINSTANCE h,HINSTANCE,LPWSTR,int show){
     if(isolated)paths.clear();
 #endif
     OleInitialize(nullptr);
+#ifndef QILLQAY_VALIDAR
+    spelling::restore();
+#endif
     INITCOMMONCONTROLSEX controls{sizeof controls,ICC_STANDARD_CLASSES|ICC_WIN95_CLASSES};InitCommonControlsEx(&controls);
     if(!LoadLibraryExW(L"Msftedit.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32)){alert(tx(L"No se pudo iniciar RichEdit de Windows.",L"Windows RichEdit could not start.",L"Manam Windows RichEdit nisqaqa qallarinchu."));return 1;}
     dpi=winScale::system();
@@ -2726,7 +2751,11 @@ int WINAPI wWinMain(HINSTANCE h,HINSTANCE,LPWSTR,int show){
         arm(tabmove::startupTimer,15000);
     }else{
         SetPropW(win,shellopen::activated,reinterpret_cast<HANDLE>(GetTickCount64()));
-        ShowWindow(win,show);UpdateWindow(win);SetFocus(surface());
+        const bool minimized=show==SW_SHOWMINIMIZED || show==SW_MINIMIZE || show==SW_SHOWMINNOACTIVE;
+        ShowWindow(win,minimized?show:SW_SHOWMAXIMIZED);
+        // A shortcut's STARTUPINFO can override the first ShowWindow call.
+        if(!minimized && !IsZoomed(win))ShowWindow(win,SW_MAXIMIZE);
+        UpdateWindow(win);SetFocus(surface());
     }
     startup.release();
     if(ordinaryStart)welcome();

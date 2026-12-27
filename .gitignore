@@ -19,6 +19,8 @@
 /Fuente/*
 !/Fuente/*.cpp
 !/Fuente/*.hpp
+!/Fuente/puff.c
+!/Fuente/puff.h
 !/Fuente/qillqay_plugin.h
 !/Fuente/qillqay.ico
 !/Fuente/qillqay.rc

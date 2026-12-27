@@ -1,5 +1,7 @@
 #include "markdown.hpp"
 #include "archivos.hpp"
+#include "recientes.hpp"
+#include "quechua.hpp"
 #include "tablas.hpp"
 #include <dwmapi.h>
 #include "temas.hpp"
@@ -26,6 +28,41 @@ static double contrast(COLORREF a,COLORREF b){
     return (std::max(x,y)+.05)/(std::min(x,y)+.05);
 }
 int wmain(){
+    {
+        recent::Paths paths;
+        for(int n=0;n<15;++n)recent::promote(paths,L"C:\\Notas\\"+std::to_wstring(n)+L".md");
+        CHECK(paths.size()==10 && paths.back()==L"C:\\Notas\\5.md");
+        recent::promote(paths,L"c:\\NOTAS\\8.MD");
+        CHECK(paths.size()==10 && paths.front()==L"c:\\NOTAS\\8.MD" && paths[1]==L"C:\\Notas\\14.md");
+        CHECK(recent::label(L"C:\\Café\\A&B.md")==L"A&&B.md    ·    C:\\Café\\");
+        CHECK(recent::label(L"D:\\A.md")!=recent::label(L"C:\\A.md"));
+        quechua::Lexicon checker;
+        CHECK(!checker.load(quechua::cusco,std::string(quechua::cusco.bytes,'X'),false) && !checker.ready());
+        CHECK(!checker.load(quechua::southern,"truncated",true));
+        CHECK(quechua::apostrophe(L'’') && quechua::apostrophe(L'\'') && !quechua::apostrophe(L'-'));
+        // Integration tests are opt-in. Offline CI never contacts a dictionary service.
+        wchar_t dir[32768]{};
+        if(GetEnvironmentVariableW(L"QILLQAY_TEST_DICTIONARIES",dir,32768)){
+            std::setlocale(LC_CTYPE,".UTF8");
+            for(auto& model:{quechua::cusco,quechua::southern}){
+                std::string data;
+                CHECK(files::read(wstring(dir)+L"\\"+model.filename,data));
+                CHECK(checker.load(model,data,false));
+                CHECK(checker.correct(L"qillqay") && checker.correct(L"wasikunapi"));
+                CHECK(checker.correct(L"Ñuqa") && checker.correct(L"p’acha") && !checker.correct(L"wasikkuna"));
+                bool cusco=model.bytes==quechua::cusco.bytes;
+                CHECK(checker.correct(L"ñuqanchis")==cusco && checker.correct(L"ñuqanchik")!=cusco);
+                CHECK(checker.correct(L"hamushani")==cusco && checker.correct(L"hamuchkani")!=cusco);
+                if(!cusco){
+                    CHECK(checker.load(model,data,true));
+                    CHECK(checker.correct(L"qawana") && checker.correct(L"qichwa") && checker.correct(L"llamkay"));
+                    CHECK(!checker.correct(L"qhawana") && !checker.correct(L"p'acha") && !checker.correct(L"zzqqq"));
+                }
+                data[42]^=1;
+                CHECK(!checker.load(model,data,false) && checker.ready());
+            }
+        }
+    }
     int light=0,dark=0;
     double minimum=30;
     for(int i=0;i<themes::size;i++){

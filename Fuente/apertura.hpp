@@ -52,6 +52,7 @@ inline void showPath(const wstring& path){
         if(sidePane.open() && groups[sidePane.right].find(existing)<0 &&
            groups[!sidePane.right].find(existing)>=0)activatePane(!sidePane.right);
         if(existing!=active)switchTab(existing);
+        recent::update(path);
     }else openFile(path);
     SetFocus(surface());
 }
