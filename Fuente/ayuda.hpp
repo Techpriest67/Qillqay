@@ -62,6 +62,7 @@ inline std::wstring manual(){
     row(L"Ctrl++ / Ctrl+-",L"Aumentar o reducir la letra. También funciona Ctrl + rueda.",L"Zoom in or out. Ctrl + wheel works too.",L"Hatunyachiy utaq huch’uyachiy. Ctrl + rueda.");
     row(L"☰",L"**Idioma** cambia la interfaz. **Ortografía** elige español de España, inglés o quechua.",L"**Language** changes the interface. **Spelling** selects Spanish (Spain), English or Quechua.",L"**Simi** tikray. **Allin qillqay** Kastilla simita, inglés simita utaq qichwata akllay.");
     row(L"",L"Si falta un diccionario, confirma su descarga. Después funciona sin conexión. Chanka es experimental.",L"Confirm a missing dictionary’s download to use it offline. Chanka is experimental.",L"Simi qullqata uraykachiy. Chanka qichwaqa yachachkanraq.");
+    row(L"☰",L"**Ayuda → Buscar actualizaciones en GitHub**. En **Preferencias** puedes activar la consulta diaria.",L"**Help → Check for updates on GitHub**. Enable daily checks in **Preferences**.",L"**Yanapay → GitHubpi musuq Qillqayta maskay**. **Akllanakunapi** sapa p’unchaw maskayta akllay.");
     row(L"Plugins",L"Carga solo DLL x64 de confianza. Tienen acceso a tus documentos.",L"Load only trusted x64 DLLs. They can access your documents.",L"Iñisqayki DLL x64 nisqallata yapay. Qillqaykikunata ñawiriyta atinku.");
     return s;
 }

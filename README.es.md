@@ -5,9 +5,9 @@
 [![Windows x64](https://github.com/Techpriest67/Qillqay/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/Techpriest67/Qillqay/actions/workflows/windows.yml)
 [Licencia MIT](LICENSE)
 
-## [Descargar Qillqay para Windows x64 (.exe)](https://github.com/Techpriest67/Qillqay/releases/download/v0.24.1/Qillqay-0.24.1-Setup-x64.exe)
+## [Descargar la última versión para Windows x64](https://techpriest67.github.io/Qillqay/)
 
-0.24.1 · Versión preliminar sin firma digital · [ZIP](https://github.com/Techpriest67/Qillqay/releases/download/v0.24.1/Qillqay-0.24.1-windows-x64.zip) · [SHA-256](https://github.com/Techpriest67/Qillqay/releases/download/v0.24.1/SHA256SUMS.txt)
+Incluye versiones preliminares. El instalador actual no tiene firma digital. [ZIP y sumas SHA-256](https://github.com/Techpriest67/Qillqay/releases)
 
 Editor Markdown para Windows 10 y 11 x64. Escribe en una vista visual, edita el texto Markdown o abre la misma nota en dos paneles independientes. Funciona sin conexión, sin cuentas y sin telemetría.
 
@@ -15,17 +15,17 @@ Editor Markdown para Windows 10 y 11 x64. Escribe en una vista visual, edita el 
 
 [Todas las versiones](https://github.com/Techpriest67/Qillqay/releases) · [Manual](LEEME.txt) · [Plugins](Fuente/PLUGINS.md#plugins-de-qillqay) · [Code signing policy](SIGNING.md)
 
+## Novedades de la versión 0.25.0
+
+En **Ayuda → Buscar actualizaciones en GitHub** puedes consultar las novedades cuando quieras. En **Preferencias** puedes activar una consulta diaria mientras usas Qillqay. Tú decides si descargas la nueva versión.
+
 ## Novedades de la versión 0.24.1
 
 En Visual, pulsa **Enter** para separar los párrafos con una línea en blanco o **Shift+Enter** para bajar una línea sin espacio adicional. En Markdown, **Enter** sigue insertando un solo salto de línea.
 
-## Novedades de la versión 0.24.0
-
-Qillqay se abre maximizado. **Abrir recientes** aparece debajo de **Abrir**. En **Ortografía**, elige español de España, inglés o quechua (Cusco-Collao, sureño unificado o chanka experimental). Si falta el diccionario, la aplicación pide permiso para descargarlo.
-
 ## Primeros pasos
 
-1. Descarga el [instalador](https://github.com/Techpriest67/Qillqay/releases/download/v0.24.1/Qillqay-0.24.1-Setup-x64.exe). Para verificarlo, compara su SHA-256 con la línea de `Instalar Qillqay.exe` en [SHA256SUMS.txt](https://github.com/Techpriest67/Qillqay/releases/download/v0.24.1/SHA256SUMS.txt). Es el mismo instalador que contiene el ZIP.
+1. Descarga el [instalador](https://techpriest67.github.io/Qillqay/). Para verificarlo, compara su SHA-256 con la línea de `Instalar Qillqay.exe` en [la versión correspondiente](https://github.com/Techpriest67/Qillqay/releases).
 2. Guarda tu trabajo, cierra Qillqay y abre el archivo descargado. Elige el idioma y confirma la instalación para todos los usuarios. Necesitarás permisos de administrador.
 3. Pulsa **Ctrl+N** para escribir en Visual, **Ctrl+O** para abrir un archivo y **F1** para consultar la ayuda. **Ctrl+F1** muestra los atajos de Markdown.
 

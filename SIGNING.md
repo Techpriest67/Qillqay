@@ -2,7 +2,7 @@
 
 **English** · [Español](#política-de-firma)
 
-**Version 0.24.1 is unsigned.** Qillqay has not yet been approved by SignPath Foundation. Each release must disclose its actual signing status.
+**Version 0.25.0 is unsigned.** Qillqay has not yet been approved by SignPath Foundation. Each release must disclose its actual signing status.
 
 ## Roles and review
 
@@ -24,6 +24,10 @@ The [Windows workflow](.github/workflows/windows.yml) builds the source revision
 
 Checksums let users verify that their files match the published build. A checksum does not authenticate the publisher.
 
+## Publishing a numbered release
+
+Use a vMAJOR.MINOR.PATCH tag. Prepare the release as a draft and attach the verified ZIP, SHA256SUMS.txt and an exact copy of the installer in that ZIP named Qillqay-MAJOR.MINOR.PATCH-Setup-x64.exe. Publish the draft after verification. The permanent download page (GitHub Pages, main branch, /docs) and the editor select the highest numbered build among the 20 most recent public releases, including previews. Both prefer the EXE and accept a versioned ZIP if needed. Version-specific links remain pinned.
+
 ## Signing readiness
 
 1. Review the [Foundation terms](https://signpath.org/terms), check team MFA and include the repository, released installer and workflow links in the [application](https://signpath.org/apply).
@@ -34,13 +38,13 @@ Checksums let users verify that their files match the published build. A checksu
 
 ## Privacy policy
 
-Qillqay stores documents and settings locally. Neither the editor nor its installer sends data to other systems unless the user or operator requests it. There is no telemetry or automatic updater. Optional dictionary installation contacts Windows Update or raw.githubusercontent.com after confirmation. Spelling runs locally. Following a link can pass its destination to a browser or another Windows application. Manually loaded plugins can access the network and are subject to their own privacy practices. See [Security](SECURITY.md).
+Qillqay stores documents and settings locally. Neither the editor nor its installer sends data to other systems unless the user or operator requests it. There is no telemetry. Update checks contact api.github.com on request or once daily with the user's consent. No documents or paths are included. Users choose whether to open a release download in their browser and run the installer. Optional dictionary installation contacts Windows Update or raw.githubusercontent.com after confirmation. Spelling runs locally. Following a link can pass its destination to a browser or another Windows application. Manually loaded plugins can access the network and are subject to their own privacy practices. See [Security](SECURITY.md).
 
 ---
 
 # Política de firma
 
-**Estado inicial · Sin firma digital.** La versión 0.24.1 se ofrece para evaluación. El proyecto aún no cuenta con aprobación ni certificado de SignPath Foundation. Cada publicación debe identificar el estado real de sus archivos.
+**Estado inicial · Sin firma digital.** La versión 0.25.0 se ofrece para evaluación. El proyecto aún no cuenta con aprobación ni certificado de SignPath Foundation. Cada publicación debe identificar el estado real de sus archivos.
 
 ## Responsabilidades
 
@@ -72,4 +76,4 @@ Las sumas verifican que los archivos coinciden con una compilación concreta. No
 
 ## Privacy policy
 
-Qillqay guarda documentos y preferencias localmente. El editor y el instalador no envían información a otros sistemas por iniciativa propia. No contienen telemetría ni actualizadores automáticos. La instalación opcional de diccionarios se conecta a Windows Update o a raw.githubusercontent.com tras tu confirmación. La revisión se hace en tu PC. Al abrir un enlace, Windows puede enviarlo al navegador u otra aplicación elegida por el usuario. Los plugins nativos que el usuario carga manualmente tienen sus propios permisos de uso de datos. Consulta [Seguridad](SECURITY.md).
+Qillqay guarda documentos y preferencias localmente. El editor y el instalador no envían información a otros sistemas por iniciativa propia. No hay telemetría. La consulta de actualizaciones se conecta a api.github.com a petición del usuario o una vez al día con su permiso. No incluye documentos ni rutas. Cada usuario decide si abre la descarga en su navegador y si ejecuta el instalador. La instalación opcional de diccionarios se conecta a Windows Update o a raw.githubusercontent.com tras tu confirmación. La revisión se hace en tu PC. Al abrir un enlace, Windows puede enviarlo al navegador u otra aplicación elegida por el usuario. Los plugins nativos que el usuario carga manualmente tienen sus propios permisos de uso de datos. Consulta [Seguridad](SECURITY.md).

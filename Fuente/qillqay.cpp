@@ -1,6 +1,7 @@
 #include "archivos.hpp"
 #include "recientes.hpp"
 #include "quechua.hpp"
+#include "actualizaciones.hpp"
 #include "escalado.hpp"
 #include "ayuda.hpp"
 #include "qillqay_plugin.h"
@@ -31,8 +32,8 @@ enum Mode {Visual, Source, Split, Reader};
 enum Id {Menu=100,New,Open,Save,SaveAs,Close,Exit,Print,AutoSave,RegisterMD,Undo,Redo,SelectAll,
     Find,Next,ReplaceOne,ReplaceAll,HideFind,Concentrate,Theme,ThemeGallery,Font,ZoomIn,ZoomOut,ResetZoom,EditTheme,
     FormatMenu,H1,H2,H3,Paragraph,Strong,Emphasis,Cross,Mono,HighlightText,Unordered,Ordered,Todo,Blockquote,Hyperlink,Picture,Grid,More,
-    Spelling,Spanish,English,NoSpell,About,Guide,QuickGuide,PluginGuide,LoadPlugin,LangEs,LangEn,LangQu,SavePortable,PasteEmbedded,PasteFolder,CompressOff,CompressBalanced,CompressCompact,WrapTables,SlideTables,OpenInTab,OpenInWindow,Chanka,Collao,Unified,ClearRecent,ModeStart=200,PaneNext=210,PanePick=220,PaneView=230,PaneNew=240,ViewMenu=250,RecentStart=320,TabStart=1000,TabX=2000,RightTab=3000,RightX=4000};
-enum Timer : UINT_PTR {paintTimer=1,saveTimer,statsTimer,spellTimer,pdfTimer,peerTimer,imageTimer,writerTimer,dictionaryTimer};
+    Spelling,Spanish,English,NoSpell,About,Guide,QuickGuide,PluginGuide,LoadPlugin,LangEs,LangEn,LangQu,SavePortable,PasteEmbedded,PasteFolder,CompressOff,CompressBalanced,CompressCompact,WrapTables,SlideTables,OpenInTab,OpenInWindow,Chanka,Collao,Unified,ClearRecent,CheckUpdates,AutoUpdates,ModeStart=200,PaneNext=210,PanePick=220,PaneView=230,PaneNew=240,ViewMenu=250,RecentStart=320,TabStart=1000,TabX=2000,RightTab=3000,RightX=4000};
+enum Timer : UINT_PTR {paintTimer=1,saveTimer,statsTimer,spellTimer,pdfTimer,peerTimer,imageTimer,writerTimer,dictionaryTimer,updateTimer};
 constexpr UINT liveSelection=WM_APP+26;
 bool liveQueued=false;
 constexpr int visualLimit=1024*1024;
@@ -100,6 +101,15 @@ struct Config : themes::Preferences{
         if(file.empty())return false;
         CreateDirectoryW(files::dir(file).c_str(),nullptr);
         return WritePrivateProfileStringW(L"Qillqay",L"PasteCompression",to_wstring(int(mode)).c_str(),file.c_str())!=FALSE;
+    }
+    // Unset means the user has not yet chosen whether to contact GitHub.
+    int autoUpdates()const{
+        return file.empty()?0:int(GetPrivateProfileIntW(L"Qillqay",L"AutoUpdates",-1,file.c_str()));
+    }
+    bool setUpdates(bool enabled)const{
+        if(file.empty())return false;
+        CreateDirectoryW(files::dir(file).c_str(),nullptr);
+        return WritePrivateProfileStringW(L"Qillqay",L"AutoUpdates",enabled?L"1":L"0",file.c_str())!=FALSE;
     }
     // Import once per Windows account, without changing a newer profile.
     // Preserve line endings, unrecognised settings, ANSI and UTF-16LE INIs.
@@ -1726,8 +1736,106 @@ void fillViews(HMENU m,Mode current){
     for(auto v:{Visual,Source,Reader})
         item(m,ModeStart+v,viewHint(v,true).c_str(),v==current);
 }
+namespace updates {
+constexpr UINT completed=WM_APP+77;
+bool running=false,manual=false,waiting=false,started=false;
+Release result;
+inline UINT minutes(){
+    FILETIME now{};GetSystemTimeAsFileTime(&now);
+    ULARGE_INTEGER t{};t.LowPart=now.dwLowDateTime;t.HighPart=now.dwHighDateTime;
+    return UINT(t.QuadPart/600000000ull);
+}
+inline bool due(UINT last,UINT now){return !last || last>now || now-last>=1440;}
+DWORD WINAPI worker(void* param){
+    Release found;
+    try{found=check();}catch(...){found={};}
+    // No document pointers or heap allocations cross the window boundary.
+    PostMessageW(static_cast<HWND>(param),completed,(found.zip?1:0)|(found.preview?2:0),LPARAM(found.number));
+    return 0;
+}
+void schedule(){
+    KillTimer(win,updateTimer);
+    if(!started || running || cfg.autoUpdates()!=1)return;
+    UINT now=minutes(),last=GetPrivateProfileIntW(L"Qillqay",L"UpdateCheckMinute",0,cfg.file.c_str());
+    arm(updateTimer,due(last,now)?1500:(1440-(now-last))*60000);
+}
+void begin(bool byUser){
+    if(running){
+        if(byUser)manual=true;
+        invalidate();return;
+    }
+    if(!byUser){
+        if(cfg.autoUpdates()!=1)return;
+        auto last=GetPrivateProfileIntW(L"Qillqay",L"UpdateCheckMinute",0,cfg.file.c_str());
+        if(!due(last,minutes())){schedule();return;}
+    }
+    HANDLE job=CreateThread(nullptr,0,worker,win,0,nullptr);
+    if(!job){
+        if(byUser)alert(tx(L"No se pudo iniciar la consulta.",L"Could not start the update check.",L"Manam maskayta qallariyta atikunchu."));
+        return;
+    }
+    CloseHandle(job);
+    running=true;manual=byUser;waiting=false;
+    if(cfg.autoUpdates()==1)
+        WritePrivateProfileStringW(L"Qillqay",L"UpdateCheckMinute",to_wstring(minutes()).c_str(),cfg.file.c_str());
+    invalidate();
+}
+void start(){
+    if(cfg.autoUpdates()<0 && !cfg.file.empty()){
+        int answer=MessageBoxW(win,tx(
+            L"¿Consultar GitHub una vez al día para buscar nuevas versiones de Qillqay?\n\nTus documentos se quedan en tu PC. Tú decides si descargas cada actualización. Puedes cambiarlo en Preferencias.",
+            L"Check GitHub once a day for new versions of Qillqay?\n\nDocuments stay on your PC. You choose whether to download each update. You can change this in Preferences.",
+            L"¿Sapa p’unchaw GitHub nisqapi musuq Qillqayta maskaychu?\n\nQillqaykikuna PC nisqaykipi qhipan. Qammi uraykachiyta akllanki. Akllanakunapi tikray."),
+            L"Qillqay",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2);
+        cfg.setUpdates(answer==IDYES);
+    }
+    started=true;schedule();
+}
+void toggle(){
+    bool enable=cfg.autoUpdates()!=1;
+    if(!cfg.setUpdates(enable)){
+        alert(tx(L"No se pudo guardar la preferencia.",L"Could not save this preference.",L"Manam akllanata waqaychayta atikunchu."));
+        return;
+    }
+    if(enable)begin(true);
+    else if(!manual)waiting=false;
+    schedule();
+}
+void show(){
+    if(!waiting || busy || composing || active<0 || !IsWindowEnabled(win) || GetForegroundWindow()!=win)return;
+    waiting=false;
+    if(!manual && cfg.autoUpdates()!=1)return;
+    if(!result){
+        if(manual)alert(tx(L"No se pudo consultar GitHub. Puedes seguir trabajando sin conexión y volver a intentarlo más tarde.",
+            L"Could not check GitHub. You can keep working offline and try again later.",L"Manam GitHub nisqaman yaykuyta atikunchu. Qhipaman yapamanta maskay."));
+        return;
+    }
+    if(result.number<=rank(current)){
+        if(manual)MessageBoxW(win,(wstring(L"Qillqay ")+current+L"\n"+tx(L"Ya tienes la versión más reciente.",L"You're up to date.",L"Musuq Qillqaytaña hap’inki.")).c_str(),L"Qillqay",MB_OK|MB_ICONINFORMATION);
+        return;
+    }
+    auto target=result;
+    wstring question=wstring(L"Qillqay ")+current+L"  →  "+version(target.number);
+    if(target.preview)question+=tx(L" (preliminar)",L" (preview)",L" (yachachkanraq)");
+    question+=target.zip?tx(L"\n\n¿Descargar el ZIP desde GitHub?",L"\n\nDownload the ZIP from GitHub?",L"\n\n¿GitHubmanta ZIP nisqata uraykachiychu?"):
+        tx(L"\n\n¿Descargar el instalador desde GitHub?",L"\n\nDownload the installer from GitHub?",L"\n\n¿GitHubmanta churanaqta uraykachiychu?");
+    question+=tx(L"\nSe abrirá tu navegador. Guarda tus cambios y cierra Qillqay antes de instalar.",
+        L"\nYour browser will open. Save your work and close Qillqay before installing.",L"\nNavegador kichakunqa. Ñawpaqta qillqaykita waqaychay, Qillqaytataq wichq’ay.");
+    if(MessageBoxW(win,question.c_str(),L"Qillqay",MB_YESNO|MB_ICONINFORMATION|MB_DEFBUTTON2)==IDYES &&
+       INT_PTR(ShellExecuteW(win,L"open",target.url().c_str(),nullptr,nullptr,SW_SHOWNORMAL))<=32)
+        alert(tx(L"No se pudo abrir el navegador.",L"Could not open your browser.",L"Manam navegadorta kichayta atikunchu."));
+}
+void finish(WPARAM options,LPARAM code){
+    if(!running || options>3 || code<0 || Rank(code)>=part*part*part)return;
+    running=false;result={Rank(code),bool(options&1),bool(options&2)};
+    waiting=manual || result.number>rank(current);
+    invalidate();schedule();show();
+    if(waiting && GetForegroundWindow()==win)arm(updateTimer,800);
+}
+}
 HMENU preferencesMenu(){
     HMENU prefs=menu();
+    item(prefs,AutoUpdates,tx(L"Buscar actualizaciones a diario en GitHub",L"Check GitHub for updates daily",L"Sapa p’unchaw GitHubpi musuq Qillqayta maskay"),cfg.autoUpdates()==1);
     item(prefs,AutoSave,tx(L"Guardado automático",L"Autosave",L"Kikillan waqaychay"),cfg.autosave);
     divider(prefs);
     item(prefs,0,tx(L"Abrir desde Windows",L"Open from Windows",L"Windowsmanta kichay"),false,false);
@@ -1804,6 +1912,7 @@ void showMenu(int id){
         item(help,QuickGuide,tx(L"Guía rápida de Markdown\tCtrl+F1",L"Markdown quick reference\tCtrl+F1",L"Markdown yanapay\tCtrl+F1"));
         item(help,Guide,tx(L"Funciones y comandos\tF1",L"Features and commands\tF1",L"Kamachiykuna\tF1"));
         item(help,PluginGuide,tx(L"Usar plugins",L"Using plugins",L"Yapakunamanta"));
+        item(help,CheckUpdates,tx(L"Buscar actualizaciones en GitHub…",L"Check for updates on GitHub…",L"GitHubpi musuq Qillqayta maskay…"),false,!updates::running);
         item(help,About,tx(L"Acerca de Qillqay",L"About Qillqay",L"Qillqaymanta"));
         submenu(m,help,tx(L"Ayuda",L"Help",L"Yanapay"));
         divider(m);item(m,RegisterMD,tx(L"Agregar a «Abrir con» para .md",L"Add to Open with for .md",L".md kichanapaq yapay"));item(m,Close,tx(L"Cerrar pestaña\tCtrl+W",L"Close tab\tCtrl+W",L"Raphi wichq’ay\tCtrl+W"));item(m,Exit,tx(L"Salir\tAlt+F4",L"Exit\tAlt+F4",L"Lluqsiy\tAlt+F4"));
@@ -1932,6 +2041,8 @@ void action(int id){
             alert(tx(L"No se pudo guardar la preferencia de pegado.",L"Could not save the paste preference.",L"Manam k’askachiy akllanata waqaychayta atikunchu."));
         break;
     case Print:exportPdf();break;
+    case CheckUpdates:updates::begin(true);break;
+    case AutoUpdates:updates::toggle();break;
     case AutoSave:cfg.autosave=!cfg.autosave;cfg.write();if(cfg.autosave)arm(saveTimer,550);invalidate();break;
     case RegisterMD:registerMD();break;
     case Undo:case Redo:
@@ -1979,7 +2090,7 @@ void action(int id){
     case Spanish:case English:case NoSpell:case Chanka:case Collao:case Unified:
         spelling::start(id);break;
     case About:
-        MessageBoxW(win,(wstring(L"Qillqay 0.24.1 · Windows x64\n\n")+tx(L"Editor Markdown local. Pulsa F1 para abrir la guía.\nVersión experimental.",L"Local Markdown editor. Press F1 for help.\nExperimental release.",L"Markdown qillqana. Yanapaypaq F1 ñit’iy.\nYachachkanraqmi.")).c_str(),L"Qillqay",MB_OK);break;
+        MessageBoxW(win,(wstring(L"Qillqay ")+updates::current+L" · Windows x64\n\n"+tx(L"Editor Markdown local. Pulsa F1 para abrir la guía.\nVersión experimental.",L"Local Markdown editor. Press F1 for help.\nExperimental release.",L"Markdown qillqana. Yanapaypaq F1 ñit’iy.\nYachachkanraqmi.")).c_str(),L"Qillqay",MB_OK);break;
     }
 }
 HFONT font(int size,LPCWSTR name,int weight=400,bool italic=false){
@@ -2291,6 +2402,7 @@ void drawChrome(HDC dc,int w,int h,bool top){
         auto state=doc().blocked?tx(L"Guardado bloqueado",L"Save blocked",L"Waqaychay hark’asqa"):!statusText.empty()?statusText:doc().dirty?tx(L"Sin guardar",L"Unsaved",L"Mana waqaychasqa"):doc().path.empty()?L"":tx(L"Guardado",L"Saved",L"Waqaychasqa");
         wstring right=pdf::thread?pdfProgress():state;
         if(!right.empty())right+=L"     ·     ";
+        if(updates::running && updates::manual)right+=tx(L"Buscando actualizaciones… · ",L"Checking for updates… · ",L"Maskachkan… · ");
         if(spelling::pendingJob)right+=tx(L"Instalando diccionario…     ·     ",L"Installing dictionary…     ·     ",L"Churachkan…     ·     ");
         else if(!spellLang.empty())right+=spellLang+L"     ·     ";
         right+=L"UTF-8     ·     "+to_wstring(cfg.fontSize)+L" pt";
@@ -2573,7 +2685,9 @@ LRESULT CALLBACK windowProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         ptr(tip,TTM_ADDTOOLW,0,&tool);send(tip,TTM_SETDELAYTIME,TTDT_INITIAL,500);
         appearance();fonts(true);DragAcceptFiles(w,TRUE);return 0;
     }
+    case updates::completed:updates::finish(wp,lp);return 0;
     case WM_ACTIVATE:
+        if(LOWORD(wp)!=WA_INACTIVE && updates::waiting)arm(updateTimer,400);
         if(LOWORD(wp)!=WA_INACTIVE)SetPropW(w,shellopen::activated,reinterpret_cast<HANDLE>(GetTickCount64()));
         break;
     case WM_COPYDATA:
@@ -2624,6 +2738,15 @@ LRESULT CALLBACK windowProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         if(wp==shellopen::retryTimer){shellopen::process();return 0;}
         if(wp==tabmove::startupTimer){
             KillTimer(w,wp);if(tabmove::waiting)DestroyWindow(w);return 0;
+        }
+        if(wp==updateTimer){
+            KillTimer(w,wp);
+            if(updates::waiting){
+                updates::show();
+                if(updates::waiting && GetForegroundWindow()==w)arm(updateTimer,800);
+                else updates::schedule();
+            }else updates::begin(false);
+            return 0;
         }
         if(wp==dictionaryTimer){spelling::poll();return 0;}
         if(wp==pdfTimer){pollPdf();return 0;}
@@ -2779,6 +2902,7 @@ int WINAPI wWinMain(HINSTANCE h,HINSTANCE,LPWSTR,int show){
     }
     startup.release();
     if(ordinaryStart)welcome();
+    if(!tabmove::waiting && !IsIconic(win))updates::start();
 #endif
     MSG msg{};
     while(GetMessageW(&msg,nullptr,0,0)>0){

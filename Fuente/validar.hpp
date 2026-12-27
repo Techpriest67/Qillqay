@@ -1681,6 +1681,40 @@ int validate(){
         VERIFY(files::save(oldPath,oldIni,nullptr)==files::Ok);
         Config::importProfile(oldPath,newPath);Config migrated;migrated.read(newPath);
         VERIFY(uiLanguage==1 && migrated.compression()==Compression::Compact && migrated.current==themes::classicDark && migrated.colors().accent==98765);
+        {
+            using updates::rank;
+            using updates::newest;
+            Microsoft::WRL::Wrappers::RoInitializeWrapper runtime(RO_INIT_SINGLETHREADED);
+            VERIFY(SUCCEEDED(runtime));
+            VERIFY(migrated.autoUpdates()==-1 && migrated.setUpdates(true) && migrated.autoUpdates()==1);
+            VERIFY(migrated.setUpdates(false) && migrated.autoUpdates()==0);
+            VERIFY(updates::due(0,10) && !updates::due(100,1539) && updates::due(100,1540) && updates::due(200,100));
+            VERIFY(rank(L"0.10.0")>rank(L"0.9.99") && rank(L"1.0.0")>rank(L"0.99999.99999"));
+            for(auto invalid:{L"",L"1",L"0.01.2",L"2.3",L"0.25.0-rc1",L"X.Y.Z",L"1.2.3/",L"0.123456.0",L"1.2.3.4"})
+                VERIFY(!rank(invalid));
+            auto row=[](wstring v,wstring suffix,bool draft=false){
+                wstring url=updates::downloads+v+L"/Qillqay-"+v+suffix;
+                return L"{\"tag_name\":\"v"+v+L"\",\"draft\":"+(draft?L"true":L"false")+
+                    L",\"prerelease\":true,\"published_at\":\"2026-01-01\",\"assets\":[{\"size\":500,\"state\":\"uploaded\",\"browser_download_url\":\""+url+L"\"}]}";
+            };
+            auto old=row(L"0.9.9",L"-Setup-x64.exe"), preview=row(L"0.10.0",L"-Setup-x64.exe");
+            auto zip=row(L"0.10.0",L"-windows-x64.zip"),draft=row(L"1.0.0",L"-Setup-x64.exe",true);
+            auto r=newest(L"["+draft+L","+preview+L","+old+L"]");
+            VERIFY(r.number==rank(L"0.10.0") && !r.zip && r.preview);
+            VERIFY(r.url()==L"https://github.com/Techpriest67/Qillqay/releases/download/v0.10.0/Qillqay-0.10.0-Setup-x64.exe");
+            r=newest(L"["+old+L","+zip+L"]");VERIFY(r.zip && r.number==rank(L"0.10.0"));
+            auto merged=zip.substr(0,zip.size()-2)+L","+preview.substr(preview.find(L"[")+1);
+            r=newest(L"["+merged+L"]");VERIFY(r && !r.zip);
+            preview.replace(preview.find(L"github.com"),10,L"example.org");
+            VERIFY(!newest(L"["+draft+L","+preview+L"]") && !newest(L"bad JSON") && !newest(L"{}"));
+            auto blocked=old;blocked.replace(blocked.find(L"uploaded"),8,L"pending");
+            VERIFY(!newest(L"["+blocked+L"]") && !newest(L"[]"));
+            updates::running=true;updates::manual=false;updates::finish(0,LPARAM(rank(updates::current)));
+            VERIFY(!updates::running && !updates::waiting);
+            updates::running=true;updates::finish(0,0);
+            VERIFY(!updates::running && !updates::waiting);
+            printf("Qillqay update preference, frequency, JSON and download selection OK.\n");
+        }
         VERIFY(welcomeDue(newPath,L"1") && !welcomeDue(newPath,L""));
         VERIFY(WritePrivateProfileStringW(L"Qillqay",L"GuiaVista",L"1",newPath.c_str()));
         VERIFY(!welcomeDue(newPath,L"1") && welcomeDue(newPath,L"2"));
