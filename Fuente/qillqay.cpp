@@ -1741,6 +1741,8 @@ namespace updates {
 constexpr UINT completed=WM_APP+77;
 bool running=false,manual=false,waiting=false,started=false;
 Release result;
+bool installing=false;
+void install(const Release& target);
 inline UINT minutes(){
     FILETIME now{};GetSystemTimeAsFileTime(&now);
     ULARGE_INTEGER t{};t.LowPart=now.dwLowDateTime;t.HighPart=now.dwHighDateTime;
@@ -1767,11 +1769,12 @@ DWORD WINAPI worker(void* param){
 }
 void schedule(){
     KillTimer(win,updateTimer);
-    if(!started || running || !cfg.autoUpdates())return;
+    if(!started || running || installing || !cfg.autoUpdates())return;
     UINT now=minutes(),last=lastCheck();
     arm(updateTimer,due(last,now)?1500:(1440-(now-last))*60000);
 }
 void begin(bool byUser){
+    if(installing)return;
     if(running){
         if(byUser)manual=true;
         invalidate();return;
@@ -1820,13 +1823,15 @@ void show(){
     auto target=result;
     wstring question=wstring(L"Qillqay ")+current+L"  →  "+version(target.number);
     if(target.preview)question+=tx(L" (preliminar)",L" (preview)",L" (yachachkanraq)");
-    question+=target.zip?tx(L"\n\n¿Descargar el ZIP desde GitHub?",L"\n\nDownload the ZIP from GitHub?",L"\n\n¿GitHubmanta ZIP nisqata uraykachiychu?"):
-        tx(L"\n\n¿Descargar el instalador desde GitHub?",L"\n\nDownload the installer from GitHub?",L"\n\n¿GitHubmanta churanaqta uraykachiychu?");
-    question+=tx(L"\nSe abrirá tu navegador. Guarda tus cambios y cierra Qillqay antes de instalar.",
-        L"\nYour browser will open. Save your work and close Qillqay before installing.",L"\nNavegador kichakunqa. Ñawpaqta qillqaykita waqaychay, Qillqaytataq wichq’ay.");
-    if(MessageBoxW(win,question.c_str(),L"Qillqay",MB_YESNO|MB_ICONINFORMATION|MB_DEFBUTTON2)==IDYES &&
-       INT_PTR(ShellExecuteW(win,L"open",target.url().c_str(),nullptr,nullptr,SW_SHOWNORMAL))<=32)
-        alert(tx(L"No se pudo abrir el navegador.",L"Could not open your browser.",L"Manam navegadorta kichayta atikunchu."));
+    if(target.zip){
+        alert(tx(L"Esta versión solo tiene un ZIP. Vuelve a intentarlo cuando se publique el instalador.",
+            L"This release only has a ZIP. Try again when the installer is published.",L"ZIP nisqalla kachkan. Churanaq rikuriptin yapamanta maskay."));return;
+    }
+    question+=tx(L"\n\n¿Descargar e instalar la actualización?\nWindows pedirá permiso. Qillqay se reiniciará con las pestañas y borradores de esta ventana.",
+        L"\n\nDownload and install this update?\nWindows will ask for permission. Qillqay will restart with this window’s tabs and drafts.",
+        L"\n\n¿Musuq Qillqayta uraykachispa churaychu?\nWindows saqiyta mañakunqa. Qillqay yapamanta kichakunqa kay pestañakunawan, qillqasqaykikunawan.");
+    if(MessageBoxW(win,question.c_str(),L"Qillqay",MB_YESNO|MB_ICONINFORMATION|MB_DEFBUTTON2)==IDYES)
+        install(target);
 }
 void finish(WPARAM options,LPARAM code){
     if(!running || options>3 || code<0 || Rank(code)>=part*part*part)return;
@@ -2431,6 +2436,7 @@ void drawChrome(HDC dc,int w,int h,bool top){
 int hitAt(POINT p);
 #include "pestanas.hpp"
 #include "apertura.hpp"
+#include "instalacion.hpp"
 void paint(){
     RECT dirty{};GetUpdateRect(win,&dirty,FALSE);
     PAINTSTRUCT ps{};auto dst=BeginPaint(win,&ps);
@@ -2755,7 +2761,7 @@ LRESULT CALLBACK windowProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         if(wp==pdfTimer){pollPdf();return 0;}
         if(wp==writerTimer){collectSave(false);return 0;}
         if(active<0||busy||composing)return 0;
-        if(wp==saveTimer){autosave();return 0;}
+        if(wp==saveTimer){if(!updates::installing)autosave();return 0;}
         KillTimer(w,wp);
         if(wp==imageTimer){
             bool here=visual() && (tablas::resized(surface()) ||
@@ -2818,10 +2824,11 @@ LRESULT CALLBACK windowProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     case WM_RBUTTONUP:if(tabmove::drag.file){tabmove::reset(true);return 0;}tabMenu({GET_X_LPARAM(lp),GET_Y_LPARAM(lp)});return 0;
     case WM_MBUTTONUP:{if(tabmove::drag.file)return 0;int id=hitAt({GET_X_LPARAM(lp),GET_Y_LPARAM(lp)});if(id>=TabStart && id<plugins::first)closeTab(id%1000,id>=RightTab);return 0;}
     case WM_QUERYENDSESSION:
-        if(pdf::thread || writer)return FALSE;
+        if(pdf::thread || writer || updates::installing)return FALSE;
         for(auto& d:docs)if(d->dirty)return FALSE;
         return TRUE;
     case WM_CLOSE:
+        if(updates::installing)return 0;
         tabmove::reset(true);
         if(tabmove::receiving || tabmove::outgoing.target || !shellopen::pendingFiles.empty())return 0;
         if(pdf::thread){
@@ -2855,8 +2862,10 @@ int WINAPI wWinMain(HINSTANCE h,HINSTANCE,LPWSTR,int show){
     cfg.read();
     int argc=0;auto argv=CommandLineToArgvW(GetCommandLineW(),&argc);
     tabmove::waiting=argc==2 && !wcscmp(argv[1],L"--receive-tab");
+    bool restoring=argc==3 && !wcscmp(argv[1],L"--restore-update");
+    wstring restoreArg=restoring?argv[2]:L"";
     vector<wstring> paths;
-    for(int i=1;!tabmove::waiting && i<argc;++i)paths.emplace_back(argv[i]);
+    for(int i=1;!tabmove::waiting && !restoring && i<argc;++i)paths.emplace_back(argv[i]);
     LocalFree(argv);
 #ifndef QILLQAY_VALIDAR
     shellopen::Startup startup;
@@ -2882,6 +2891,11 @@ int WINAPI wWinMain(HINSTANCE h,HINSTANCE,LPWSTR,int show){
     int width=min(px(1100),int(screen.right-screen.left)-px(40)),height=min(px(820),int(screen.bottom-screen.top)-px(36));
     if(!CreateWindowExW(WS_EX_ACCEPTFILES,wc.lpszClassName,L"Qillqay",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,
         (screen.right+screen.left-width)/2,(screen.bottom+screen.top-height)/2,width,height,nullptr,nullptr,h,nullptr))return 1;
+    if(restoring){
+        bool restored=false;
+        try{restored=restart::restore(restoreArg.c_str());}catch(...){}
+        if(!restored){DestroyWindow(win);OleUninitialize();return 2;}
+    }
     for(const auto& path:paths)openFile(path);
 #ifndef QILLQAY_VALIDAR
     const bool ordinaryStart=argc==1 && docs.empty();
@@ -2889,7 +2903,7 @@ int WINAPI wWinMain(HINSTANCE h,HINSTANCE,LPWSTR,int show){
     if(docs.empty())addDoc(std::make_unique<Document>());
 #ifdef QILLQAY_VALIDAR
     (void)show;
-    if(int result=validate()){DestroyWindow(win);return result;}
+    if(int result=restoring?restoredTest():validate()){DestroyWindow(win);return result;}
     DestroyWindow(win);
 #else
     if(tabmove::waiting){
@@ -2902,6 +2916,7 @@ int WINAPI wWinMain(HINSTANCE h,HINSTANCE,LPWSTR,int show){
         // A shortcut's STARTUPINFO can override the first ShowWindow call.
         if(!minimized && !IsZoomed(win))ShowWindow(win,SW_MAXIMIZE);
         UpdateWindow(win);SetFocus(surface());
+        if(restoring)SetForegroundWindow(win);
     }
     startup.release();
     if(ordinaryStart)welcome();

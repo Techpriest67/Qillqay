@@ -1,7 +1,7 @@
 #pragma once
 #include "archivos.hpp"
 #include "chanka.hpp"
-#include <bcrypt.h>
+#include "integridad.hpp"
 #include <winhttp.h>
 #include <array>
 #include <charconv>
@@ -36,17 +36,7 @@ inline constexpr Model southern{
 };
 inline bool verified(const Model& model,const string& data){
     if(data.size()!=model.bytes)return false;
-    BCRYPT_ALG_HANDLE alg{};
-    if(BCryptOpenAlgorithmProvider(&alg,BCRYPT_SHA256_ALGORITHM,nullptr,0)<0)return false;
-    UCHAR digest[32]{};
-    auto status=BCryptHash(alg,nullptr,0,reinterpret_cast<PUCHAR>(const_cast<char*>(data.data())),
-                           model.bytes,digest,sizeof digest);
-    BCryptCloseAlgorithmProvider(alg,0);
-    if(status<0)return false;
-    constexpr char hex[]="0123456789abcdef";
-    string hash;
-    for(auto c:digest){hash+=hex[c>>4];hash+=hex[c&15];}
-    return hash==model.sha256;
+    return integrity::matches(data,model.sha256);
 }
 inline bool apostrophe(wchar_t c){return c==L'\'' || c==L'’' || c==L'ʼ' || c==L'‘';}
 

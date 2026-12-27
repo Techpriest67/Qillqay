@@ -4,7 +4,7 @@
 !include "nsDialogs.nsh"
 !include "FileFunc.nsh"
 !include "WordFunc.nsh"
-!define VER "0.25.1"
+!define VER "0.26.0"
 Name "Qillqay"
 Caption "Qillqay ${VER}"
 UninstallCaption "Qillqay ${VER}"
@@ -54,6 +54,7 @@ ShowUninstDetails nevershow
 
 Var langID
 Var operation
+Var inApp
 Var present
 Var version
 Var newer
@@ -134,6 +135,13 @@ Function .onInit
         ${EndIf}
     ${EndIf}
     ${GetParameters} $0
+    ClearErrors
+    StrCpy $inApp 0
+    ${GetOptions} $0 "/INAPP" $1
+    ${IfNot} ${Errors}
+        IfSilent 0 +2
+        StrCpy $inApp 1
+    ${EndIf}
     ClearErrors
     StrCpy $createDesktop 1
     StrCpy $launch 1
@@ -384,14 +392,35 @@ Section
         SetOutPath "$INSTDIR"
         IfErrors failed
         SetOverwrite on
-        ; Stage the binary on the destination volume. A locked editor keeps
-        ; the old executable intact and the registration remains untouched.
+        ; Manual setup still refuses to overwrite a running editor.
         GetTempFileName $9 "$INSTDIR"
         IfErrors failed
         File /oname=$9 "..\Qillqay.exe"
         IfErrors stageError
         System::Call 'kernel32::MoveFileExW(w r9, w "$INSTDIR\Qillqay.exe", i 9) i .r0'
-        StrCmp $0 0 stageError stageOK
+        StrCmp $0 0 0 stageOK
+        ; During an in-app update the old editor owns all unsaved tabs until
+        ; its successor acknowledges the handoff. Rename the loaded image
+        ; in the protected install directory, never to a user-supplied path.
+        StrCmp $inApp 1 0 stageError
+        GetTempFileName $8 "$INSTDIR"
+        IfErrors stageError
+        System::Call 'kernel32::MoveFileExW(w "$INSTDIR\Qillqay.exe", w r8, i 9) i .r0'
+        StrCmp $0 0 discardBackup
+        System::Call 'kernel32::MoveFileExW(w r9, w "$INSTDIR\Qillqay.exe", i 8) i .r0'
+        StrCmp $0 0 rollback
+        !ifdef QILLQAY_TEST
+            Delete "$8"
+        !else
+            Delete /REBOOTOK "$8"
+        !endif
+        ClearErrors
+        Goto stageOK
+        rollback:
+            System::Call 'kernel32::MoveFileExW(w r8, w "$INSTDIR\Qillqay.exe", i 8) i .r0'
+            Goto stageError
+        discardBackup:
+            Delete "$8"
         stageError:
             Delete "$9"
             Goto failed

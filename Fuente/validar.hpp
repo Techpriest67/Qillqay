@@ -1348,6 +1348,58 @@ static int startupIcons(int& tests,bool capture){
     printf("Inicio en Visual, ayuda de solo lectura, idiomas y nuevas pestanas en ambos paneles OK.\n");
     return 0;
 }
+static int restoredTest(){
+    int tests=0;
+    VERIFY(docs.size()==3 && active==1 && sidePane.index==1 && sidePane.right);
+    VERIFY(groups[0].find(0)==0 && groups[0].find(1)==1 && groups[1].find(2)==0 && groups[1].find(1)==1);
+    VERIFY(sidePane.mode==Reader && doc().mode==Source && doc().sel.a==2 && doc().sel.b==5);
+    VERIFY(richText(surface())==L"**draft**" && richText(sidePane.window())==L"draft");
+    VERIFY(doc().dirty && doc().draft==7 && doc().history.undo.size()==1);
+    VERIFY(doc().pictures.size()==1 && *doc().pictures.front().bytes=="test-image");
+    VERIFY(docs[0]->path==L"test.md" && docs[0]->disk=="old" && docs[0]->blocked && docs[0]->raw==L"new");
+    VERIFY(docs[2]->guide && docs[2]->mode==Reader);
+    return 0;
+}
+static int restartTest(){
+    int tests=0;
+    auto keep=std::move(docs);int index=active;
+    docs.clear();
+    for(int i=0;i<3;++i)docs.push_back(std::make_unique<Document>());
+    active=1;
+    docs[0]->path=L"test.md";docs[0]->disk="old";docs[0]->raw=L"new";
+    docs[0]->dirty=docs[0]->blocked=true;
+    docs[2]->mode=Reader;docs[2]->guide=true;
+    doc().raw=L"**draft**";doc().draft=7;doc().dirty=true;doc().mode=Source;doc().sel={2,5};
+    doc().history.undo.push_back({0,L"",doc().raw,{0,0},{9,9}});
+    doc().pictures.push_back({L"sample",std::make_shared<std::string>("test-image"),L"","image/png"});
+    auto version=updates::rank(updates::current);
+    updates::Install declined;
+    VERIFY(updates::Install::callback(nullptr,TDN_BUTTON_CLICKED,IDCANCEL,0,reinterpret_cast<LONG_PTR>(&declined))==S_FALSE);
+    declined.tick(nullptr);
+    VERIFY(declined.step==updates::Step::Cancelled && !declined.installer.value && !declined.session.header && doc().dirty);
+    restart::Transfer single;
+    VERIFY(single.capture(version));
+    restart::Workspace one;
+    VERIFY(!restart::decode(single.view.data,single.header->size-1,one));
+    VERIFY(restart::decode(single.view.data,single.header->size,one) && one.files.size()==3 && one.other==-1);
+    groups[0].tabs={{0,Visual,{},{}},{1,Reader,{2,2},{}}};
+    groups[1].tabs={{2,Reader,{},{}},{1,Source,{2,5},{}}};
+    sidePane.index=1;sidePane.right=true;
+    restart::Transfer moved;
+    VERIFY(moved.capture(version));
+    auto app=tabmove::executable();
+    VERIFY(moved.launch(app));
+    VERIFY(WaitForSingleObject(moved.child.value,30000)==WAIT_OBJECT_0);
+    DWORD code=1;
+    VERIFY(GetExitCodeProcess(moved.child.value,&code) && !code && moved.poll()==restart::accepted);
+    restart::Transfer bad;
+    VERIFY(bad.capture(version+1) && bad.launch(app));
+    VERIFY(WaitForSingleObject(bad.child.value,30000)==WAIT_OBJECT_0 && bad.poll()==restart::aborted);
+    VERIFY(doc().raw==L"**draft**" && doc().dirty && docs.size()==3);
+    groups[0]={};groups[1]={};sidePane={};docs=std::move(keep);active=index;
+    printf("In-memory restart, draft, history, image, conflict, split panes and rejected handoff OK.\n");
+    return 0;
+}
 int validate(){
     // Optional read-only test: check points across a local HTML link in a
     // supplied note. links::external only records the URL in this build.
@@ -1682,6 +1734,7 @@ int validate(){
         Config::importProfile(oldPath,newPath);Config migrated;migrated.read(newPath);
         VERIFY(uiLanguage==1 && migrated.compression()==Compression::Compact && migrated.current==themes::classicDark && migrated.colors().accent==98765);
         {
+            VERIFY(!restartTest());
             using updates::rank;
             using updates::newest;
             Microsoft::WRL::Wrappers::RoInitializeWrapper runtime(RO_INIT_SINGLETHREADED);
@@ -1708,6 +1761,21 @@ int validate(){
             r=newest(L"["+old+L","+zip+L"]");VERIFY(r.zip && r.number==rank(L"0.10.0"));
             auto merged=zip.substr(0,zip.size()-2)+L","+previewRow.substr(previewRow.find(L"[")+1);
             r=newest(L"["+merged+L"]");VERIFY(r && !r.zip);
+            VERIFY(!r.installable());
+            updates::metadata(r,3,L"sha256:123");
+            updates::metadata(r,3,L"sha256:"+wstring(64,L'x'));
+            updates::metadata(r,updates::maxSetup+1,L"sha256:"+wstring(64,L'f'));
+            VERIFY(!r.installable());
+            const wstring hash=L"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+            auto complete=previewRow;
+            complete.replace(complete.find(L"500"),3,L"3,\"digest\":\""+hash+L"\"");
+            auto exe=newest(L"["+complete+L"]");
+            VERIFY(exe.installable() && exe.bytes==3 && integrity::matches("abc",exe.sha256));
+            VERIFY(!integrity::matches("abd",exe.sha256) && !integrity::matches("ab",exe.sha256));
+            VERIFY(updates::assetPath(L"https://release-assets.githubusercontent.com/github-production-release-asset/asset?x=123"));
+            VERIFY(!updates::assetPath(L"http://release-assets.githubusercontent.com/a") &&
+                   !updates::assetPath(L"https://release-assets.githubusercontent.com.example.org/a") &&
+                   !updates::assetPath(L"https://release-assets.githubusercontent.com@elsewhere.com/a"));
             previewRow.replace(previewRow.find(L"github.com"),10,L"example.org");
             VERIFY(!newest(L"["+draft+L","+previewRow+L"]") && !newest(L"bad JSON") && !newest(L"{}"));
             auto blocked=old;blocked.replace(blocked.find(L"uploaded"),8,L"pending");

@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-// Only release metadata crosses this boundary. No account, local paths or document data.
+// No account, local paths or document data are sent to GitHub.
 namespace updates {
 using Microsoft::WRL::ComPtr;
 using Microsoft::WRL::Wrappers::HString;
@@ -15,7 +15,7 @@ using Microsoft::WRL::Wrappers::HStringReference;
 using std::wstring;
 using std::wstring_view;
 namespace json=ABI::Windows::Data::Json;
-inline constexpr wchar_t current[]=L"0.25.1";
+inline constexpr wchar_t current[]=L"0.26.0";
 inline constexpr wchar_t downloads[]=L"https://github.com/Techpriest67/Qillqay/releases/download/v";
 using Rank=unsigned long long;
 constexpr Rank part=100000;
@@ -45,12 +45,22 @@ inline wstring version(Rank n){
 struct Release {
     Rank number=0;
     bool zip=false,preview=false;
+    DWORD bytes=0;
+    std::string sha256{};
+    bool installable()const{return number && !zip && bytes && sha256.size()==64;}
     explicit operator bool() const {return number!=0;}
     wstring url()const{
         auto v=version(number);
         return downloads+v+L"/Qillqay-"+v+(zip?L"-windows-x64.zip":L"-Setup-x64.exe");
     }
 };
+constexpr DWORD maxSetup=32*1024*1024;
+inline void metadata(Release& asset,double bytes,wstring_view digest){
+    if(!(bytes>0 && bytes<=maxSetup) || bytes!=DWORD(bytes) || digest.size()!=71 ||
+       digest.substr(0,7)!=L"sha256:" || digest.substr(7).find_first_not_of(L"0123456789abcdef")!=wstring_view::npos)return;
+    asset.bytes=DWORD(bytes);
+    for(auto c:digest.substr(7))asset.sha256.push_back(char(c));
+}
 inline wstring field(json::IJsonObject* obj,const wchar_t* name){
     HString s;
     if(FAILED(obj->GetNamedString(HStringReference(name).Get(),s.GetAddressOf())))return {};
@@ -94,7 +104,10 @@ inline Release newest(wstring_view body){
             if(FAILED(assets->GetObjectAt(j,&asset)) || field(asset.Get(),L"state")!=L"uploaded" ||
                FAILED(asset->GetNamedNumber(HStringReference(L"size").Get(),&bytes)) || bytes<=0)continue;
             auto url=field(asset.Get(),L"browser_download_url");
-            if(url==setup.url()){best=setup;break;}
+            if(url==setup.url()){
+                metadata(setup,bytes,field(asset.Get(),L"digest"));
+                best=setup;break;
+            }
             if(url==zip.url())best=zip;
         }
     }

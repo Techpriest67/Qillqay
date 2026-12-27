@@ -15,9 +15,13 @@ Editor Markdown para Windows 10 y 11 x64. Escribe en una vista visual, edita el 
 
 [Todas las versiones](https://github.com/Techpriest67/Qillqay/releases) · [Manual](LEEME.txt) · [Plugins](Fuente/PLUGINS.md#plugins-de-qillqay) · [Code signing policy](SIGNING.md)
 
-## Novedades de la versión 0.25.1
+## Novedades de la versión 0.26.0
 
-De forma predeterminada, Qillqay busca actualizaciones en GitHub una vez al día mientras está abierto. Puedes desactivar la búsqueda diaria en **Preferencias** o consultar en cualquier momento desde **Ayuda → Buscar actualizaciones en GitHub**. Qillqay te pregunta antes de descargar.
+De forma predeterminada, Qillqay busca actualizaciones en GitHub una vez al día mientras está abierto. Puedes desactivar la búsqueda diaria en **Preferencias** o consultar en cualquier momento desde **Ayuda → Buscar actualizaciones en GitHub**.
+
+Al aceptar una actualización, Qillqay descarga el instalador y verifica su tamaño, SHA-256 y versión. Confirma el permiso de Windows para reiniciar con tus pestañas, paneles y borradores sin guardar. Si cancelas, tu trabajo sigue abierto.
+
+**Si vienes de la 0.25.1 o anterior**, guarda tu trabajo, cierra Qillqay y ejecuta el instalador una vez. A partir de la próxima actualización podrás hacerlo desde la aplicación.
 
 ## Novedades de la versión 0.24.1
 

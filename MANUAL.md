@@ -6,7 +6,7 @@ Qillqay edits Markdown files on Windows 10 and 11 x64. It works offline, stores 
 
 ## Install and start writing
 
-Download the Windows x64 ZIP and SHA256SUMS.txt from [Releases](https://github.com/Techpriest67/Qillqay/releases). Run `Get-FileHash .\Qillqay-0.25.1-windows-x64.zip` in PowerShell and compare it with the ZIP entry. Version 0.25.1 is experimental and unsigned. If Windows blocks the program, keep the warning and wait for the issue to be resolved.
+Download the Windows x64 ZIP and SHA256SUMS.txt from [Releases](https://github.com/Techpriest67/Qillqay/releases). Run `Get-FileHash .\Qillqay-0.26.0-windows-x64.zip` in PowerShell and compare it with the ZIP entry. Version 0.26.0 is experimental and unsigned. If Windows blocks the program, keep the warning and wait for the issue to be resolved.
 
 Extract the ZIP, open **Instalar Qillqay.exe** and choose a language. Installing for all users requires administrator rights. The desktop shortcut and launch options are optional. Run the installer again to repair or uninstall. Uninstalling leaves your documents, images and preferences intact. In Windows Settings, choose Qillqay as the default app for `.md` and `.markdown` if you prefer.
 
@@ -14,7 +14,11 @@ When you start without a document for the first time, press **Esc** to close the
 
 ## Updates
 
-[Download the newest Windows build](https://techpriest67.github.io/Qillqay/) or use **Help → Check for updates on GitHub**. Numbered previews are included. If a newer version is available, choose whether to open the download in your browser. Save your work and close Qillqay before running the installer.
+[Download the newest Windows build](https://techpriest67.github.io/Qillqay/) or use **Help → Check for updates on GitHub**. Numbered previews are included. On 0.25.1 or earlier, save your work, close Qillqay and run the installer manually.
+
+Starting with 0.26.0, accept an update to download the installer directly. Qillqay checks the size, SHA-256 from GitHub and product version. Windows may ask for administrator permission. If you decline or verification fails, the editor stays open.
+
+After setup, Qillqay restores this window’s tabs in order, including split views, unsaved drafts, images and undo history. The session passes directly between editors in memory. Other windows stay open. If the new editor cannot restore the session, save your work in the original window before restarting manually. This handoff applies only to in-app updates.
 
 By default, Qillqay checks GitHub in the background once a day while running. Turn this off in **Preferences → Check GitHub for updates daily**. If you already disabled daily checks, they stay off after upgrading. The editor works offline. Checks request public release metadata only. No document content or paths are sent.
 
