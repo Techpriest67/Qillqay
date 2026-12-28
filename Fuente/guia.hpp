@@ -102,8 +102,8 @@ inline void drawScript(HDC dc,int scale){
         return CreateFontW(-u(n),0,0,0,weight,italic,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,
             CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,mono?L"Courier New":L"Segoe UI");
     };
-    auto regular=face(15),bold=face(15,600),mono=face(15,400,true),strong=face(15,700,true);
-    auto italic=face(15,400,true,true),small=face(13);
+    auto bodyFont=face(15),bold=face(15,600),mono=face(15,400,true),strong=face(15,700,true);
+    auto italic=face(15,400,true,true),footerFont=face(13);
     SetBkMode(dc,TRANSPARENT);
     rect(dc,{0,0,u(scriptWidth),u(scriptHeight)},pal.bg);
     rect(dc,{0,0,u(scriptWidth),u(41)},pal.chrome);
@@ -115,9 +115,9 @@ inline void drawScript(HDC dc,int scale){
     cell(580,700,0,41,tx(L"Marca o tecla",L"Mark or key",L"Unancha"),bold,pal.fg);
     int y=41;
     auto row=[&](LPCWSTR name,LPCWSTR sample,LPCWSTR key,HFONT font,COLORREF color){
-        cell(22,180,y,y+32,name,regular,pal.fg);
+        cell(22,180,y,y+32,name,bodyFont,pal.fg);
         cell(186,575,y,y+32,sample,font,color);
-        cell(580,700,y,y+32,key,regular,pal.muted);
+        cell(580,700,y,y+32,key,bodyFont,pal.muted);
         y+=32;
     };
     auto rule=[&](){rect(dc,{u(22),u(y),u(scriptWidth-22),u(y)+1},pal.border);y+=4;};
@@ -127,18 +127,18 @@ inline void drawScript(HDC dc,int scale){
         row(f.name,f.example,f.mark,font,ink);
     }
     rule();
-    row(tx(L"Diálogo",L"Dialogue",L"Rimay"),tx(L"Tras el nombre o la acotación",L"After a name or direction",L"Suti utaq imayna qhipanpi"),L"Enter",regular,pal.fg);
-    row(tx(L"Completar",L"Complete",L"Tukuchiy"),tx(L"Personajes y lugares en Visual",L"Names and locations in Visual",L"Rikuypi runakunapa, llaqtakunapa sutinkuna"),L"Tab",regular,pal.fg);
+    row(tx(L"Diálogo",L"Dialogue",L"Rimay"),tx(L"Tras el nombre o la acotación",L"After a name or direction",L"Suti utaq imayna qhipanpi"),L"Enter",bodyFont,pal.fg);
+    row(tx(L"Completar",L"Complete",L"Tukuchiy"),tx(L"Personajes y lugares en Visual",L"Names and locations in Visual",L"Rikuypi runakunapa, llaqtakunapa sutinkuna"),L"Tab",bodyFont,pal.fg);
     row(tx(L"Comentario",L"Comment",L"Yuyarina"),tx(L"// No imprimir",L"// Do not print",L"// Ama imprimiychu"),L"//",mono,pal.quote);
     rect(dc,{0,u(y),u(scriptWidth),u(y)+1},pal.border);
     cell(22,690,y+3,y+33,tx(L"Editar en modo normal puede alterar el formato. Fuente muestra todas las marcas del .md.",
         L"Editing in normal mode can change formatting. Raw shows every marker in the .md file.",
-        L"Sapa kuti hina qillqaspaqa rikch’aynin tikrakunman. Kikin qillqapi llapa unanchakunata rikuy."),small,pal.fg);
+        L"Sapa kuti hina qillqaspaqa rikch’aynin tikrakunman. Kikin qillqapi llapa unanchakunata rikuy."),footerFont,pal.fg);
     rect(dc,{0,u(y+69),u(scriptWidth),u(scriptHeight)},pal.chrome);
     cell(22,690,y+69,scriptHeight,tx(L"Alt+G   Modo guion      ·      Ctrl+F1   Esta guía      ·      F1   Ayuda      ·      Esc   Cerrar",
         L"Alt+G   Script mode      ·      Ctrl+F1   This guide      ·      F1   Help      ·      Esc   Close",
-        L"Alt+G   Guion      ·      Ctrl+F1   Kay yanapay      ·      F1   Yanapay      ·      Esc   Wichqay"),small,pal.muted);
-    for(auto f:{regular,bold,mono,strong,italic,small})DeleteObject(f);
+        L"Alt+G   Guion      ·      Ctrl+F1   Kay yanapay      ·      F1   Yanapay      ·      Esc   Wichqay"),footerFont,pal.muted);
+    for(auto f:{bodyFont,bold,mono,strong,italic,footerFont})DeleteObject(f);
 }
 #ifdef QILLQAY_VALIDAR
 inline void (*checkDialog)(HWND)=nullptr;

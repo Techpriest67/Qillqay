@@ -411,16 +411,16 @@ struct Projection {
                 if(marker) fence=fence?0:line[0];
                 plain(s,a,b);
                 spans.push_back({{start,length(text)},{a,b},{a,b},marker?Fence:CodeBlock});
-            }else if(auto c=script.present && a>=script.end?scriptComment(line,commands):ScriptComment{};c){
+            }else if(auto comment=script.present && a>=script.end?scriptComment(line,commands):ScriptComment{};comment){
                 // Active lines expose the original tag for lossless edits. In the
                 // rendered label, map both brackets to the source brackets, even
                 // when the translation is longer than the original.
                 auto first=spans.size();
                 bool editing=a>=live.a && a<=live.b;
-                int from=a+c.shown;
-                if(!editing && language>=0 && c.tagEnd){
-                    View label=commentLabel(c.type,language,commands);
-                    int end=a+c.tagEnd;
+                int from=a+comment.shown;
+                if(!editing && language>=0 && comment.tagEnd){
+                    View label=commentLabel(comment.type,language,commands);
+                    int end=a+comment.tagEnd;
                     for(int j=0;j<length(label);++j)
                         put(label[j],from+j*(end-from-1)/(length(label)-1));
                     plain(s,end,b);
