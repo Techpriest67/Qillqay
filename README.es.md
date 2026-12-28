@@ -15,17 +15,20 @@ Editor Markdown para Windows 10 y 11 x64. Escribe en una vista visual, edita el 
 
 [Todas las versiones](https://github.com/Techpriest67/Qillqay/releases) · [Manual](LEEME.txt) · [Plugins](Fuente/PLUGINS.md#plugins-de-qillqay) · [Code signing policy](SIGNING.md)
 
-## Novedades de la versión 0.26.0
+## Novedades de la versión 0.27.8 · Modo guion
+
+Pulsa **Alt+G** para escribir un guion en un archivo `.md`. Usa `#` para el título, `##` para una escena y `###` para un personaje. Pulsa **Enter** después del nombre para escribir el diálogo. **Ctrl+F1** abre la guía rápida.
+
+- Pulsa **Alt+5** en un diálogo y escribe la variante en la línea de abajo, después de `//[alt]`. **Alt+6** intercambia las dos frases.
+- Usa **Alt+9** para reordenar escenas o **Alt+0** para exportar las de un personaje. Las notas y variantes se conservan en el archivo Markdown y se omiten del PDF.
+
+## Actualizaciones
 
 De forma predeterminada, Qillqay busca actualizaciones en GitHub una vez al día mientras está abierto. Puedes desactivar la búsqueda diaria en **Preferencias** o consultar en cualquier momento desde **Ayuda → Buscar actualizaciones en GitHub**.
 
 Al aceptar una actualización, Qillqay descarga el instalador y verifica su tamaño, SHA-256 y versión. Confirma el permiso de Windows para reiniciar con tus pestañas, paneles y borradores sin guardar. Si cancelas, tu trabajo sigue abierto.
 
 **Si vienes de la 0.25.1 o anterior**, guarda tu trabajo, cierra Qillqay y ejecuta el instalador una vez. A partir de la próxima actualización podrás hacerlo desde la aplicación.
-
-## Novedades de la versión 0.24.1
-
-En Visual, pulsa **Enter** para separar los párrafos con una línea en blanco o **Shift+Enter** para bajar una línea sin espacio adicional. En Markdown, **Enter** sigue insertando un solo salto de línea.
 
 ## Primeros pasos
 
@@ -35,8 +38,9 @@ En Visual, pulsa **Enter** para separar los párrafos con una línea en blanco o
 
 ## Para escribir y revisar
 
+- En Visual, pulsa **Enter** para empezar otro párrafo o **Shift+Enter** para bajar una línea. En Fuente, **Enter** inserta un solo salto de línea.
 - Al editar un fragmento, aparecen sus marcas de formato. Los archivos siguen siendo texto Markdown.
-- Arrastra pestañas entre ventanas y combina Visual, Markdown y Lectura en cada panel.
+- Arrastra pestañas entre ventanas y combina Visual, Fuente y Lectura en cada panel.
 - Edita tablas, pega imágenes dentro del documento o guárdalas como archivos aparte. Otros lectores pueden interpretar las imágenes incrustadas de manera distinta.
 - Personaliza los temas, busca y reemplaza texto o activa el modo de concentración con **F11**.
 - Previsualiza y exporta PDF con márgenes, orientación, enlaces y colores opcionales. Requiere Microsoft Print to PDF.

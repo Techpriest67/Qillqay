@@ -77,6 +77,124 @@ inline Patch resizedImage(View raw,const Span& f,int percent){
     Range suffix;imagePercent(raw,f,&suffix);
     return {suffix,percent?L"|"+std::to_wstring(percent)+L"%":wstring{}};
 }
+// A portable opt-in. Only a complete, reserved comment in the header
+// counts. In particular, an example inside a code fence is ordinary text.
+struct ScriptMark {bool present=false;int start=0,end=0;};
+inline constexpr View scriptTag=L"<!-- qillqay:guion -->";
+// The trial builds used a different comment for each template. Read them
+// without rewriting the user's source, and only emit the generic tag.
+inline constexpr View scriptTags[]={scriptTag,L"<!-- qillqay:guion cine -->",L"<!-- qillqay:guion serie -->",
+    L"<!-- qillqay:guion teatro -->",L"<!-- qillqay:guion audiovisual -->"};
+inline ScriptMark scriptMark(View s){
+    int start=0;
+    if(at(s,0,L"---\n")){
+        for(int i=4;i<length(s);){
+            int end=lineEnd(s,i);
+            View line=s.substr(i,end-i);
+            if(line==L"---" || line==L"..."){
+                if(end<length(s))start=end+1;
+                break;
+            }
+            i=end+1;
+        }
+    }
+    if(at(s,start,L"<!-- qillqay:guion ")){
+        for(View tag:scriptTags)if(at(s,start,tag)){
+            int end=start+length(tag);
+            if(end<length(s) && s[end]=='\n')return {true,start,end+1};
+        }
+    }
+    return {false,start,start};
+}
+// Script commands work independently of the language used to write them.
+// Only their display and newly generated examples depend on the UI locale.
+enum class CommentType { None, Note, Revision, Profile, Target, Alternate };
+struct CommentTag {
+    CommentType type;
+    const wchar_t* label[3]; // Spanish, English, Quechua
+};
+inline constexpr CommentTag commentTags[]={
+    {CommentType::Note,      {L"[nota]",     L"[note]",    L"[yuyarina]"}},
+    {CommentType::Revision,  {L"[revisión]", L"[rev]",     L"[qhawapay]"}},
+    {CommentType::Profile,   {L"[ficha]",    L"[profile]", L"[runamanta]"}},
+};
+// These two labels are commands. A replacement disables the previous
+// spelling. Keep a copy in each print job so a worker never reads UI state.
+struct ScriptWords {
+    wstring time=L"[time]",alt=L"[alt]";
+    static constexpr int limit=32;
+    bool operator==(const ScriptWords& other)const{return time==other.time && alt==other.alt;}
+};
+inline const ScriptWords defaultWords{};
+inline const wchar_t* commentLabel(CommentType type,int language,const ScriptWords& words=defaultWords){
+    if(type==CommentType::Target)return words.time.c_str();
+    if(type==CommentType::Alternate)return words.alt.c_str();
+    for(const auto& tag:commentTags)if(tag.type==type)return tag.label[std::clamp(language,0,2)];
+    return L"";
+}
+inline CommentType commentType(View label,const ScriptWords& words=defaultWords){
+    if(label==words.time)return CommentType::Target;
+    if(label==words.alt)return CommentType::Alternate;
+    for(const auto& tag:commentTags)
+        for(auto name:tag.label)if(label==name)return tag.type;
+    if(label==L"[revision]")return CommentType::Revision;
+    return CommentType::None;
+}
+inline bool retiredTag(View label){return label==L"[meta]" || label==L"[target]";}
+enum class WordError {None,Invalid,Duplicate,Reserved};
+inline WordError makeScriptWords(View time,View alt,ScriptWords& out){
+    auto check=[](View value){
+        if(value.empty() || value.size()>ScriptWords::limit || !iswalpha(value.front()))return false;
+        for(auto c:value)if(!iswalnum(c) && c!='-' && c!='_' && c!='\'' && c!=L'’')return false;
+        return true;
+    };
+    if(!check(time) || !check(alt))return WordError::Invalid;
+    auto folded=[](View value){
+        wstring name=L"[";
+        for(auto c:value)name+=wchar_t(towlower(c));
+        return name+L"]";
+    };
+    auto t=folded(time),a=folded(alt);
+    if(t==a)return WordError::Duplicate;
+    auto reserved=[](View label,CommentType allowed){
+        auto type=commentType(label);
+        return retiredTag(label) || (type!=CommentType::None && type!=allowed);
+    };
+    if(reserved(t,CommentType::Target) || reserved(a,CommentType::Alternate))return WordError::Reserved;
+    out={L"["+wstring(time)+L"]",L"["+wstring(alt)+L"]"};
+    return WordError::None;
+}
+struct ScriptComment {
+    CommentType type=CommentType::None;
+    int shown=0,body=0,tagEnd=0;
+    explicit operator bool()const{return type!=CommentType::None;}
+};
+inline ScriptComment scriptComment(View line,const ScriptWords& words=defaultWords){
+    int i=0,n=length(line);
+    while(i<n && line[i]==' ' && i<4)++i;
+    if(i==4)return {};
+    bool legacy=at(line,i,L"> [");
+    if(!legacy && !at(line,i,L"//"))return {};
+    i+=2;
+    if(!legacy && i<n && line[i]!='['){
+        if(line[i]!=' ' && line[i]!='\t')return {}; // //host/path
+        ++i;
+    }
+    ScriptComment plain{CommentType::Note,i,i};
+    if(i>=n || line[i]!='[')return plain;
+    auto close=line.find(L']',i+1);
+    if(close==View::npos)return legacy?ScriptComment{}:plain;
+    int after=int(close)+1;
+    if(after<n && line[after]!=' ' && line[after]!='\t')return legacy?ScriptComment{}:plain;
+    auto label=line.substr(i,after-i);
+    // Retired duration tags stay private notes (including older > syntax).
+    // Never turn a former comment into printable dialogue.
+    if(retiredTag(label) || (legacy && (label==L"[ALT]" ||
+       (label==defaultWords.alt && label!=words.alt) || (label==defaultWords.time && label!=words.time))))return plain;
+    auto type=commentType(label,words);
+    if(type==CommentType::None)return legacy?ScriptComment{}:plain;
+    return {type,i,after+(after<n),after};
+}
 struct Prefix {int type=0, size=0;};
 inline Prefix prefix(View line){
     int n=length(line),i=0;
@@ -274,12 +392,18 @@ struct Projection {
             marker({f.raw.a,f.inside.a});marker({f.inside.b,f.raw.b});
         }
     }
-    void parse(View s,Range sel={-1,-1}){
+    void parse(View s,Range sel={-1,-1},int language=-1,const ScriptWords& commands=defaultWords){
         focus=sel;live=activeLines(s,sel);extraWords=0;wordCount=-1;imageColumn=0;
         size=length(s);text.clear();source.clear();spans.clear();
+        auto script=scriptMark(s);
+        if(script.present && focus.a>=script.start && focus.a<script.end){
+            focus.a=script.end;focus.b=std::max(focus.a,focus.b);
+            live=activeLines(s,focus);
+        }
         text.reserve(size);source.reserve(size);
         wchar_t fence=0;
         for(int a=0;a<size;){
+            if(script.present && a==script.start){a=script.end;continue;}
             int b=lineEnd(s,a),start=length(text);
             auto line=s.substr(a,b-a);
             bool marker=(at(line,0,L"\x60\x60\x60") || at(line,0,L"~~~")) && (!fence || line[0]==fence);
@@ -287,6 +411,22 @@ struct Projection {
                 if(marker) fence=fence?0:line[0];
                 plain(s,a,b);
                 spans.push_back({{start,length(text)},{a,b},{a,b},marker?Fence:CodeBlock});
+            }else if(auto c=script.present && a>=script.end?scriptComment(line,commands):ScriptComment{};c){
+                // Active lines expose the original tag for lossless edits. In the
+                // rendered label, map both brackets to the source brackets, even
+                // when the translation is longer than the original.
+                auto first=spans.size();
+                bool editing=a>=live.a && a<=live.b;
+                int from=a+c.shown;
+                if(!editing && language>=0 && c.tagEnd){
+                    View label=commentLabel(c.type,language,commands);
+                    int end=a+c.tagEnd;
+                    for(int j=0;j<length(label);++j)
+                        put(label[j],from+j*(end-from-1)/(length(label)-1));
+                    plain(s,end,b);
+                }else plain(s,from==b?a:from,b);
+                spans.push_back({{start,length(text)},{a,b},{from,b},Quote});
+                if(editing)expose(s,a,b,start,first);
             }else if(line==L"---" || line==L"***"){
                 plain(s,a,b);
                 spans.push_back({{start,length(text)},{a,b},{a,b},Divider});
@@ -337,6 +477,7 @@ struct Projection {
         if(a<0 || b<a || b>size || end<a || end>length(updated) ||
            (a && updated[a-1]!='\n') || lineEnd(updated,a)!=end)return false;
         if(a==size && openFence)return false;
+        if(at(updated,a,L"<!-- qillqay:guion ") || (b>a && right(visible(a))>b))return false;
         bool active=live.a>=0;
         if(active && (live.a!=a || live.b!=b || sel.a<a || sel.b>end))return false;
         auto first=firstSpan(a),last=firstSpan(b+1);
@@ -345,6 +486,8 @@ struct Projection {
         auto part=updated.substr(a,end-a);
         if(at(part,0,L"\x60\x60\x60") || at(part,0,L"~~~") ||
            (part.size()>1 && part.front()=='|' && part.back()=='|'))return false;
+        // A fragment alone lacks the document's script marker.
+        if(scriptComment(part) && scriptMark(updated).present)return false;
         Projection row;
         row.parse(part,active?Range{sel.a-a,sel.b-a}:Range{-1,-1});
         int l=visible(a),h=visible(b),shift=length(row.text)-(h-l);
@@ -445,6 +588,12 @@ struct Projection {
             }
         }
         if(erase && r.a==0 && r.b==length(text)) m={0,size};
+        // The hidden document flag is not part of the visual selection.
+        auto tag=scriptMark(raw);
+        if(tag.present && m.a<=tag.start && m.b>=tag.end){
+            if(!tag.start)m.a=tag.end;
+            else if(!m.a)close.insert(0,raw.substr(tag.start,tag.end-tag.start));
+        }
         return {m,close+value+reopen};
     }
 };

@@ -265,7 +265,11 @@ static int nativePictures(){
     VERIFY(saveDoc(active) && !doc().dirty && doc().footer.find("]: data:image/png;base64,")!=std::string::npos);
     VERIFY(GetFileAttributesW((root+L"\\imagenes").c_str())==INVALID_FILE_ATTRIBUTES);
     action(Close);VERIFY(openFile(draftFile) && portable::hasImages(doc()) && *doc().pictures.front().bytes==png);
-    mode(Reader);VERIFY(native(preview)==1);
+    mode(Source);
+    auto& tail=sourceTail::panels[0];
+    VERIFY(tail.owner==&doc() && tail.bytes(doc())==doc().footer && richText(editor)==doc().raw);
+    VERIFY((GetWindowLongW(tail.text,GWL_STYLE)&ES_READONLY) && richText(tail.text).find(L"data:image/png;base64,")!=wstring::npos);
+    mode(Reader);VERIFY(native(preview)==1 && !tail.owner);
     action(Close);VERIFY(DeleteFileW(draftFile.c_str()));
     // Paste in the middle of plain text. The image stays visible and
     // the two paragraph fragments survive undo without stray newlines.
@@ -693,6 +697,14 @@ static int testPortable(int& tests,const wstring& name,const wstring& png,const 
             album+=L"![Paisaje]["+id+L"]\n";
         }
         replaceRange({0,0},album);
+        auto& panel=sourceTail::panels[0];
+        VERIFY(panel.owner==&doc() && panel.bytes(doc()).size()>files::maxBytes);
+        VERIFY(richText(panel.text).find(L"data:image/bmp;base64,")!=wstring::npos);
+        VERIFY(richText(editor)==album && (GetWindowLongW(panel.text,GWL_STYLE)&ES_READONLY));
+        VERIFY(panel.command(panel.next,&doc()) && panel.offset==sourceTail::chunk);
+        auto part=panel.bytes(doc()).substr(panel.offset,sourceTail::chunk);
+        VERIFY(richText(panel.text)==wstring(part.begin(),part.end()));
+        VERIFY(panel.command(panel.back,&doc()) && !panel.offset);
         cfg.autosave=true;doc().changed=GetTickCount64()-3000;autosave();
         VERIFY(writer && writer->target==&doc());
         replaceRange({0,0},L"Después\n");
@@ -707,6 +719,7 @@ static int testPortable(int& tests,const wstring& name,const wstring& png,const 
         VERIFY(doc().mode==Visual && imageCount(editor)==13 && doc().raw.size()<1024);
         mode(Reader);VERIFY(imageCount(preview)==13);
         mode(Source);
+        VERIFY(panel.owner==&doc() && panel.bytes(doc()).data()==doc().footer.data());
         // A change only in the footer must still be detected byte for byte.
         auto damagedTail=doc().footer;damagedTail[damagedTail.size()-8]='?';
         VERIFY(files::save(only,doc().disk,&doc().disk,damagedTail,doc().footer)==files::Ok);
@@ -858,7 +871,7 @@ static int linkTests(int& tests){
     action(Close);VERIFY(docs.size()==1 && doc().raw.empty());
     VERIFY(DeleteFileW(page.c_str()) && DeleteFileW(shortPage.c_str()));
     VERIFY(DeleteFileW(readme.c_str()) && DeleteFileW(second.c_str()) && DeleteFileW(source.c_str()) && RemoveDirectoryW(root.c_str()));
-    printf("Ctrl+clic: Visual, Markdown, Lectura, paneles, URL, anclas y archivos locales OK.\n");
+    printf("Ctrl+clic: Visual, Fuente, Lectura, paneles, URL, anclas y archivos locales OK.\n");
     return 0;
 }
 static int testTabMove(int& tests){
@@ -1257,6 +1270,18 @@ static int tableViews(int& tests){
     printf("Tablas: ajuste, desplazamiento, enlaces, dos paneles y preferencias OK\n");
     return 0;
 }
+// Use the actual, selectable F1 text, including visible comment markers.
+static wstring guideScript(){
+    auto formats=quick::scriptFormats();
+    auto visible=richText(surface());
+    auto start=visible.find(formats.front().example),last=visible.find(formats.back().example,start);
+    if(start==wstring::npos || last==wstring::npos)return {};
+    return wstring(scriptTag)+L"\n"+visible.substr(start,last-start+wcslen(formats.back().example));
+}
+// Recreate the state before the first tab exists in an isolated test window.
+static void resetTestTabs(){
+    ready=false;active=-1;docs.clear();
+}
 // Cover first launch on a private profile, the actual toolbar hit targets,
 // and read-only help. The popup is closed only in this validation process.
 static int startupIcons(int& tests,bool capture){
@@ -1294,7 +1319,13 @@ static int startupIcons(int& tests,bool capture){
     }
     VERIFY(docs.size()==1 && draft());
     quick::checkDialog=[](HWND h){PostMessageW(h,WM_CLOSE,0,0);};
-    VERIFY(firstGuide(L"001") && !firstGuide(L"001") && docs.size()==2 && draft());
+    VERIFY(!initialTab(L"001") && draft() && welcomeDue(cfg.file,L"001"));
+    resetTestTabs();
+    VERIFY(initialTab(L"001") && docs.size()==1 && guide());
+    VERIFY(finishWelcome(L"001") && docs.size()==1 && guide());
+    VERIFY(!welcomeDue(cfg.file,L"001"));
+    resetTestTabs();
+    VERIFY(!initialTab(L"001") && docs.size()==1 && draft() && doc().draft==1);
     quick::checkDialog=nullptr;
     if(capture){
         for(int scale:{96,120,144,192}){
@@ -1317,6 +1348,36 @@ static int startupIcons(int& tests,bool capture){
     for(int language:{0,1,2}){
         changeLanguage(language,false);
         VERIFY(guide() && doc().pictures.size()==2 && doc().pictures[1].name==L"barra.png");
+        // The last F1 section is reachable from the index. Its visible text
+        // should paste as a real scene, without the guide's Markdown escaping.
+        const wstring section=tx(L"Modo guion",L"Script mode",L"Guion qillqay");
+        VERIFY(doc().raw.rfind(L"\n## ")==doc().raw.find(L"\n## "+section+L"\n"));
+        const auto anchor=links::slug(section);
+        VERIFY(doc().raw.find(L"](#"+anchor+L")")!=wstring::npos && links::jumpToSlug(anchor));
+        auto example=guideScript();
+        VERIFY(!example.empty());
+        script::Plan plan(example);
+        VERIFY(plan.scenes.size()==1 && plan.cast.size()==1 && plan.spokenWords>0);
+        VERIFY(plan.rows.back().role==script::Cut && guide() && !doc().dirty);
+        VERIFY(plan.goal==15 && plan.cast[0].name==L"IRENE" && plan.cast[0].card>=0);
+        VERIFY(example.find(L"// [time] 15 s")!=wstring::npos && example.find(L"//[alt] ")!=wstring::npos);
+        for(auto label:{tx(L"[ficha]",L"[profile]",L"[runamanta]"),tx(L"[nota]",L"[note]",L"[yuyarina]"),
+                        tx(L"[revisión]",L"[rev]",L"[qhawapay]")})
+            VERIFY(example.find(wstring(L"// ")+label+L" ")!=wstring::npos);
+        for(auto role:{script::Card,script::Target,script::Note,script::Revision,script::Alternative})
+            VERIFY(std::count_if(plan.rows.begin(),plan.rows.end(),[&](const auto& r){return r.role==role;})==1);
+        auto alt=plan.index(int(example.find(L"//[alt] ")));
+        VERIFY(alt>0 && plan.rows[alt].role==script::Alternative && plan.rows[alt-1].role==script::Speech);
+        VERIFY(plan.sides(0).find(L"//")==wstring::npos);
+        action(New);VERIFY(draft());
+        replaceRange({0,0},example);
+        script::jump(plan.rows[alt-1].a);
+        VERIFY(shortcut('6',false,false,true));
+        VERIFY(doc().raw.find(L"//[alt] "+wstring(plan.value(plan.rows[alt-1])))!=wstring::npos);
+        action(Undo);VERIFY(doc().raw==example);
+        action(Undo);VERIFY(doc().raw.empty() && !doc().dirty);
+        action(Close);VERIFY(guide());
+        action(Guide);
         VERIFY(std::count_if(projection.spans.begin(),projection.spans.end(),
             [](const Span& f){return f.style==Image && f.imageW>0;})==2);
         if(capture){
@@ -1341,11 +1402,15 @@ static int startupIcons(int& tests,bool capture){
         mode(kind);VERIFY(click(New) && draft());action(Close);VERIFY(doc().mode==kind);
     }
     quick::checkDialog=[](HWND h){HELPINFO info{};info.cbSize=sizeof info;ptr(h,WM_HELP,0,&info);};
-    VERIFY(firstGuide(L"002") && guide());quick::checkDialog=nullptr;
+    resetTestTabs();
+    VERIFY(initialTab(L"002") && finishWelcome(L"002") && docs.size()==1 && guide());
+    quick::checkDialog=nullptr;
+    VERIFY(shortcut('N',true,false,false) && docs.size()==2 && draft() && doc().draft==1);
+    action(Close);VERIFY(docs.size()==1 && guide());
     action(Close);VERIFY(docs.size()==1 && draft());
     VERIFY(DeleteFileW(ini.c_str()));
     uiLanguage=lang;cfg=original;appearance();render();
-    printf("Inicio en Visual, ayuda de solo lectura, idiomas y nuevas pestanas en ambos paneles OK.\n");
+    printf("Inicio solo con ayuda, borrador en Visual, guiones en tres idiomas y pestanas OK.\n");
     return 0;
 }
 static int restoredTest(){
@@ -1400,7 +1465,496 @@ static int restartTest(){
     printf("In-memory restart, draft, history, image, conflict, split panes and rejected handoff OK.\n");
     return 0;
 }
+static int scriptWordTests(int& tests,bool samples){
+    const wstring mark=wstring(scriptTag)+L"\n";
+    VERIFY(cfg.readScriptWords()==defaultWords);
+    auto prefs=preferencesMenu();
+    VERIFY(GetMenuState(prefs,ScriptTags,MF_BYCOMMAND)!=UINT(-1));DestroyMenu(prefs);
+    const auto retired=mark+L"// [target] 12 s\n// [meta] 11 s\n> [target] 10 s\n> [meta] 9 s";
+    script::Plan old(retired);
+    VERIFY(!old.goal && std::all_of(old.rows.begin(),old.rows.end(),[](auto& r){return r.role==script::Note;}));
+    VERIFY(script::Plan(mark+L"// [time] 8 s\n// [target] 1 s\n// [meta] 2 s").goal==8);
+    ScriptWords custom;
+    VERIFY(makeScriptWords(L"target",L"otra",custom)==WordError::Reserved);
+    VERIFY(makeScriptWords(L"reloj",L"Meta",custom)==WordError::Reserved);
+    VERIFY(makeScriptWords(L"mi tiempo",L"alt",custom)==WordError::Invalid);
+    VERIFY(makeScriptWords(L"",L"alt",custom)==WordError::Invalid);
+    VERIFY(makeScriptWords(L"tiempo",L"TIEMPO",custom)==WordError::Duplicate);
+    for(auto& token:commentTags)for(auto label:token.label){
+        View name(label);
+        VERIFY(makeScriptWords(L"time",name.substr(1,name.size()-2),custom)==WordError::Reserved);
+    }
+    VERIFY(makeScriptWords(L"duración",L"variante",custom)==WordError::None);
+    for(int m:{0,1,2}){
+        uiLanguage=m;
+        VERIFY(manual(custom).find(L"// [duración] 15 s")!=wstring::npos);
+        VERIFY(manual(custom).find(L"//[variante] ")!=wstring::npos);
+        VERIFY(manual(custom).find(L"[target]")==wstring::npos && manual(custom).find(L"[meta]")==wstring::npos);
+        for(const auto* names:{&defaultWords,static_cast<const ScriptWords*>(&custom)}){
+            for(auto role:{CommentType::Target,CommentType::Alternate}){
+                auto label=wstring(commentLabel(role,m,*names));
+                auto raw=mark+L"// "+label+L" Test";
+                VERIFY(scriptComment(View(raw).substr(mark.size()),*names).type==role);
+                Projection view;view.parse(raw,{-1,-1},m,*names);
+                VERIFY(view.text==label+L" Test" && std::is_sorted(view.source.begin(),view.source.end()));
+                int pos=int(raw.find(L"Test"));
+                VERIFY(view.right(view.visible(pos))==pos);
+                view.parse(raw,{pos,pos},m,*names);
+                VERIFY(view.text==raw.substr(mark.size()));
+            }
+        }
+        if(!samples)continue;
+        ScriptWords edited;
+        auto dlg=CreateDialogParamW(instance,MAKEINTRESOURCEW(205),win,script::tags::proc,LPARAM(&edited));
+        VERIFY(dlg && controlText(dlg)==scriptTagsLabel());
+        RECT r{};GetClientRect(dlg,&r);
+        auto path=L"Etiquetas"+to_wstring(m)+L".png";
+        VERIFY(previewPng(path.c_str(),r.right,r.bottom,[&](HDC dc){
+            RECT outer{};GetWindowRect(dlg,&outer);POINT origin{};ClientToScreen(dlg,&origin);
+            rect(dc,r,pal.bg);SetViewportOrgEx(dc,outer.left-origin.x,outer.top-origin.y,nullptr);
+            send(dlg,WM_PRINT,WPARAM(dc),PRF_CHILDREN|PRF_CLIENT|PRF_ERASEBKGND);
+        }));
+        DestroyWindow(dlg);
+    }
+    uiLanguage=0;
+    action(New);mode(Visual);
+    const auto text=mark+L"// [duración] 18 s\n// [time] 99 s\n### IRENE\nHola.";
+    replaceRange({0,0},text);
+    action(Guide);
+    static int stage;static bool ok;
+    stage=0;ok=true;
+    script::tags::checkDialog=[](HWND h){
+        auto save=GetDlgItem(h,IDOK);
+        if(!stage){
+            SetDlgItemTextW(h,101,L"meta");ok=ok && !IsWindowEnabled(save);
+            SetDlgItemTextW(h,101,L"duración");SetDlgItemTextW(h,102,L"variante");
+            ok=ok && controlText(GetDlgItem(h,111))==L"// [duración] 15 s";
+            ok=ok && controlText(GetDlgItem(h,121))==L"//[variante] ¿Ya llegó?";
+        }else{
+            ok=ok && controlText(GetDlgItem(h,102))==L"variante";
+            send(GetDlgItem(h,103),BM_CLICK);
+            ok=ok && controlText(GetDlgItem(h,101))==L"time" && controlText(GetDlgItem(h,102))==L"alt";
+        }
+        ok=ok && IsWindowEnabled(save);
+        if(stage!=1)PostMessageW(h,WM_COMMAND,IDOK,0);
+        PostMessageW(h,WM_COMMAND,IDCANCEL,0);
+    };
+    action(ScriptTags);
+    VERIFY(ok && cfg.scriptWords==custom && cfg.readScriptWords()==custom);
+    VERIFY(doc().guide && guideScript().find(L"//[variante] ")!=wstring::npos);
+    action(Close);VERIFY(doc().raw==text);
+    Config reread;reread.read(cfg.file);VERIFY(reread.scriptWords==custom);
+    uiLanguage=0;
+    script::Plan p(text,cfg.scriptWords);
+    VERIFY(p.goal==18 && p.rows[1].role==script::Note && script::report(p).find(L"18 s")!=wstring::npos);
+    VERIFY(scriptComment(L"// [alt] Hola",custom).type==CommentType::Note);
+    VERIFY(scriptComment(L"// [variante] Hola",custom).type==CommentType::Alternate);
+    script::jump(length(text)-1);
+    VERIFY(shortcut('5',false,false,true));
+    auto blank=text+L"\n//[variante] ";
+    VERIFY(doc().raw==blank && doc().sel.a==length(blank) && doc().sel.empty());
+    VERIFY(shortcut('6',false,false,true) && doc().raw==blank);
+    script::jump(length(text)-1);
+    script::tools(9);
+    VERIFY(doc().raw==blank && doc().sel.a==length(blank));
+    for(auto c:View(L"Buenos días."))send(surface(),WM_CHAR,c,1);
+    finishTyping();
+    VERIFY(doc().raw==blank+L"Buenos días.");
+    VERIFY(shortcut('6',false,false,true));
+    VERIFY(doc().raw==text.substr(0,text.size()-5)+L"Buenos días.\n//[variante] Hola.");
+    VERIFY(shortcut('6',false,false,true) && doc().raw==blank+L"Buenos días.");
+    auto before=doc().raw;
+    stage=1;script::tools(16);
+    VERIFY(ok && cfg.scriptWords==custom && cfg.readScriptWords()==custom && doc().raw==before);
+    stage=2;action(ScriptTags);script::tags::checkDialog=nullptr;
+    VERIFY(ok && cfg.scriptWords==defaultWords && cfg.readScriptWords()==defaultWords);
+    VERIFY(doc().raw==before && script::Plan(before,cfg.scriptWords).goal==99);
+    VERIFY(scriptComment(L"// [variante] Hola",cfg.scriptWords).type==CommentType::Note);
+    VERIFY(scriptComment(L"// [alt] Hola",cfg.scriptWords).type==CommentType::Alternate);
+    while(!doc().history.undo.empty())action(Undo);
+    VERIFY(doc().raw.empty() && !doc().dirty);action(Close);
+    return 0;
+}
+static int scriptTests(int& tests,bool samples){
+    auto old=uiLanguage;auto wasAuto=cfg.autosave;cfg.autosave=false;
+    auto originalProfile=cfg.file;
+    auto profile=files::full(L"script-guide-"+to_wstring(GetCurrentProcessId())+L".ini");
+    VERIFY(GetFileAttributesW(profile.c_str())==INVALID_FILE_ATTRIBUTES);
+    auto originalWords=cfg.scriptWords;
+    cfg.file=profile;cfg.scriptWords=defaultWords;
+    if(scriptWordTests(tests,samples))return 1;
+    static int guides;
+    static bool click,checked;
+    guides=0;click=false;checked=true;
+    quick::checkDialog=[](HWND h){
+        auto box=GetDlgItem(h,quick::hideGuideId);
+        if(box && IsWindowEnabled(box)){
+            ++guides;
+            checked=IsDlgButtonChecked(h,quick::hideGuideId)==BST_CHECKED;
+            if(click)send(box,BM_CLICK);
+        }
+        PostMessageW(h,WM_CLOSE,0,0);
+    };
+    const wstring tag=wstring(scriptTag)+L"\n";
+    const wstring sample=L"# El regreso\n\n## EXT. PARQUE - TARDE\n\nIrene abre el estuche.\n\nIRENE\n(en voz baja)\n¿Tú también lo oíste?\n\nLUIS\nPor eso he vuelto.\n";
+    const wstring spot=L"# Anuncio\n\n// [time] 15 s\n\n| Plano | Imagen | Audio | Duración |\n| --- | --- | --- | ---: |\n"
+        L"| 1 | Una estación | Un silbato | 5 s |\n| 2 | Llega el tren | Pasos | 10 s |\n";
+    for(auto m:{0,1,2}){
+        uiLanguage=m;
+        VERIFY(wstring(viewLabel(Source))==(m==0?L"Fuente":m==1?L"Raw":L"Kikin qillqa"));
+        for(auto marker:scriptTags){
+            auto content=wstring(marker)+L"\n"+sample;
+            script::Plan plan(content);
+            VERIFY(plan.enabled && plan.scenes.size()==1 && plan.cast.size()==2 && plan.cast[0].words==4);
+            VERIFY(plan.spokenWords==8 && plan.cast[1].scenes.count(0));
+            script::Board scenes(plan,0);
+            VERIFY(scenes.preview().find(L"también")!=wstring::npos && scenes.preview().find(L"vuelto")!=wstring::npos);
+            VERIFY(plan.sides(0).find(L"==IRENE==")!=wstring::npos);
+            Projection v;v.parse(content);VERIFY(v.text.find(L"qillqay:")==wstring::npos);
+        }
+        const wstring oldTags=tag+L"> [meta] 33 s\n> [ficha] IRENE · 2222\n> [nota] Antes\n> [rev] Cambio\n> [alt] Otra";
+        script::Plan oldPlan(oldTags);
+        VERIFY(oldPlan.goal==0 && oldPlan.rows[0].role==script::Note && oldPlan.cast.size()==1 && oldPlan.cast[0].card==1);
+        const wstring profileTag=tx(L"[ficha]",L"[profile]",L"[runamanta]");
+        const wstring noteTag=tx(L"[nota]",L"[note]",L"[yuyarina]");
+        const wstring revisionTag=tx(L"[revisión]",L"[rev]",L"[qhawapay]");
+        Projection oldView;oldView.parse(oldTags,{-1,-1},m);
+        VERIFY(oldView.text==L"[meta] 33 s\n"+profileTag+L" IRENE · 2222\n"+noteTag+L" Antes\n"+revisionTag+L" Cambio\n[alt] Otra");
+        VERIFY(std::is_sorted(oldView.source.begin(),oldView.source.end()));
+        VERIFY(script::Plan(tag+L"// [time] 11 s").goal==11);
+        for(int lang:{0,1,2}){
+            for(const auto& token:commentTags){
+                auto raw=tag+L"// "+token.label[lang]+L" Test";
+                auto original=raw.substr(tag.size());
+                VERIFY(scriptComment(original).type==token.type);
+                Projection view;view.parse(raw,{-1,-1},m);
+                VERIFY(view.text==wstring(token.label[m])+L" Test");
+                VERIFY(std::is_sorted(view.source.begin(),view.source.end()) && view.source.front()==length(tag)+3);
+                int body=int(raw.find(L"Test"));
+                VERIFY(view.visible(body)==int(view.text.find(L"Test")) && view.right(view.visible(body))==body);
+                view.parse(raw,{body,body},m);
+                VERIFY(view.text==original && view.right(0)==length(tag));
+            }
+        }
+        auto end=length(tag)+5;
+        oldView.parse(oldTags,{end,end},m);
+        VERIFY(at(oldView.text,0,L"> [meta] 33 s\n") && oldView.right(0)==length(tag));
+        const wstring labels=tag+L"// [target] 33 s\n// [profile] IRENE · 2222\n// [nota] No imprimir\n// [custom] **literal**\n// Sin etiqueta\n// [rev] check\n// [alt] test";
+        script::Plan model(labels);
+        VERIFY(model.goal==0 && model.rows[0].role==script::Note && model.cast.size()==1 && model.cast[0].card==1 && model.spokenWords==0);
+        VERIFY(model.rows.size()==7 && model.rows[5].role==script::Revision && model.rows[6].role==script::Alternative);
+        for(auto& r:model.rows)VERIFY(script::internal(r.role));
+        Projection comments;comments.parse(labels,{-1,-1},m);
+        VERIFY(comments.text==L"[target] 33 s\n"+profileTag+L" IRENE · 2222\n"+noteTag+L" No imprimir\n[custom] **literal**\nSin etiqueta\n"+revisionTag+L" check\n[alt] test");
+        auto check=comments.text;skipCommentTags(check,0,labels,&comments);
+        VERIFY(check.size()==comments.text.size() && check.find(profileTag)==wstring::npos && check.find(L"No imprimir")==comments.text.find(L"No imprimir"));
+        check=labels;skipCommentTags(check,0,labels,nullptr);
+        VERIFY(check.size()==labels.size() && check.find(L"[rev]")==wstring::npos && check.find(L"check")==labels.find(L"check"));
+        wstring literal=L"// [nota] No imprimir\n//server/path\nhttps://example.com";
+        comments.parse(literal,{-1,-1},m);VERIFY(comments.text==literal);
+        wstring code=tag+L"~~~\n// [target] 33 s\n~~~\n    // code\n//server/path\nhttps://example.com\n> [link](example.md)";
+        script::Plan technical(code);
+        VERIFY(!technical.goal && technical.cast.empty());
+        for(auto& r:technical.rows)VERIFY(!script::internal(r.role));
+        comments.parse(code,{-1,-1},m);VERIFY(comments.text.find(L"// [target] 33 s")!=wstring::npos);
+        auto menu=script::toolsMenu(model,0,true);
+        for(auto& format:quick::scriptFormats()){
+            wchar_t title[120]{};
+            VERIFY(GetMenuStringW(menu,format.command,title,120,MF_BYCOMMAND)>0);
+            VERIFY(title==wstring(format.name)+L"\t"+format.mark);
+        }
+        for(int removed:{8,11,12})VERIFY(GetMenuState(menu,removed,MF_BYCOMMAND)==UINT(-1));
+        DestroyMenu(menu);
+        if(samples){
+            auto hook=quick::checkDialog;quick::checkDialog=nullptr;
+            auto dlg=CreateDialogParamW(instance,MAKEINTRESOURCEW(201),win,quick::proc,1);
+            auto box=GetDlgItem(dlg,quick::hideGuideId);
+            VERIFY(box && controlText(box)==quick::hideGuideText());
+            RECT r{},b{};GetClientRect(dlg,&r);GetWindowRect(box,&b);
+            MapWindowPoints(nullptr,dlg,reinterpret_cast<POINT*>(&b),2);
+            VERIFY(b.bottom<=r.bottom && b.right<=r.right);
+            auto name=L"Formatos"+to_wstring(m)+L".png";
+            VERIFY(previewPng(name.c_str(),r.right,r.bottom,[&](HDC dc){
+                quick::drawScript(dc,-int(GetWindowLongPtrW(dlg,DWLP_USER)));
+                int prior=SaveDC(dc);
+                SetViewportOrgEx(dc,b.left,b.top,nullptr);
+                send(box,WM_PRINT,WPARAM(dc),PRF_CLIENT|PRF_ERASEBKGND);
+                RestoreDC(dc,prior);
+            }));
+            DestroyWindow(dlg);quick::checkDialog=hook;
+            VERIFY(shortcut(VK_F1,false,false,false) && doc().guide && doc().mode==Reader);
+            VERIFY(links::goToHeading(tx(L"Modo guion",L"Script mode",L"Guion qillqay")));
+            Document example;example.raw=guideScript();
+            auto filename=files::full(tx(L"Guion-ES.md",L"Script-EN.md",L"Guion-QU.md"));
+            std::string bytes;
+            VERIFY(!example.raw.empty() && portable::encode(example,bytes));
+            VERIFY(files::save(filename,bytes,nullptr)==files::Ok);
+            auto view=surface();GetClientRect(view,&r);
+            auto helpName=L"Ayuda"+to_wstring(m)+L".png";
+            VERIFY(previewPng(helpName.c_str(),r.right,r.bottom,[&](HDC dc){
+                send(view,WM_PRINTCLIENT,WPARAM(dc),PRF_CLIENT|PRF_ERASEBKGND);
+            }));
+            action(Close);
+        }
+    }
+    uiLanguage=0;
+    auto commercial=tag+spot;script::Plan timed(commercial);
+    VERIFY(timed.secondsAV==15 && timed.goal==15);
+    action(New);mode(Visual);
+    VERIFY(!cfg.hideScriptGuide());
+    VERIFY(shortcut('G',false,false,true) && doc().raw==tag && guides==1 && !checked);
+    click=true;
+    VERIFY(shortcut(VK_F1,true,false,false) && guides==2 && !checked);
+    Config opened;opened.file=profile;
+    VERIFY(cfg.hideScriptGuide() && opened.hideScriptGuide());
+    action(ScriptToggle);action(ScriptToggle);
+    VERIFY(doc().raw==tag && guides==2);
+    VERIFY(shortcut(VK_F1,true,false,false) && guides==3 && checked);
+    VERIFY(!cfg.hideScriptGuide() && !opened.hideScriptGuide());
+    click=false;
+    action(ScriptToggle);action(ScriptToggle);
+    VERIFY(doc().raw==tag && guides==4 && !checked);
+    VERIFY(!shortcut('7',false,false,true) && !shortcut('8',false,false,true) && !shortcut('T',false,false,true));
+    VERIFY(shortcut('1',false,false,true) && doc().raw==tag+L"## ");
+    action(Undo);VERIFY(doc().raw==tag);
+    replaceRange(doc().sel,L"Irene");
+    VERIFY(shortcut('2',false,false,true) && doc().raw==tag+L"### IRENE");
+    VERIFY(editorEnter(false) && shortcut('3',false,false,true) && doc().raw==tag+L"### IRENE\n()");
+    replaceRange(doc().sel,L"en voz baja");
+    VERIFY(editorEnter(false) && doc().raw==tag+L"### IRENE\n(en voz baja)\n");
+    replaceRange(doc().sel,L"Hola.");
+    VERIFY(editorEnter(false));
+    replaceRange(doc().sel,L"corte a");
+    VERIFY(shortcut('4',false,false,true) && doc().raw==tag+L"### IRENE\n(en voz baja)\nHola.\n\nCORTE A:");
+    replaceRange(doc().sel,L"\n// [nota] No imprimir\n// [rev] Revisar la luz\n// [time] 18 s");
+    VERIFY(script::Plan(doc().raw).goal==18);
+    script::testAnswer=L"2222";
+    script::tools(101);
+    VERIFY(doc().raw.find(L"// [ficha] IRENE · 2222")!=wstring::npos);
+    script::testAnswer=nullptr;
+    auto beforeComment=doc().raw;
+    replaceRange({length(doc().raw),length(doc().raw)},L"\n");
+    for(auto ch:View(L"// [nota] No imprimir"))send(surface(),WM_CHAR,ch,1);
+    finishTyping();
+    VERIFY(doc().raw==beforeComment+L"\n// [nota] No imprimir");
+    script::jump(length(tag));
+    VERIFY(richText(surface()).find(L"[nota] No imprimir")!=wstring::npos);
+    mode(Source);
+    auto saved=doc().raw;
+    for(int lang:{1,2,0}){
+        changeLanguage(lang,false);
+        mode(Source);VERIFY(richText(surface())==saved);
+        mode(Reader);
+        auto shown=richText(surface());
+        VERIFY(shown.find(tx(L"[nota] No imprimir",L"[note] No imprimir",L"[yuyarina] No imprimir"))!=wstring::npos);
+        VERIFY(shown.find(L"[time] 18 s")!=wstring::npos && doc().raw==saved);
+        mode(Visual);
+        script::testAnswer=L"3333";script::tools(101);script::testAnswer=nullptr;
+        VERIFY(doc().raw.find(L"// [ficha] IRENE · 3333")!=wstring::npos);
+        action(Undo);VERIFY(doc().raw==saved);
+        auto list=script::peopleMenu(script::Plan(saved),true);
+        VERIFY(GetMenuItemCount(list)==1 && GetMenuItemCount(GetSubMenu(list,0))==4);
+        DestroyMenu(list);
+    }
+    mode(Reader);auto readOnly=doc().raw;
+    VERIFY(shortcut('2',false,false,true) && doc().raw==readOnly);
+    mode(Visual);
+    while(!doc().history.undo.empty())action(Undo);
+    VERIFY(doc().raw.empty());
+    // Write actual Markdown one keystroke at a time in Visual. Do not
+    // infer a scene from H3, or count the character's name as dialogue.
+    action(ScriptToggle);
+    auto writeKeys=[](View text){
+        for(auto c:text)send(surface(),WM_CHAR,c,1);
+        finishTyping();
+    };
+    writeKeys(L"# El regreso");VERIFY(editorEnter(false));
+    writeKeys(L"## La estación");VERIFY(editorEnter(false));
+    writeKeys(L"### Irene");VERIFY(editorEnter(false));
+    writeKeys(L"Hola Luis.");VERIFY(editorEnter(false));
+    writeKeys(L"### Luis");VERIFY(editorEnter(false));
+    writeKeys(L"(en voz baja)");VERIFY(editorEnter(false));
+    writeKeys(L"Hola Irene.");
+    auto typed=tag+L"# El regreso\n## La estación\n### Irene\nHola Luis.\n\n### Luis\n(en voz baja)\nHola Irene.";
+    VERIFY(doc().raw==typed);
+    script::Plan direct(typed);
+    VERIFY(direct.scenes.size()==1 && direct.cast.size()==2 && direct.spokenWords==4);
+    VERIFY(direct.cast[0].name==L"IRENE" && direct.cast[1].scenes.count(0));
+    VERIFY(direct.rows[2].role==script::Speaker && direct.rows[3].role==script::Speech);
+    auto sides=direct.sides(0);script::Plan subset(sides);
+    VERIFY(sides.find(L"### ==Irene==")!=wstring::npos && subset.scenes.size()==1 && subset.cast.size()==2 && subset.spokenWords==4);
+    mode(Reader);VERIFY(richText(surface()).find(L"###")==wstring::npos && richText(surface()).find(L"Irene\nHola Luis.")!=wstring::npos);
+    mode(Source);VERIFY(richText(surface())==typed);
+    mode(Visual);
+    auto previousScenes=tag+L"### ESCENA 1\n\nIRENE\nHola\n\n### INT. CASA - DÍA\n\n### Irene\nAdiós";
+    script::Plan oldStyle(previousScenes);
+    VERIFY(oldStyle.scenes.size()==2 && oldStyle.cast.size()==1 && oldStyle.cast[0].speeches==2);
+    while(!doc().history.undo.empty())action(Undo);
+    VERIFY(doc().raw.empty());
+    replaceRange({0,0},sample);action(ScriptToggle);
+    const auto initial=doc().raw;
+    auto mark=scriptMark(initial);
+    VERIFY(mark.present && mark.start==0 && initial==tag+sample);
+    for(auto m:{Visual,Source,Reader,Visual,Reader,Source,Visual}){
+        mode(m);auto visible=richText(surface());
+        VERIFY(doc().raw==initial && (m==Source?visible==initial:visible.find(L"qillqay:")==wstring::npos));
+    }
+    auto patch=projection.change(initial,{0,length(projection.text)},L"");
+    VERIFY(patch.range.a==mark.end);
+    script::toggle();VERIFY(doc().raw==sample);
+    action(Undo);VERIFY(doc().raw==initial);
+    action(Undo);VERIFY(doc().raw==sample);
+    action(Undo);VERIFY(doc().raw.empty());
+    // A scrolled document must remain reachable through both reflows.
+    wstring many;
+    for(int i=0;i<24;++i)many+=sample;
+    replaceRange({0,0},many,0,0);
+    auto first=[](){return int(send(surface(),EM_GETFIRSTVISIBLELINE));};
+    send(surface(),EM_LINESCROLL,0,46);
+    VERIFY(first()>0);
+    auto anchor=script::topCharacter(surface(),Visual,projection);
+    action(ScriptToggle);
+    VERIFY(first()>0 && abs(script::topCharacter(surface(),Visual,projection)-anchor-length(tag))<80);
+    send(surface(),WM_VSCROLL,SB_TOP);
+    VERIFY(first()==0 && doc().raw==tag+many);
+    send(surface(),EM_LINESCROLL,0,25);
+    action(ScriptToggle);send(surface(),WM_VSCROLL,SB_TOP);
+    VERIFY(first()==0 && doc().raw==many);
+    // A script compresses blank lines. The old bottom can be outside the
+    // new range when the vertical scrollbar vanishes entirely.
+    RECT area{};ptr(surface(),EM_GETRECT,0,&area);
+    wstring compact=L"Primera línea\n"+wstring(max(10L,(area.bottom-area.top)/px(17)),L'\n')+L"Última línea";
+    mode(Source);send(surface(),WM_VSCROLL,SB_TOP);
+    action(ScriptToggle);VERIFY(first()==0 && richText(surface())==tag+many);
+    action(ScriptToggle);mode(Visual);
+    replaceRange({0,length(many)},compact,0,0);
+    send(surface(),WM_VSCROLL,SB_BOTTOM);
+    VERIFY(first()>0);
+    action(ScriptToggle);
+    POINT pos{};ptr(surface(),EM_GETSCROLLPOS,0,&pos);
+    VERIFY(first()==0 && pos.y==0 && doc().raw==tag+compact);
+    mode(Source);VERIFY(richText(surface())==doc().raw);
+    mode(Visual);VERIFY(first()==0);
+    action(ScriptToggle);
+    send(surface(),WM_VSCROLL,SB_BOTTOM);VERIFY(first()>0);
+    action(Undo);VERIFY(first()==0 && doc().raw==tag+compact);
+    action(Redo);
+    replaceRange({0,length(compact)},L"Inicio\n\nFin");
+    POINT stale{0,170};
+    ptr(surface(),EM_SETSCROLLPOS,0,&stale);
+    action(ScriptToggle);
+    POINT actual{};ptr(surface(),EM_GETSCROLLPOS,0,&actual);
+    VERIFY(first()==0 && actual.y==0 && doc().scroll.y==0);
+    while(!doc().history.undo.empty())action(Undo);
+    wstring normal=L"---\ntitle: Test\n---\n\n# A\n";
+    replaceRange({0,0},normal);action(ScriptToggle);
+    VERIFY(scriptMark(doc().raw).start==20 && richText(surface()).find(L"qillqay:")==wstring::npos);
+    mode(Source);VERIFY(richText(surface())==doc().raw);
+    int end=scriptMark(doc().raw).end;
+    replaceRange({20,end},L"");
+    VERIFY(doc().raw==normal && !scriptMark(doc().raw).present);
+    action(Undo);mode(Visual);script::toggle();VERIFY(doc().raw==normal);
+    replaceRange({0,length(doc().raw)},L"IRENE");action(ScriptToggle);
+    VERIFY(editorEnter(false) && doc().raw.substr(scriptMark(doc().raw).end)==L"IRENE\n");
+    replaceRange(doc().sel,L"Hola.");
+    VERIFY(editorEnter(false) && doc().raw.substr(scriptMark(doc().raw).end)==L"IRENE\nHola.\n\n");
+    auto begin=scriptMark(doc().raw).end;
+    replaceRange({begin,length(doc().raw)},L"# El regreso\n// [time] 30 s\n\n## EXT. PARQUE - TARDE\n\nIrene abre el estuche.\n\n"
+        L"### IRENE\n(en voz baja)\n¿Tú también lo oíste?\n\n### LUIS\nPor eso he vuelto.\n// [alt] Por eso estoy aquí.\n"
+        L"\n// [ficha] LUIS · Ficha privada\n// [revisión] Revisar el sonido\n// [nota] No imprimir\n// Una nota libre\n\n"
+        L"## INT. ESTACIÓN - NOCHE\n\nUn reloj se detiene.\n\n### IRENE\n¿A qué hora sale el tren?\n\n"
+        L"### LUIS\nYa se ha ido.\n\nCORTE A NEGRO\n");
+    auto body=doc().raw;script::Plan p(body);
+    VERIFY(p.scenes.size()==2 && p.cast[1].card>=0);
+    int idx=p.index(int(body.find(L"¿Tú")));
+    const auto dialogueEnd=p.rows[idx].b;
+    const wstring altPrefix=L"\n//[alt] ";
+    for(auto m:{Visual,Source}){
+        mode(m);script::jump(p.rows[idx].a+2);
+        VERIFY(shortcut('5',false,false,true));
+        VERIFY(doc().raw==body.substr(0,dialogueEnd)+altPrefix+body.substr(dialogueEnd));
+        VERIFY(doc().sel.empty() && doc().sel.a==dialogueEnd+length(altPrefix));
+        VERIFY(richText(surface()).find(L"//[alt] ")!=wstring::npos);
+        const auto afterTag=doc().history.undo.size();
+        writeKeys(L"¿Has oído eso?");
+        VERIFY(doc().raw==body.substr(0,dialogueEnd)+altPrefix+L"¿Has oído eso?"+body.substr(dialogueEnd));
+        VERIFY(shortcut('6',false,false,true));
+        VERIFY(doc().raw.find(L"¿Has oído eso?\n//[alt] ¿Tú también lo oíste?")!=wstring::npos);
+        // Native typing creates separate undo groups at word boundaries.
+        auto edits=doc().history.undo.size()-afterTag;
+        while(edits--)action(Undo);
+        VERIFY(doc().raw==body.substr(0,dialogueEnd)+altPrefix+body.substr(dialogueEnd));
+        action(Undo);VERIFY(doc().raw==body);
+        action(Redo);VERIFY(doc().raw==body.substr(0,dialogueEnd)+altPrefix+body.substr(dialogueEnd));
+        action(Undo);VERIFY(doc().raw==body);
+    }
+    mode(Reader);script::jump(p.rows[idx].a);
+    VERIFY(shortcut('5',false,false,true) && doc().raw==body);
+    mode(Visual);script::jump(p.rows[idx].a);
+    VERIFY(scriptComment(L"//[alt] Frase").type==CommentType::Alternate);
+    VERIFY(!scriptComment(L"//server/path"));
+    VERIFY(script::moveScene(p,0,1) && doc().raw.find(L"ESTACIÓN")<doc().raw.find(L"PARQUE"));
+    action(Undo);VERIFY(doc().raw==body);
+    script::Plan copied(body);VERIFY(copied.sides(1).find(L"privada")==wstring::npos);
+    if(samples){
+        script::Board board(p,0);
+        auto dialog=CreateDialogParamW(instance,MAKEINTRESOURCEW(203),win,script::boardProc,LPARAM(&board));
+        VERIFY(dialog && SendDlgItemMessageW(dialog,101,LB_GETCOUNT,0,0)==2);
+        VERIFY(!GetDlgItem(dialog,105));
+        VERIFY(controlText(GetDlgItem(dialog,102)).find(L"vuelto")!=wstring::npos);
+        DestroyWindow(dialog);
+        auto path=files::full(L"Guion.md");
+        std::string bytes;
+        VERIFY(portable::encode(doc(),bytes) && files::save(path,bytes,nullptr)==files::Ok);
+        action(New);VERIFY(openFile(path));
+        VERIFY(doc().raw==body && scriptMark(doc().raw).present && richText(surface()).find(L"qillqay:")==wstring::npos);
+        action(Close);
+        if(doc().raw.empty())action(Close);
+        VERIFY(doc().raw==body);
+        auto paper=files::full(L"Guion.pdf");
+        exportPdf(paper);
+        VERIFY(pdf::thread && WaitForSingleObject(pdf::thread,60000)==WAIT_OBJECT_0);
+        DWORD result;VERIFY(pdf::done(result));KillTimer(win,pdfTimer);
+        VERIFY(result==pdf::Success && pdf::complete(paper));
+        auto exportTest=[&](const wstring& name,const wstring& script){
+            auto target=files::full(name);
+            exportPdf(target,false,true,true,&script);
+            if(!pdf::thread || WaitForSingleObject(pdf::thread,60000)!=WAIT_OBJECT_0)return false;
+            DWORD status;bool done=pdf::done(status);KillTimer(win,pdfTimer);
+            return done && status==pdf::Success && pdf::complete(target);
+        };
+        VERIFY(exportTest(L"Personaje.pdf",copied.sides(1)));
+        VERIFY(exportTest(L"Spot.pdf",commercial));
+        wstring longText=body+L"\n## INT. CAFÉ - NOCHE\n\nLUIS\n(en voz baja)\n";
+        for(int i=0;i<210;++i)longText+=L"Esta línea de diálogo cruza varias páginas. ";
+        longText+=L"Última palabra.";
+        VERIFY(exportTest(L"Largo.pdf",longText));
+        mode(Reader);
+        VERIFY(previewPng(L"Guion-barra.png",px(980),px(90),[&](HDC dc){
+            rect(dc,{0,0,px(980),px(90)},pal.bg);drawChrome(dc,px(980),px(640),true);
+        }));
+        mode(Visual);
+    }
+    // The left pane in Visual and the right pane in Raw share a marker.
+    mode(Split);
+    if(!sidePane.right)activatePane(true);
+    mode(Source);VERIFY(richText(surface())==body);
+    VERIFY(richText(sidePane.window()).find(L"qillqay:")==wstring::npos);
+    script::toggle();refreshOther();
+    VERIFY(!scriptMark(doc().raw).present && richText(sidePane.window()).find(L"qillqay:")==wstring::npos);
+    action(Undo);refreshOther();VERIFY(doc().raw==body && richText(surface())==body);
+    mode(Split);mode(Visual);
+    while(!doc().history.undo.empty())action(Undo);
+    VERIFY(doc().raw.empty());action(Close);uiLanguage=old;cfg.autosave=wasAuto;
+    quick::checkDialog=nullptr;
+    cfg.file=originalProfile;cfg.scriptWords=originalWords;
+    VERIFY(DeleteFileW(profile.c_str()));
+    printf("Script mode, guide preferences, menu, legacy markers, shortcuts, scrolling, comments, dialogue and undo OK.\n");return 0;
+}
 int validate(){
+    if(!isolated && GetEnvironmentVariableW(L"QILLQAY_SCRIPT_SAMPLE",nullptr,0)){
+        int tests=0;return scriptTests(tests,true);
+    }
     // Optional read-only test: check points across a local HTML link in a
     // supplied note. links::external only records the URL in this build.
     if(GetEnvironmentVariableW(L"QILLQAY_LINK_HIT",nullptr,0)){
@@ -1606,7 +2160,9 @@ int validate(){
         action(EditTheme);themes::checkEditor=nullptr;
         VERIFY(doc().raw.empty() && cfg.current==5);
         quick::checkDialog=[](HWND h){PostMessageW(h,WM_CLOSE,0,0);};
-        VERIFY(firstGuide(L"100") && doc().mode==Visual && !firstGuide(L"100"));quick::checkDialog=nullptr;
+        resetTestTabs();
+        VERIFY(initialTab(L"100") && finishWelcome(L"100") && doc().guide && docs.size()==1);
+        quick::checkDialog=nullptr;
         action(Guide);VERIFY(doc().guide && doc().mode==Reader);
         checkBackground(surface(),L"ayuda.png");
         printf("Guide %zu chars, %zu pictures\n",doc().raw.size(),doc().pictures.size());
@@ -2717,6 +3273,7 @@ int validate(){
         printf("PDF generado: %zu bytes.\n",onDisk.size());
         if(!GetEnvironmentVariableW(L"QILLQAY_DEJAR_PDF",nullptr,0)){VERIFY(DeleteFileW(pdf.c_str()));}
     }
+    if(scriptTests(tests,false))return 1;
     // Loading a plugin while the Markdown pane is parked must pin the
     // published handles. Plugins can keep them or subclass them directly.
     action(New);replaceRange({0,0},L"## Ave");

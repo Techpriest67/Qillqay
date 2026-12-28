@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 // A read-only reference, independent of tabs and of the user's document.
 namespace quick {
 struct Example {int command; LPCWSTR result; wstring source; LPCWSTR keys;};
@@ -79,38 +80,136 @@ inline void draw(HDC dc,int scale){
     cell(24,620,y,height,tx(L"F1   Guía completa      ·      Esc   Cerrar",L"F1   Full guide      ·      Esc   Close",L"F1   Llapa yanapay      ·      Esc   Wichq’ay"),footFont,pal.muted);
     for(auto f:{normal,semibold,mono,footFont})DeleteObject(f);
 }
+constexpr int scriptWidth=706,scriptRows=8,scriptFooter=41+32*scriptRows+4;
+constexpr int scriptHeight=scriptFooter+106,hideGuideId=101;
+inline LPCWSTR hideGuideText(){
+    return tx(L"No volver a mostrar esta ventana",L"Prevent this window from appearing again",L"Ama kay ventanata yapamanta rikuchiychu");
+}
+// The dropdown and quick reference share the same labels and syntax.
+struct ScriptFormat {int command; LPCWSTR name,example,mark;};
+inline std::array<ScriptFormat,5> scriptFormats(){
+    return {{
+        {15,tx(L"Título",L"Title",L"Suti"),tx(L"# El regreso",L"# The Return",L"# Kutiy"),L"#"},
+        {4,tx(L"Escena",L"Scene",L"Escena"),tx(L"## INT. ESTACIÓN - DÍA",L"## INT. STATION - DAY",L"## INT. ESTACIÓN - P’UNCHAW"),L"##"},
+        {5,tx(L"Personaje",L"Character",L"Runa"),L"### IRENE",L"###"},
+        {6,tx(L"Acotación",L"Direction",L"Imayna"),tx(L"(en voz baja)",L"(quietly)",L"(allillamanta)"),L"(…)"},
+        {7,tx(L"Transición",L"Transition",L"Tikray"),tx(L"CORTE A:",L"CUT TO:",L"CORTE A:"),tx(L"MAYÚS. + :",L"CAPS + :",L"ABC + :")}
+    }};
+}
+inline void drawScript(HDC dc,int scale){
+    auto u=[&](int n){return MulDiv(n,scale,96);};
+    auto face=[&](int n,int weight=400,bool mono=false,bool italic=false){
+        return CreateFontW(-u(n),0,0,0,weight,italic,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,
+            CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,mono?L"Courier New":L"Segoe UI");
+    };
+    auto regular=face(15),bold=face(15,600),mono=face(15,400,true),strong=face(15,700,true);
+    auto italic=face(15,400,true,true),small=face(13);
+    SetBkMode(dc,TRANSPARENT);
+    rect(dc,{0,0,u(scriptWidth),u(scriptHeight)},pal.bg);
+    rect(dc,{0,0,u(scriptWidth),u(41)},pal.chrome);
+    auto cell=[&](int a,int b,int top,int bottom,LPCWSTR value,HFONT f,COLORREF ink){
+        label(dc,{u(a),u(top),u(b),u(bottom)},value,f,ink,DT_LEFT);
+    };
+    cell(22,180,0,41,tx(L"Formato",L"Format",L"Qillqay"),bold,pal.fg);
+    cell(186,570,0,41,tx(L"Ejemplo o función",L"Example or action",L"Kay hinata"),bold,pal.fg);
+    cell(580,700,0,41,tx(L"Marca o tecla",L"Mark or key",L"Unancha"),bold,pal.fg);
+    int y=41;
+    auto row=[&](LPCWSTR name,LPCWSTR sample,LPCWSTR key,HFONT font,COLORREF color){
+        cell(22,180,y,y+32,name,regular,pal.fg);
+        cell(186,575,y,y+32,sample,font,color);
+        cell(580,700,y,y+32,key,regular,pal.muted);
+        y+=32;
+    };
+    auto rule=[&](){rect(dc,{u(22),u(y),u(scriptWidth-22),u(y)+1},pal.border);y+=4;};
+    for(auto f:scriptFormats()){
+        auto font=f.command==6?italic:f.command==7?mono:strong;
+        auto ink=f.command==5?pal.accent:f.command==6?pal.quote:f.command==7?pal.fg:pal.heading;
+        row(f.name,f.example,f.mark,font,ink);
+    }
+    rule();
+    row(tx(L"Diálogo",L"Dialogue",L"Rimay"),tx(L"Tras el nombre o la acotación",L"After a name or direction",L"Suti utaq imayna qhipanpi"),L"Enter",regular,pal.fg);
+    row(tx(L"Completar",L"Complete",L"Tukuchiy"),tx(L"Personajes y lugares en Visual",L"Names and locations in Visual",L"Rikuypi runakunapa, llaqtakunapa sutinkuna"),L"Tab",regular,pal.fg);
+    row(tx(L"Comentario",L"Comment",L"Yuyarina"),tx(L"// No imprimir",L"// Do not print",L"// Ama imprimiychu"),L"//",mono,pal.quote);
+    rect(dc,{0,u(y),u(scriptWidth),u(y)+1},pal.border);
+    cell(22,690,y+3,y+33,tx(L"Editar en modo normal puede alterar el formato. Fuente muestra todas las marcas del .md.",
+        L"Editing in normal mode can change formatting. Raw shows every marker in the .md file.",
+        L"Sapa kuti hina qillqaspaqa rikch’aynin tikrakunman. Kikin qillqapi llapa unanchakunata rikuy."),small,pal.fg);
+    rect(dc,{0,u(y+69),u(scriptWidth),u(scriptHeight)},pal.chrome);
+    cell(22,690,y+69,scriptHeight,tx(L"Alt+G   Modo guion      ·      Ctrl+F1   Esta guía      ·      F1   Ayuda      ·      Esc   Cerrar",
+        L"Alt+G   Script mode      ·      Ctrl+F1   This guide      ·      F1   Help      ·      Esc   Close",
+        L"Alt+G   Guion      ·      Ctrl+F1   Kay yanapay      ·      F1   Yanapay      ·      Esc   Wichqay"),small,pal.muted);
+    for(auto f:{regular,bold,mono,strong,italic,small})DeleteObject(f);
+}
 #ifdef QILLQAY_VALIDAR
 inline void (*checkDialog)(HWND)=nullptr;
 #endif
-inline INT_PTR CALLBACK proc(HWND w,UINT msg,WPARAM key,LPARAM){
+inline INT_PTR CALLBACK proc(HWND w,UINT msg,WPARAM key,LPARAM scriptGuide){
     switch(msg){
     case WM_INITDIALOG:{
+        int wide=scriptGuide?scriptWidth:width,high=scriptGuide?scriptHeight:height;
         MONITORINFO info{sizeof info};GetMonitorInfoW(MonitorFromWindow(win,MONITOR_DEFAULTTONEAREST),&info);
         auto a=info.rcWork;RECT parent{};GetWindowRect(win,&parent);
-        int scale=min({dpi,MulDiv(a.right-a.left-36,96,width),MulDiv(a.bottom-a.top-px(72),96,height)});
-        scale=max(48,scale);SetWindowLongPtrW(w,DWLP_USER,scale);
-        RECT r{0,0,MulDiv(width,scale,96),MulDiv(height,scale,96)};
+        int scale=min({dpi,MulDiv(a.right-a.left-36,96,wide),MulDiv(a.bottom-a.top-px(72),96,high)});
+        scale=max(48,scale);SetWindowLongPtrW(w,DWLP_USER,scriptGuide?-scale:scale);
+        RECT r{0,0,MulDiv(wide,scale,96),MulDiv(high,scale,96)};
         winScale::adjust(&r,DWORD(GetWindowLongW(w,GWL_STYLE)),FALSE,DWORD(GetWindowLongW(w,GWL_EXSTYLE)),winScale::window(w));
         LONG ww=r.right-r.left,hh=r.bottom-r.top;
         SetWindowPos(w,nullptr,max(a.left,min(a.right-ww,(parent.left+parent.right-ww)/2)),
             max(a.top,min(a.bottom-hh,(parent.top+parent.bottom-hh)/2)),ww,hh,SWP_NOZORDER|SWP_NOACTIVATE);
-        SetWindowTextW(w,tx(L"Guía rápida de Markdown",L"Markdown quick reference",L"Markdown yanapay"));
+        SetWindowTextW(w,scriptGuide?tx(L"Guía rápida de guion",L"Script quick reference",L"Guion yanapay"):
+            tx(L"Guía rápida de Markdown",L"Markdown quick reference",L"Markdown yanapay"));
         themes::frame(w,cfg.dark(),pal);
+        if(scriptGuide){
+            auto u=[&](int n){return MulDiv(n,scale,96);};
+            auto box=CreateWindowExW(0,L"BUTTON",hideGuideText(),WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_AUTOCHECKBOX,
+                u(22),u(scriptFooter+32),u(390),u(29),w,HMENU(INT_PTR(hideGuideId)),instance,nullptr);
+            if(box){
+                SetWindowTheme(box,L"",L"");
+                auto font=CreateFontW(-u(14),0,0,0,400,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,
+                    CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
+                send(box,WM_SETFONT,WPARAM(font),FALSE);
+                CheckDlgButton(w,hideGuideId,cfg.hideScriptGuide()?BST_CHECKED:BST_UNCHECKED);
+            }
+        }
 #ifdef QILLQAY_VALIDAR
         if(checkDialog)checkDialog(w);
 #endif
         return TRUE;
     }
     case WM_ERASEBKGND:return TRUE;
-    case WM_PAINT:{PAINTSTRUCT ps{};auto dc=BeginPaint(w,&ps);draw(dc,int(GetWindowLongPtrW(w,DWLP_USER)));EndPaint(w,&ps);return TRUE;}
+    case WM_PAINT:{PAINTSTRUCT ps{};auto dc=BeginPaint(w,&ps);
+        int scale=int(GetWindowLongPtrW(w,DWLP_USER));
+        if(scale<0)drawScript(dc,-scale);else draw(dc,scale);
+        EndPaint(w,&ps);return TRUE;}
     case WM_HELP:EndDialog(w,2);return TRUE;
-    case WM_COMMAND:if(LOWORD(key)==IDCANCEL || LOWORD(key)==IDOK){EndDialog(w,0);return TRUE;}break;
+    case WM_CTLCOLORSTATIC:case WM_CTLCOLORBTN:{
+        auto dc=HDC(key);SetTextColor(dc,pal.fg);SetBkColor(dc,pal.bg);SetDCBrushColor(dc,pal.bg);
+        return INT_PTR(GetStockObject(DC_BRUSH));
+    }
+    case WM_COMMAND:
+        if(LOWORD(key)==hideGuideId && HIWORD(key)==BN_CLICKED && GetDlgItem(w,hideGuideId)){
+            auto hide=IsDlgButtonChecked(w,hideGuideId)==BST_CHECKED;
+            if(!cfg.setHideScriptGuide(hide)){
+                CheckDlgButton(w,hideGuideId,cfg.hideScriptGuide()?BST_CHECKED:BST_UNCHECKED);
+                MessageBoxW(w,tx(L"No se pudo guardar la preferencia.",L"Could not save this preference.",
+                    L"Mana akllasqata waqaychiyta atikunchu."),L"Qillqay",MB_ICONWARNING);
+            }
+            return TRUE;
+        }
+        if(LOWORD(key)==IDCANCEL || LOWORD(key)==IDOK){EndDialog(w,0);return TRUE;}
+        break;
+    case WM_DESTROY:
+        if(auto box=GetDlgItem(w,hideGuideId)){
+            auto font=HFONT(send(box,WM_GETFONT));send(box,WM_SETFONT,0,FALSE);
+            if(font)DeleteObject(font);
+        }
+        break;
     case WM_CLOSE:EndDialog(w,0);return TRUE;
     }
     return FALSE;
 }
-inline bool show(){
-    auto result=DialogBoxParamW(instance,MAKEINTRESOURCEW(201),win,proc,0);
+inline bool show(bool scriptGuide){
+    auto result=DialogBoxParamW(instance,MAKEINTRESOURCEW(201),win,proc,scriptGuide);
     if(result==2)action(Guide);
     return result!=-1;
 }

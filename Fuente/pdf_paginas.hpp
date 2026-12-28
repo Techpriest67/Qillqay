@@ -15,11 +15,16 @@ struct Content {
         return metrics->dc;
     }
     Projection data;
+    bool scriptMode=false;
+    std::map<int,script::Role> roles;
     std::map<int,std::pair<size_t,size_t>> grids;
     std::map<wstring,std::shared_ptr<const Picture>> photos;
-    bool prepare(const Document& file){
+    bool prepare(const Document& file,const ScriptWords& words=defaultWords){
         if(loaded)return !data.text.empty();
-        data.parse(file.raw);
+        data.parse(file.raw,{-1,-1},-1,words);
+        script::Plan plan(file.raw,words);
+        scriptMode=plan.enabled;
+        if(scriptMode)for(auto& row:plan.rows)roles[data.visible(row.a)]=row.role;
         vector<int>().swap(data.source); // No caret-to-source map in print layout.
         if(data.text.empty())return false;
         tablas::blocks(data,[&](size_t first,size_t end,size_t){
@@ -108,7 +113,77 @@ class Pages {
             x=end;return true;
         });
     }
+    wstring lastSpeaker;
+    bool scriptLine(View text,const Projection& data,int a,size_t first,script::Role role){
+        using namespace script;
+        if(internal(role))return true;
+        if(role==Pause){
+            if(open && y>top)y+=u(10);
+            return true;
+        }
+        bool head=script::heading(role),cue=role==Speaker;
+        if(cue)lastSpeaker=text;
+        else if(!spoken(role))lastSpeaker.clear();
+        int em=MulDiv(job.size+(role==script::Title?5:0),dy,72);
+        auto& fonts=fontsFor(em);
+        int step=fonts.choose(head || cue);
+        if(role==Direction)fonts.base=formato::Slanted;
+        int inset=width()*indent(role)/100;
+        tablas::CellText content(text,data,first,a);
+        vector<View> lines;
+        content.lines(fonts,width()-2*inset,&lines);
+        if(lines.empty())return true;
+        // Keep a heading with following text and a cue with its direction
+        // and first dialogue lines. Reuse actual line widths from the PDF.
+        int reserve=head?2:0;
+        if(cue){
+            for(auto next=cache.roles.upper_bound(a);next!=cache.roles.end();++next){
+                auto r=next->second;
+                if(r!=Direction && r!=Speech)break;
+                int pos=next->first,end=lineEnd(data.text,pos);
+                auto part=View(data.text).substr(pos,end-pos);
+                auto begin=std::lower_bound(data.spans.begin(),data.spans.end(),pos,
+                    [](const Span& f,int n){return f.show.a<n;});
+                tablas::CellText following(part,data,size_t(begin-data.spans.begin()),pos);
+                fonts.base=r==Direction?formato::Slanted:0;
+                vector<View> wrapped;
+                following.lines(fonts,width()-2*(width()*indent(r)/100),&wrapped);
+                reserve+=min(int(wrapped.size()),r==Speech?4:3);
+                if(r==Speech || reserve>=6)break;
+            }
+            fonts.base=formato::Heavy;
+        }
+        if(!space(min(height(),step*(int(lines.size()>4?1:lines.size())+reserve))))return false;
+        if(head && job.keepLinks){
+            auto slug=links::slug(text);
+            if(!slug.empty())marks.headings.emplace(slug,Marks::Anchor{marks.page,y});
+        }
+        auto color=head?p.heading:cue?p.accent:role==Direction?p.quote:p.fg;
+        for(size_t i=0;i<lines.size();++i){
+            if(role==Speech && i && !lastSpeaker.empty() && y+step>bottom){
+                if(!space(2*step))return false;
+                auto name=lastSpeaker+L" (CONT.)";
+                fonts.apply(formato::Heavy);
+                int x=max(left,left+(width()-tablas::pixels(dc,name))/2);
+                proof.run(dc,name,{x,y,right,y+step},{left,y,right,y+step},p.accent,em,formato::Heavy);
+                y+=step;
+            }
+            if(!space(step))return false;
+            auto part=lines[i];
+            int used=content.width(fonts,part);
+            int x=center(role)?left+(width()-used)/2:role==Cut?right-used:left+inset;
+            draw(fonts,content,part,job.copy.raw,max(left,x),y,step,{left,y,right,y+step},color);
+            y+=step;
+        }
+        if(head)y+=u(4);
+        return true;
+    }
     bool paragraph(View text,const Projection& data,int a,size_t first,int style){
+        if(cache.scriptMode && &data==&cache.data){
+            auto found=cache.roles.find(a);
+            if(found!=cache.roles.end() && found->second!=script::Plain && found->second!=script::Shot)
+                return scriptLine(text,data,a,first,found->second);
+        }
         static constexpr int extra[]={0,12,6,3,2,1,0};
         bool heading=style>=Heading && style<=6;
         bool quote=style==Quote;
@@ -269,7 +344,7 @@ public:
     }
     bool layout(){
         if(dx<=0 || dy<=0 || width()<u(100) || height()<u(200))return false;
-        if(stopped() || !cache.prepare(job.copy))return false;
+        if(stopped() || !cache.prepare(job.copy,job.scriptWords))return false;
         const auto& data=cache.data;
         const auto& grids=cache.grids;
         View text=data.text;
@@ -286,6 +361,10 @@ public:
             while(next<data.spans.size() && data.spans[next].show.a<=b){
                 auto& f=data.spans[next++];
                 if(Projection::blockMark(f.style) || f.style==Divider)style=f.style;
+            }
+            if(cache.scriptMode){
+                auto found=cache.roles.find(a);
+                if(found!=cache.roles.end() && script::internal(found->second)){first=next;a=b+1;continue;}
             }
             int part=a;
             for(size_t i=first;i<next;++i){

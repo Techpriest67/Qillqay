@@ -10,7 +10,7 @@ if /i not "%VSCMD_ARG_TGT_ARCH%"=="x64" (
   exit /b 1
 )
 set "opts=/nologo /std:c++17 /permissive- /EHsc /W4 /utf-8 /O1 /MT /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX /D_WIN32_WINNT=0x0A00"
-set "libs=user32.lib gdi32.lib shell32.lib comdlg32.lib comctl32.lib ole32.lib uuid.lib dwmapi.lib advapi32.lib uxtheme.lib"
+set "libs=user32.lib gdi32.lib shell32.lib comdlg32.lib comctl32.lib ole32.lib oleaut32.lib uuid.lib dwmapi.lib advapi32.lib uxtheme.lib"
 cl /nologo /O1 /MT /c puff.c || exit /b 1
 set "libs=%libs% puff.obj bcrypt.lib winhttp.lib runtimeobject.lib version.lib"
 if /i "%~1"=="gui" goto gui

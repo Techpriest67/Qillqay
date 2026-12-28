@@ -68,8 +68,8 @@ inline bool decode(const string& data,wstring& out,Format& fmt){
     if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,data.data()+off,len,temp.data(),n)) return false;
     out=normalize(temp,&fmt);return true;
 }
-inline bool encode(const wstring& in,string& out,const Format& fmt){
-    wstring temp;temp.reserve(in.size());
+inline bool expandLines(const wstring& in,wstring& temp,const Format& fmt){
+    temp.clear();temp.reserve(in.size());
     size_t j=0;
     for(auto c:in){
         if(!c) return false;
@@ -79,6 +79,11 @@ inline bool encode(const wstring& in,string& out,const Format& fmt){
             ++j;
         }else temp+=c;
     }
+    return true;
+}
+inline bool encode(const wstring& in,string& out,const Format& fmt){
+    wstring temp;
+    if(!expandLines(in,temp,fmt))return false;
     out=fmt.bom?"\xef\xbb\xbf":"";
     if(temp.empty()) return true;
     int n=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,temp.data(),int(temp.size()),nullptr,0,nullptr,nullptr);

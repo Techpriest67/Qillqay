@@ -1,10 +1,11 @@
 #pragma once
+#include "markdown.hpp"
 // UTF-16 for Win32. Keep key names identical to the accelerator dispatch table.
 inline int uiLanguage=0;
 inline const wchar_t* tx(const wchar_t* es,const wchar_t* en,const wchar_t* qu){
     return uiLanguage==1?en:uiLanguage==2?qu:es;
 }
-inline std::wstring manual(){
+inline std::wstring manual(const md::ScriptWords& words=md::defaultWords){
     std::wstring s=L"# Qillqay  ·  ";
     s+=tx(L"Ayuda y comandos",L"Help and commands",L"Yanapay, kamachiykuna");
     s+=L"\n";
@@ -14,7 +15,7 @@ inline std::wstring manual(){
         s+=tx(es,en,qu);s+=L"\n";
     };
     row(L"Ctrl+N",L"Nuevo      **Ctrl+O** Abrir      **Ctrl+F** Buscar      **Ctrl+F1** Guía rápida",L"New      **Ctrl+O** Open      **Ctrl+F** Find      **Ctrl+F1** Quick guide",L"Musuq      **Ctrl+O** Kichay      **Ctrl+F** Maskay      **Ctrl+F1** Utqay yanapay");
-    row(L"Ctrl + clic",L"[Imágenes](#imágenes)  ·  [Tablas](#tablas)  ·  [Enlaces](#enlaces)  ·  [Formato](#formato)  ·  [Temas](#temas)",L"[Images](#images)  ·  [Tables](#tables)  ·  [Links](#links)  ·  [Formatting](#formatting)  ·  [Themes](#themes)",L"[Rikch’aykuna](#rikchaykuna)  ·  [Tawa kuchukuna](#tawa-kuchukuna)  ·  [Tinkinakuna](#tinkinakuna)  ·  [Sumachay](#sumachay)  ·  [Llimp’ikuna](#llimpikuna)");
+    row(L"Ctrl + clic",L"[Imágenes](#imágenes)  ·  [Tablas](#tablas)  ·  [Enlaces](#enlaces)  ·  [Formato](#formato)  ·  [Temas](#temas)  ·  [Modo guion](#modo-guion)",L"[Images](#images)  ·  [Tables](#tables)  ·  [Links](#links)  ·  [Formatting](#formatting)  ·  [Themes](#themes)  ·  [Script mode](#script-mode)",L"[Rikch’aykuna](#rikchaykuna)  ·  [Tawa kuchukuna](#tawa-kuchukuna)  ·  [Tinkinakuna](#tinkinakuna)  ·  [Sumachay](#sumachay)  ·  [Llimp’ikuna](#llimpikuna)  ·  [Guion qillqay](#guion-qillqay)");
     title(L"Iconos de la barra",L"Toolbar icons",L"Sananpakuna");
     s+=tx(L"![Botones y funciones](barra.png)\n",L"![Buttons and actions](barra.png)\n",L"![Sananpakuna](barra.png)\n");
     row(L"+ / Ctrl+N",L"Abre una pestaña en **Visual**. Esta ayuda es de solo lectura.",L"Opens a tab in **Visual**. This guide is read-only.",L"**Rikuy** nisqapi musuq raphita kichan. Kay yanapayqa ñawirinallapaqmi.");
@@ -53,9 +54,10 @@ inline std::wstring manual(){
     row(L"Ctrl+A / X / C / V",L"Seleccionar todo, cortar, copiar o pegar.",L"Select all, cut, copy or paste.",L"Llapanta akllay, kuchuy, kikinchay, k’askachiy.");
     row(L"Ctrl+Z / Ctrl+Y",L"Deshacer o rehacer. **Ctrl+Shift+Z** también rehace.",L"Undo or redo. **Ctrl+Shift+Z** also redoes.",L"Kutichiy. **Ctrl+Shift+Z** Yapamanta ruway.");
     row(L"Ctrl+F / F3",L"Buscar y reemplazar o ir a la próxima coincidencia.",L"Find and replace or skip to next match.",L"Maskay, tikray utaq qatiqman riy.");
-    row(L"Ctrl+Shift+1, 2, 4",L"Visual, Markdown o Lectura. En Visual, pulsa el texto con formato para ver sus marcas.",L"Visual, Markdown or Read. Click formatted text in Visual to see its markup.",L"Rikuy, Markdown, Ñawiriy. Rikuypi sumachasqa qillqata ñit’iy.");
+    row(L"Ctrl+Shift+1, 2, 4",L"Visual, Fuente o Lectura. En Visual, pulsa el texto con formato para ver sus marcas.",L"Visual, Raw or Read. Click formatted text in Visual to see its markup.",L"Rikuy, Kikin qillqa, Ñawiriy. Rikuypi sumachasqa qillqata ñit’iy.");
     row(L"Ctrl+Shift+3",L"Dividir. **F6** Cambiar de panel. Cada lado tiene sus propias pestañas.",L"Split. **F6** Switch panes. Each side has its own tabs.",L"Rakiy. **F6** Huk t’aqaman riy. Sapa t’aqap raphinkuna kan.");
     row(L"F11 / Esc",L"Concentración o volver. **F1** Abrir esta ayuda.",L"Focus or return. **F1** Open this guide.",L"Yuyay huñuy utaq kutiy. **F1** Yanapay.");
+    row(L"Base64",L"Fuente muestra las imágenes incrustadas al pie. **Copiar .md** incluye sus datos.",L"Raw shows embedded image data below the text. **Copy .md** includes it.",L"Kikin qillqapi rikch’aykunapa willaynin urapi rikukun.");
     title(L"Temas",L"Themes",L"Llimp’ikuna");
     row(L"Ctrl+Shift+T",L"Elegir tema. El sol y la luna alternan claro y oscuro.",L"Choose a theme. Sun and moon switch light and dark.",L"Rikch’ayta akllay. Inti, killa k’anchayta tutayatawan tikran.");
     row(L"☰",L"**Apariencia → Personalizar tema** para crear, editar o restablecer.",L"**Appearance → Customize theme** to create, edit or reset.",L"**Rikch’ay → Rikch’ayta tikray** Ruray, tikray, kutichiy.");
@@ -65,5 +67,35 @@ inline std::wstring manual(){
     row(L"☰",L"**Ayuda → Buscar actualizaciones en GitHub**. La consulta diaria está activada por defecto. Puedes desactivarla en **Preferencias**.",L"**Help → Check for updates on GitHub**. Daily checks are on by default. Turn them off in **Preferences**.",L"**Yanapay → GitHubpi musuq Qillqayta maskay**. Sapa p’unchaw kikinmanta maskan. **Akllanakunapi** wañuchiyta atinki.");
     row(L"",L"Al aceptar, Qillqay descarga y verifica la actualización. Confirma el permiso de Windows para reiniciar con tus pestañas y borradores.",L"Accept to download and verify the update. Approve the Windows prompt to restart with your tabs and drafts.",L"Arí niptiyki, Qillqay musuqta uraykachin. Windowsman saqiyta quy. Pestañaykikuna, qillqasqaykikuna yapamanta kichakunqa.");
     row(L"Plugins",L"Carga solo DLL x64 de confianza. Tienen acceso a tus documentos.",L"Load only trusted x64 DLLs. They can access your documents.",L"Iñisqayki DLL x64 nisqallata yapay. Qillqaykikunata ñawiriyta atinku.");
+    title(L"Modo guion",L"Script mode",L"Guion qillqay");
+    row(L"Alt+G",L"Activa el modo guion en tu documento y prueba este ejemplo.",L"Turn on script mode in your document and try this example.",L"Qillqaykipi guionta kawsachiy. Kay hinata qillqay.");
+    // Inline code keeps the example copyable, including localized tags.
+    auto line=[&](const wchar_t* mark,const wchar_t* text){
+        s+=L"`";s+=mark;s+=text;s+=L"`\n";
+    };
+    auto comment=[&](md::CommentType type,const wchar_t* text){
+        auto prefix=std::wstring(type==md::CommentType::Alternate?L"//":L"// ")+md::commentLabel(type,uiLanguage,words)+L" ";
+        line(prefix.c_str(),text);
+    };
+    s+=L"\n";
+    line(L"# ",tx(L"El regreso",L"The Return",L"Kutiy"));
+    comment(md::CommentType::Target,L"15 s");
+    comment(md::CommentType::Profile,tx(L"IRENE · Viajera",L"IRENE · Traveler",L"IRENE · Puriq"));
+    line(L"## INT. ",tx(L"ESTACIÓN - DÍA",L"STATION - DAY",L"ESTACIÓN - P’UNCHAW"));
+    line(L"",tx(L"Irene mira el reloj.",L"Irene checks the clock.",L"Irene horata qhawan."));
+    line(L"### ",L"IRENE");
+    line(L"",tx(L"(en voz baja)",L"(quietly)",L"(allillamanta)"));
+    line(L"",tx(L"¿Ya llegó el tren?",L"Is the train here?",L"¿Ñachu tren chayamun?"));
+    comment(md::CommentType::Alternate,tx(L"¿Ya se fue el tren?",L"Did the train leave already?",L"¿Ñachu tren ripun?"));
+    comment(md::CommentType::Note,tx(L"Pausa de dos segundos.",L"Pause for two seconds.",L"Iskay segundo suyay."));
+    comment(md::CommentType::Revision,tx(L"Acortar la pausa.",L"Shorten the pause.",L"Suyayta pisiyachiy."));
+    line(L"",tx(L"CORTE A:",L"CUT TO:",L"CORTE A:"));
+    s+=L"\n";
+    row(L"Enter",L"Inicia el diálogo. **Tab** completa nombres y lugares.",L"Start dialogue. **Tab** completes names and locations.",L"Rimayta qallariy. **Tab** sutikunata, kitikunata tukuchin.");
+    row(words.alt.c_str(),L"**Alt+5** Escribe una variante debajo. **Alt+6** Intercambia las frases.",L"**Alt+5** Type a variant below the dialogue. **Alt+6** Swap the lines.",L"**Alt+5** Urayninpi huk rimayta qillqay. **Alt+6** Iskay rimayta tikray.");
+    row(words.time.c_str(),L"Duración objetivo en segundos.",L"Target duration in seconds.",L"Hayka segundo kananpaq.");
+    row(L"//",L"Comentarios solo en el .md.",L"Comments stay in the .md only.",L"Yuyarinakuna .md nisqallapi qhipanku.");
+    row(L"",L"**Preferencias → Etiquetas de guion**. Cambia las palabras o pulsa **Restablecer** y guarda.",L"**Preferences → Script tags**. Edit the words or select **Restore defaults**, then save.",L"**Akllanakuna → Guion unanchakuna**. Simikunata tikray utaq **Kutichiy** ñit’iy. Waqaychay.");
+    row(L"Ctrl+F1",L"Formatos      **Alt+9** Escenas      **Alt+0** Personajes",L"Formats      **Alt+9** Scenes      **Alt+0** Characters",L"Sumachay      **Alt+9** Escenakuna      **Alt+0** Runakuna");
     return s;
 }

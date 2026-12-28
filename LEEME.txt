@@ -1,4 +1,4 @@
-Qillqay 0.26.0
+Qillqay 0.27.8
 Editor Markdown local para Windows 10 y 11 de 64 bits (x64)
 
 ACTUALIZACIONES
@@ -18,12 +18,12 @@ INICIO
 Qillqay se abre maximizado. En ☰ > Abrir recientes, justo debajo de Abrir,
 verás los diez últimos archivos abiertos o guardados manualmente. Borrar
 historial quita las rutas de la lista local y conserva los documentos.
-Al iniciar Qillqay por primera vez verás la guía rápida. Pulsa Esc
-para escribir en Visual o F1 para consultar la ayuda de solo lectura.
+Al iniciar sin archivo por primera vez, verás solo la pestaña Ayuda.
+Pulsa Esc para cerrar la guía rápida y Ctrl+N para empezar a escribir.
 La guía rápida no vuelve a mostrarse al reparar o actualizar.
 El botón + y Ctrl+N crean un borrador en Visual, también en vista dividida.
 En Visual, Enter separa los párrafos con una línea en blanco. Shift+Enter
-baja una línea sin espacio adicional. En Markdown, Enter sigue bajando una línea.
+baja una línea sin espacio adicional. En Fuente, Enter sigue bajando una línea.
 Si abres un documento directamente, la guía espera al siguiente inicio sin
 archivo. Usa Ctrl+N para empezar a escribir y Ctrl+O para abrir tus notas.
 
@@ -49,15 +49,70 @@ ver sus marcas. Las demás se mantienen ocultas. Al seleccionar un tramo
 verás las marcas del texto incluido. Los títulos, citas y listas muestran
 el prefijo de la línea activa. Las tablas conservan su cuadrícula.
 Ctrl+K selecciona la dirección del enlace sin salir de Visual.
-Markdown (Ctrl+Mayús+2) muestra todo el código. Lectura (Ctrl+Mayús+4)
+Fuente (Ctrl+Mayús+2) muestra todo el código. Lectura (Ctrl+Mayús+4)
 y la exportación a PDF mantienen el formato sin las marcas de edición.
 Al pasar de Lectura a Visual en documentos extensos, Qillqay reutiliza
 el texto con formato y muestra las marcas correspondientes. En notas
 cortas con poco formato resulta más rápido reconstruir la vista.
 
+MODO GUION
+Actívalo con Alt+G o con el botón a la izquierda de Visual. Ctrl+F1 vuelve
+a abrir la guía de formatos. Marca «No volver a mostrar esta ventana» para
+evitar que se abra automáticamente. Para que vuelva a aparecer, pulsa
+Ctrl+F1 y desmarca la casilla. Ctrl+Z deshace el cambio de modo.
+
+Fuente permite ver y editar el comentario <!-- qillqay:guion --> al inicio
+del .md o después del bloque YAML. Al quitarlo se desactiva el modo.
+Qillqay también reconoce las marcas de las versiones de prueba anteriores.
+Los datos de imágenes incrustadas aparecen al pie en un panel de solo
+lectura. Copiar .md los incluye.
+
+En Visual, usa # para el título, ## para la escena y ### para el personaje.
+Deja un espacio después de la marca.
+Una línea normal describe la acción. Tab completa personajes y lugares.
+
+# El regreso
+// [time] 15 s
+// [ficha] IRENE · Viajera
+## INT. ESTACIÓN - DÍA
+Irene mira el reloj.
+### IRENE
+(en voz baja)
+¿Ya llegó el tren?
+//[alt] ¿Ya se fue el tren?
+// [nota] Pausa de dos segundos.
+// [revisión] Acortar la pausa.
+CORTE A:
+
+Tras el personaje o la acotación, Enter inicia el diálogo. Otro Enter lo
+termina. Mayús+Enter permite continuar en la siguiente línea. Los nombres
+en MAYÚSCULAS siguen funcionando. Fuera del modo guion, ### es un título
+de nivel 3. Ctrl+1 y Alt+1 a Alt+4 siguen disponibles como atajos.
+
+Alt+5   Inserta la etiqueta en la línea de abajo. Escribe ahí la variante.
+Alt+6   Intercambia el diálogo y su variante.
+Alt+9   Salta a otra escena o cambia su orden dentro del mismo acto.
+Alt+0   Elige un personaje. Puedes insertarlo, editar su ficha
+        o exportar sus escenas a PDF.
+
+ETIQUETAS DE GUION
+// [time] 15 s   Duración objetivo en segundos.
+//[alt] Otra frase   Variante del diálogo escrito justo encima.
+
+En Preferencias → Etiquetas de guion, escribe las dos palabras sin
+corchetes y pulsa Guardar. Para volver a time y alt, pulsa Restablecer
+y Guardar. F1 muestra un ejemplo con tus etiquetas.
+
+Español     [ficha]       [nota]       [revisión]
+English     [profile]     [note]       [rev]
+Runasimi    [runamanta]   [yuyarina]   [qhawapay]
+
+Los comentarios con // quedan en el .md y se omiten del PDF.
+La flecha de Modo guion muestra las escenas, los personajes y los tiempos.
+
 ABRIR VÍNCULOS
 Mantén pulsada Ctrl y haz clic izquierdo sobre un enlace en Visual,
-Markdown, Lectura o cualquiera de los dos paneles. Un clic normal sigue
+Fuente, Lectura o cualquiera de los dos paneles. Un clic normal sigue
 sirviendo para colocar el cursor. Prueba estos ejemplos en tus notas.
 
 • [Mis notas](Notas.md) abre el documento de la misma carpeta en Qillqay.
@@ -116,7 +171,7 @@ otra vista del archivo actual a la derecha, inicialmente en Lectura.
 Con un clic derecho sobre una pestaña puedes elegir «Dividir pestaña»
 o, si ya hay dos paneles, «Mostrar en el otro panel».
 Cada lado tiene su barra de pestañas y su propio botón +. Elige Visual,
-Markdown o Lectura en cada pestaña. Los archivos grandes usan Markdown.
+Fuente o Lectura en cada pestaña. Los archivos grandes usan Fuente.
 
 ↔ F6 cambia el foco al otro panel. La pestaña activa se subraya en el
 color del tema. Los borradores tienen un número propio. Ctrl+N y
@@ -155,7 +210,7 @@ Oscuros   Qillqay Oscuro, Monokai, Solarized Dark, Dracula, Nord,
 
 TABLAS
 Visual y Lectura muestran negrita, cursiva, tachado, resaltado, código y
-enlaces en las celdas. Usa Markdown para ver o editar los delimitadores.
+enlaces en las celdas. Usa Fuente para ver o editar los delimitadores.
 En Preferencias → Tablas, elige Ajustar texto (predeterminado) para leer
 cada celda en varias líneas o Desplazamiento horizontal para ver las
 columnas a su ancho natural. En las tablas anchas, arrastra la barra
@@ -185,7 +240,7 @@ al cerrar sin guardar. El texto admite hasta 16 MiB. El archivo completo
 puede llegar a 64 MiB con imágenes. Las notas de más de 1 048 576
 unidades UTF-16 se abren como texto Markdown. La edición visual cubre los
 formatos habituales. Para sintaxis avanzada o contenido que no se vea como
-esperas, usa la vista Markdown.
+esperas, usa la vista Fuente.
 
 PEGAR IMÁGENES
 Pega una captura, un mapa de bits o una imagen copiada del Explorador
@@ -238,8 +293,8 @@ Tu pestaña sigue en el original. Comparte la copia. Esta opción admite
 rutas locales en la sintaxis de Qillqay, fuera de tablas y código.
 
 Las imágenes integradas usan referencias Markdown y datos Base64 al final
-del .md. Qillqay 0.14 o posterior muestra solo las referencias cortas
-al editar el Markdown. Si quitas la última referencia a una foto, el
+del .md. Fuente presenta los datos en un panel de solo lectura.
+Si quitas la última referencia a una foto, el
 próximo guardado omite sus datos. Cada imagen ocupa aproximadamente un
 tercio más en Base64. El archivo admite 64 MiB en total y un máximo de
 128 imágenes integradas. Algunos lectores ocultan las imágenes Base64.

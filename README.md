@@ -15,17 +15,20 @@ Qillqay is a lightweight Markdown editor for Windows 10 and 11 x64. Write visual
 
 [All releases](https://github.com/Techpriest67/Qillqay/releases) · [User guide](MANUAL.md) · [Plugin API](Fuente/PLUGINS.md) · [Code signing policy](SIGNING.md)
 
-## Changes in 0.26.0
+## New in 0.27.8 · Script mode
+
+Press **Alt+G** to write a script in a regular `.md` file. Use `#` for the title, `##` for a scene and `###` for a character. Press **Enter** after a character name to write dialogue. **Ctrl+F1** opens the [script reference](MANUAL.md#script-mode) in the editor.
+
+- Press **Alt+5** on a line of dialogue to type an alternative directly below it after `//[alt]`. **Alt+6** swaps the two lines.
+- Use **Alt+9** to reorder scenes or **Alt+0** to export a character’s scenes. Notes and alternate lines stay in the Markdown file and are omitted from the PDF.
+
+## Updates
 
 Qillqay checks GitHub for updates once a day by default while the app is running. You can turn this off in **Preferences** or check anytime under **Help → Check for updates on GitHub**.
 
 When you accept an update, Qillqay downloads the installer, checks its size, SHA-256 and version, and asks Windows to install it. Approve the Windows prompt to restart with your tabs, split panes and unsaved drafts. Cancelling leaves your work open.
 
 **Upgrading from 0.25.1 or earlier?** Save your work, close the editor and run the installer once. In-app installation starts with the next update.
-
-## Changes in 0.24.1
-
-In Visual mode, press **Enter** to start a new paragraph with a blank line, or **Shift+Enter** to start a new line without extra space. In Markdown mode, **Enter** still inserts a single line break.
 
 ## Get started
 
@@ -35,8 +38,9 @@ In Visual mode, press **Enter** to start a new paragraph with a blank line, or *
 
 ## Write and review
 
+- In Visual, press **Enter** for a new paragraph or **Shift+Enter** for a single line break. In Raw, **Enter** inserts a single line break.
 - Place the caret inside formatted text to reveal its Markdown markers.
-- Drag tabs between windows. Combine Visual, Markdown and Reading in independently scrollable panes.
+- Drag tabs between windows. Combine Visual, Raw and Read in independently scrollable panes.
 - Edit tables visually. Paste images directly into a note or keep them in a separate folder. Support for embedded images varies across Markdown readers.
 - Customize themes, find and replace text, or press **F11** to focus on writing.
 - Preview PDFs with adjustable margins, page orientation, hyperlinks and optional theme colors. Requires Microsoft Print to PDF.

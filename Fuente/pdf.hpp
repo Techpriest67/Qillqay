@@ -8,7 +8,7 @@
 namespace pdf {
 enum Result : unsigned {Success=0,Failed=1,NoPrinter=2,Conflict=3,LinkError=4};
 struct Job {
-    Layout layout;
+    ScriptWords scriptWords;    Layout layout;
     std::shared_ptr<Proof> proof;
     Document copy;
     wstring path,title,face;

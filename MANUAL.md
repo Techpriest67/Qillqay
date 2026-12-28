@@ -6,11 +6,11 @@ Qillqay edits Markdown files on Windows 10 and 11 x64. It works offline, stores 
 
 ## Install and start writing
 
-Download the Windows x64 ZIP and SHA256SUMS.txt from [Releases](https://github.com/Techpriest67/Qillqay/releases). Run `Get-FileHash .\Qillqay-0.26.0-windows-x64.zip` in PowerShell and compare it with the ZIP entry. Version 0.26.0 is experimental and unsigned. If Windows blocks the program, keep the warning and wait for the issue to be resolved.
+Download the Windows x64 ZIP and SHA256SUMS.txt from [Releases](https://github.com/Techpriest67/Qillqay/releases). Use PowerShell’s `Get-FileHash` on the ZIP and compare the result with its entry. The local 0.27.8 preview is experimental and unsigned. If Windows blocks the program, keep the warning and wait for the issue to be resolved.
 
 Extract the ZIP, open **Instalar Qillqay.exe** and choose a language. Installing for all users requires administrator rights. The desktop shortcut and launch options are optional. Run the installer again to repair or uninstall. Uninstalling leaves your documents, images and preferences intact. In Windows Settings, choose Qillqay as the default app for `.md` and `.markdown` if you prefer.
 
-When you start without a document for the first time, press **Esc** to close the quick guide. Open the top-left menu to change the language under **Language** (Idioma in Spanish, Simi in Quechua). **F1** opens read-only help in the selected language. **Ctrl+F1** shows Markdown examples.
+The first time you launch without a file, Help is the only tab. Press **Esc** to dismiss the quick guide and **Ctrl+N** to start writing in Visual. Open the top-left menu to change the language under **Language** (Idioma in Spanish, Simi in Quechua). **F1** opens read-only help in the selected language. **Ctrl+F1** shows Markdown examples.
 
 ## Updates
 
@@ -32,20 +32,20 @@ Qillqay starts maximized. **Open recent** sits directly below **Open** and remem
 | Save / Save as | Ctrl+S / Ctrl+Shift+S |
 | Close tab / Exit | Ctrl+W / Alt+F4 |
 | Next / Previous tab | Ctrl+Tab / Ctrl+Shift+Tab |
-| Visual / Markdown / Reading | Ctrl+Shift+1 / Ctrl+Shift+2 / Ctrl+Shift+4 |
+| Visual / Raw / Read | Ctrl+Shift+1 / Ctrl+Shift+2 / Ctrl+Shift+4 |
 | Split or merge panes / Switch pane | Ctrl+Shift+3 / F6 |
 | Undo / Redo | Ctrl+Z / Ctrl+Y |
 | Find and replace | Ctrl+F |
 | Themes / Focus mode | Ctrl+Shift+T / F11 |
 | Export PDF | Ctrl+P |
 
-A new tab starts in Visual. Click formatted text to reveal its Markdown. Markdown shows all the source. Reading prevents edits and provides search without replacement. Choose the default behavior for files opened from Windows under Preferences. Drag tabs to reorder them, move them to another window or panel, or drop them outside the tab strip to open a window. Press Esc to cancel a drag.
+A new tab starts in Visual. Click formatted text to reveal its Markdown. Raw shows the source, including HTML comments and embedded image definitions. Read prevents edits and provides search without replacement. Choose the default behavior for files opened from Windows under Preferences. Drag tabs to reorder them, move them to another window or panel, or drop them outside the tab strip to open a window. Press Esc to cancel a drag.
 
 Each split pane has its own tabs, view and scroll position. Edit a single file in two views or open different files. The accent underline marks the active pane. Saving, searching and closing act on that pane. Merging preserves open documents.
 
 ## Formatting and links
 
-In Visual mode, **Enter** leaves a blank line between paragraphs. **Shift+Enter** starts a new line without the gap. In Markdown mode, **Enter** still inserts one line break.
+In Visual mode, **Enter** leaves a blank line between paragraphs. **Shift+Enter** starts a new line without the gap. In Raw, **Enter** still inserts one line break.
 
 Select text and press **Ctrl+B** for bold, **Ctrl+I** for italic, **Ctrl+Alt+U** for strikethrough, **Ctrl+Shift+K** for inline code or **Ctrl+Shift+H** for highlight. **Ctrl+1**, **Ctrl+2** and **Ctrl+3** apply headings. **Ctrl+L** creates a list and **Ctrl+Q** starts a quotation. Other readers may display the literal highlight markers.
 
@@ -67,7 +67,7 @@ Select an image and drag a corner to resize it. Esc cancels. Right-click for pre
 
 Qillqay reads UTF-8 with or without a byte order mark. Save a new note once to enable autosave, which waits about 2.5 seconds after typing stops. If a file changes outside the editor, save a copy and compare the two versions. Keep backups of important notes.
 
-Text is limited to 16 MiB, or 64 MiB for the full file with images. Documents above 1,048,576 UTF-16 units open in Markdown. Up to 128 embedded images are supported. Local PNG, JPEG, BMP and GIF files are limited to 8 MiB and 12 megapixels each. Qillqay does not fetch remote images.
+Text is limited to 16 MiB, or 64 MiB for the full file with images. Documents above 1,048,576 UTF-16 units open in Raw. Up to 128 embedded images are supported. Local PNG, JPEG, BMP and GIF files are limited to 8 MiB and 12 megapixels each. Qillqay does not fetch remote images.
 
 ## Appearance, spelling and plugins
 
@@ -93,3 +93,58 @@ Only load trusted x64 plugins. They execute with your Windows permissions and ca
 Enable Microsoft Print to PDF in Windows. Press **Ctrl+P** to preview the current document, including unsaved edits. Select paper size, orientation and margins in millimeters before choosing a destination. Drag a zoomed page to pan. Reset restores 17 mm margins.
 
 Use the theme option to retain the page background and colors. Hyperlinks are enabled by default. Turn on page numbers if needed. Tables retain their grid. Choose a separate PDF path and watch the status bar while export finishes.
+
+## Script mode
+
+Press **Alt+G** or click **Script mode** beside Visual to toggle it for the current document. The guide opens automatically by default. Select **Prevent this window from appearing again** to skip it. **Ctrl+F1** always opens the guide, where you can clear the checkbox to restore automatic opening. **Ctrl+Z** undoes the toggle.
+
+Raw shows the editable HTML comment `<!-- qillqay:guion -->` at the start of the Markdown file or after YAML front matter. Removing the comment turns off script formatting. Earlier trial markers are also recognized. Visual, Read and PDF hide this marker. Raw shows embedded image definitions in a read-only pane. **Copy .md** includes the image data.
+
+### Writing in Visual
+
+Start each heading with the Markdown marker and a space. Use one hash for the title, two for a scene and three for a character. Write a plain paragraph for action.
+
+```markdown
+# The Return
+// [time] 15 s
+// [profile] IRENE · Traveler
+## INT. STATION - DAY
+Irene checks the clock.
+### IRENE
+(quietly)
+Is the train here?
+//[alt] Did the train leave already?
+// [note] Pause for two seconds.
+// [rev] Shorten the pause.
+CUT TO:
+```
+
+**Enter** after a name or direction starts dialogue. Press **Enter** again to finish the speech or **Shift+Enter** to continue it. Type a transition in uppercase with a trailing colon. **Tab** completes names and locations. Uppercase character names from older scripts still work. Outside script mode, `###` remains a level-three heading.
+
+| Optional shortcut | Action |
+| --- | --- |
+| Ctrl+1 | Mark the title. |
+| Alt+1 / Alt+2 | Mark a scene or character. |
+| Alt+3 / Alt+4 | Add a direction or transition. |
+| Alt+5 | Insert the tag below the current dialogue line and type an alternative there. |
+| Alt+6 | Swap a dialogue line with the alternative directly below it. |
+| Alt+9 | Jump to a scene or reorder adjacent scenes within an act. |
+| Alt+0 | Choose a character to insert a cue, edit a profile or print their scenes. |
+
+The arrow beside **Script mode** opens these tools and shows counts calculated from your text. Dialogue time assumes 145 words per minute. Shot lists total whole seconds such as `8 s` in the last column.
+
+### Script tags
+
+`// [time] 15 s` sets a 15-second target. Place `//[alt]` and a second version directly below a line of dialogue.
+
+In **Preferences → Script tags**, enter two words without brackets and select **Save**. To return to `time` and `alt`, select **Restore defaults → Save**. **F1** shows your current tags.
+
+| Language | Character profile | Note | Revision |
+| --- | --- | --- | --- |
+| English | `[profile]` | `[note]` | `[rev]` |
+| Spanish | `[ficha]` | `[nota]` | `[revisión]` |
+| Quechua | `[runamanta]` | `[yuyarina]` | `[qhawapay]` |
+
+Visual and Read show these labels in your interface language. Raw shows the original text.
+
+**Ctrl+P** previews the script before export. Character PDFs highlight their cues. Notes, profiles, alternate lines and duration targets stay out of the PDF. Anyone with the Markdown file can read them.

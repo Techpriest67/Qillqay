@@ -389,7 +389,7 @@ inline void show(){
     if(doc().mode==Reader)return;
     remember();auto &d=doc();auto sel=d.sel;
     auto b=locate(d.raw,sel.a);
-    if(b.invalid){alert(tx(L"La tabla no es rectangular o supera el límite de la cuadrícula. Comprueba sus columnas en Markdown.",L"The table is uneven or too large. Check the columns in Markdown.",L"Saywakunaqa mana kaqllachu utaq ancha hatunmi. Markdown nisqapi qhaway."));return;}
+    if(b.invalid){alert(tx(L"La tabla no es rectangular o supera el límite de la cuadrícula. Comprueba las columnas en Fuente.",L"The table is uneven or too large. Check the columns in Raw.",L"Saywakunaqa mana kaqllachu utaq ancha hatunmi. Kikin qillqapi qhaway."));return;}
     MatrixEditor ui;
     if(!ui.run(b))return;
     if(b.found && !ui.erase && b.data.cells==ui.state.model.cells && b.data.rules==ui.state.model.rules)return;

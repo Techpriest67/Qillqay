@@ -20,7 +20,7 @@ inline void escape(string& out,wchar_t c){
         out+="\\u";out+=std::to_string(static_cast<short>(c));out+='?';
     }
 }
-inline string rtf(const Projection& view,const Palette& p,View face,int size,int width){
+inline string rtf(const Projection& view,const Palette& p,View face,int size,int width,View raw={},const ScriptWords& words=defaultWords){
     const wstring& s=view.text;
     vector<Run> runs(s.size()+1);
     for(const auto& span:view.spans){
@@ -63,6 +63,25 @@ inline string rtf(const Projection& view,const Palette& p,View face,int size,int
             if(flags&MonoFont)runs[i].points=-1;
         }
     }
+    script::Plan plan(raw,words);
+    if(plan.enabled){
+        face=L"Courier New";
+        for(const auto& row:plan.rows){
+            if(row.role==script::Plain || row.role==script::Shot)continue;
+            int a=view.visible(row.a),b=view.visible(row.b);
+            if(a>length(s))continue;
+            runs[a].paragraph=static_cast<unsigned char>(10+row.role);
+            for(int i=a;i<min(b,length(s));++i){
+                auto& f=runs[i];
+                if(script::heading(row.role) || row.role==script::Speaker){
+                    f.flags|=Heavy;f.points=row.role==script::Title?5:0;
+                    f.color=row.role==script::Speaker?Accent:Title;
+                }else if(row.role==script::Direction || script::internal(row.role)){
+                    f.flags|=Slanted;f.color=Quotation;
+                }
+            }
+        }
+    }
     string out;out.reserve(s.size()*2+512);
     auto number=[&](int x){out+=std::to_string(x);};
     out+="{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1{\\fonttbl{\\f0\\fnil\\fcharset0 ";
@@ -82,6 +101,15 @@ inline string rtf(const Projection& view,const Palette& p,View face,int size,int
         bool picture=end==start+1 && s[start]==L'▧';
         out+=picture?"\\sl240\\slmult1":"\\sl276\\slmult1";
         if(picture)out+="\\sb75\\sa95";
+        else if(kind>=10){
+            auto role=script::Role(kind-10);
+            if(script::center(role))out+="\\qc";
+            else if(role==script::Cut)out+="\\qr";
+            int inset=width*script::indent(role)/100;
+            if(inset){out+="\\li";number(inset);out+="\\ri";number(inset);}
+            if(role==script::Scene || role==script::Act)out+="\\sb100\\sa75";
+            else if(role==script::Pause && !(view.focus.a>=0 && view.visible(view.focus.a)==start))out+="\\fs12\\sl-135\\slmult0";
+        }
         else if(kind==1)out+=start?"\\sb45\\sa40":"\\sa40";
         else if(kind>=2){
             if(kind==3)out+="\\sl-20\\slmult0\\sa0";
@@ -120,8 +148,8 @@ inline string rtf(const Projection& view,const Palette& p,View face,int size,int
     out+="}";
     return out;
 }
-inline bool stream(HWND w,const Projection& view,const Palette& colors,View face,int size,int width){
-    string data=rtf(view,colors,face,size,width);
+inline bool stream(HWND w,const Projection& view,const Palette& colors,View face,int size,int width,View raw={},const ScriptWords& words=defaultWords){
+    string data=rtf(view,colors,face,size,width,raw,words);
     PlainInput input{reinterpret_cast<const BYTE*>(data.data()),data.size()};
     EDITSTREAM st{};st.dwCookie=reinterpret_cast<DWORD_PTR>(&input);st.pfnCallback=copyUnicode;
     send(w,EM_STREAMIN,SF_RTF,reinterpret_cast<LPARAM>(&st));

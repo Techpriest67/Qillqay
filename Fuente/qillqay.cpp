@@ -3,10 +3,10 @@
 #include "quechua.hpp"
 #include "actualizaciones.hpp"
 #include "escalado.hpp"
+#include "markdown.hpp"
 #include "ayuda.hpp"
 #include "qillqay_plugin.h"
 namespace plugins{inline void notify(int id);inline bool pinned();}
-#include "markdown.hpp"
 #include <windowsx.h>
 #include <richedit.h>
 #include <shellapi.h>
@@ -28,11 +28,12 @@ using std::vector;
 using std::min;
 using std::max;
 using std::clamp;
+#include "guion.hpp"
 enum Mode {Visual, Source, Split, Reader};
 enum Id {Menu=100,New,Open,Save,SaveAs,Close,Exit,Print,AutoSave,RegisterMD,Undo,Redo,SelectAll,
     Find,Next,ReplaceOne,ReplaceAll,HideFind,Concentrate,Theme,ThemeGallery,Font,ZoomIn,ZoomOut,ResetZoom,EditTheme,
     FormatMenu,H1,H2,H3,Paragraph,Strong,Emphasis,Cross,Mono,HighlightText,Unordered,Ordered,Todo,Blockquote,Hyperlink,Picture,Grid,More,
-    Spelling,Spanish,English,NoSpell,About,Guide,QuickGuide,PluginGuide,LoadPlugin,LangEs,LangEn,LangQu,SavePortable,PasteEmbedded,PasteFolder,CompressOff,CompressBalanced,CompressCompact,WrapTables,SlideTables,OpenInTab,OpenInWindow,Chanka,Collao,Unified,ClearRecent,CheckUpdates,AutoUpdates,ModeStart=200,PaneNext=210,PanePick=220,PaneView=230,PaneNew=240,ViewMenu=250,RecentStart=320,TabStart=1000,TabX=2000,RightTab=3000,RightX=4000};
+    Spelling,Spanish,English,NoSpell,About,Guide,QuickGuide,PluginGuide,LoadPlugin,LangEs,LangEn,LangQu,SavePortable,PasteEmbedded,PasteFolder,CompressOff,CompressBalanced,CompressCompact,WrapTables,SlideTables,OpenInTab,OpenInWindow,Chanka,Collao,Unified,ClearRecent,CheckUpdates,AutoUpdates,ScriptToggle,ScriptTools,ScriptTags,ModeStart=200,PaneNext=210,PanePick=220,PaneView=230,PaneNew=240,ViewMenu=250,RecentStart=320,TabStart=1000,TabX=2000,RightTab=3000,RightX=4000};
 enum Timer : UINT_PTR {paintTimer=1,saveTimer,statsTimer,spellTimer,pdfTimer,peerTimer,imageTimer,writerTimer,dictionaryTimer,updateTimer};
 constexpr UINT liveSelection=WM_APP+26;
 bool liveQueued=false;
@@ -112,6 +113,35 @@ struct Config : themes::Preferences{
         CreateDirectoryW(files::dir(file).c_str(),nullptr);
         return WritePrivateProfileStringW(L"Qillqay",L"AutoUpdates",enabled?L"1":L"0",file.c_str())!=FALSE;
     }
+    // Write the pair together. Hex text preserves accented words in ANSI INIs.
+    ScriptWords scriptWords;
+    ScriptWords readScriptWords()const{
+        if(file.empty())return {};
+        wchar_t buffer[ScriptWords::limit*8+4]{};
+        GetPrivateProfileStringW(L"Qillqay",L"ScriptWords",L"",buffer,int(std::size(buffer)),file.c_str());
+        View value(buffer);auto pos=value.find(L'|');
+        wstring time,alt;ScriptWords result;
+        if(pos!=View::npos && themes::unpackName(value.substr(0,pos),time,ScriptWords::limit) &&
+           themes::unpackName(value.substr(pos+1),alt,ScriptWords::limit))
+            makeScriptWords(time,alt,result);
+        return result;
+    }
+    bool saveScriptWords(const ScriptWords& values)const{
+        if(file.empty())return false;
+        CreateDirectoryW(files::dir(file).c_str(),nullptr);
+        auto pack=[](const wstring& tag){return themes::packName(tag.substr(1,tag.size()-2));};
+        auto encoded=pack(values.time)+L"|"+pack(values.alt);
+        return WritePrivateProfileStringW(L"Qillqay",L"ScriptWords",encoded.c_str(),file.c_str())!=FALSE;
+    }
+    // Only suppress automatic script help. Ctrl+F1 can always reverse it.
+    bool hideScriptGuide()const{
+        return !file.empty() && GetPrivateProfileIntW(L"Qillqay",L"HideScriptGuide",0,file.c_str())==1;
+    }
+    bool setHideScriptGuide(bool hide)const{
+        if(file.empty())return false;
+        CreateDirectoryW(files::dir(file).c_str(),nullptr);
+        return WritePrivateProfileStringW(L"Qillqay",L"HideScriptGuide",hide?L"1":L"0",file.c_str())!=FALSE;
+    }
     // Import once per Windows account, without changing a newer profile.
     // Preserve line endings, unrecognised settings, ANSI and UTF-16LE INIs.
     static void importProfile(const wstring& source,const wstring& target){
@@ -158,6 +188,7 @@ struct Config : themes::Preferences{
         // until the first write of the language-independent setting.
         autosave=get(L"AutoSaveEnabled",get(tx(L"Autoguardado",L"Autosaved",L"Kikillan waqaychasqa"),get(L"Autoguardado",1)))!=0;
         slideTables=get(L"SlideTables",0)!=0;
+        scriptWords=readScriptWords();
 
     }
     void write(){
@@ -347,6 +378,7 @@ void remember(){
     d.sel=visual()?projection.map(r):r;ptr(surface(),EM_GETSCROLLPOS,0,&d.scroll);
 }
 void arm(UINT_PTR id,UINT delay){SetTimer(win,id,delay,nullptr);}
+namespace script {void toggle();void tools(int choice=0);bool complete();void editWords();}
 void action(int id);
 void layout();
 void render(bool refresh=true,bool ensure=false,bool switching=false);
@@ -371,17 +403,20 @@ int editedLine=-1;
 void formatControl(HWND w,bool formatted,Range part={-1,-1},const Projection& view=projection){
     bool local=part.a>=0;
     if(local && part.empty())return;
+    const auto& file=sidePane.open() && w==sidePane.window()?sidePane.file():doc();
+    bool scripted=formatted && scriptMark(file.raw).present;
     const auto& p=pal;
     if(!local)send(w,EM_SETBKGNDCOLOR,0,p.bg);
     CHARFORMAT2W base{};base.cbSize=sizeof(base);
     base.dwMask=CFM_FACE|CFM_SIZE|CFM_COLOR|CFM_BOLD|CFM_ITALIC|CFM_UNDERLINE|CFM_STRIKEOUT|CFM_BACKCOLOR;
     base.yHeight=cfg.fontSize*20;base.crTextColor=p.fg;base.crBackColor=p.bg;
-    wcscpy_s(base.szFaceName,formatted?cfg.face.c_str():L"Consolas");
+    wcscpy_s(base.szFaceName,formatted?(scripted?L"Courier New":cfg.face.c_str()):L"Consolas");
     if(local)selectRange(w,part);
     ptr(w,EM_SETCHARFORMAT,local?SCF_SELECTION:SCF_ALL,&base);
     if(!local)selectRange(w,{0,-1});
     PARAFORMAT2 para{};para.cbSize=sizeof(para);
     para.dwMask=PFM_SPACEAFTER|PFM_SPACEBEFORE|PFM_LINESPACING|PFM_STARTINDENT|PFM_OFFSET|PFM_TABSTOPS;
+    para.dwMask|=PFM_ALIGNMENT|PFM_RIGHTINDENT;para.wAlignment=PFA_LEFT;
     para.bLineSpacingRule=5;para.dyLineSpacing=formatted?23:22;para.dySpaceAfter=formatted?30:5;
     ptr(w,EM_SETPARAFORMAT,0,&para);
     if(!formatted || view.size>visualLimit)return;
@@ -439,6 +474,30 @@ void formatControl(HWND w,bool formatted,Range part={-1,-1},const Projection& vi
         f.dwMask=CFM_COLOR|CFM_BACKCOLOR;f.crTextColor=p.highlightInk();f.crBackColor=p.highlightBg();
         ptr(w,EM_SETCHARFORMAT,SCF_SELECTION,&f);
     }
+    if(scripted){
+        RECT area{};ptr(w,EM_GETRECT,0,&area);
+        int width=MulDiv(max(150L,area.right-area.left),1440,dpi);
+        script::Plan plan(file.raw,cfg.scriptWords);
+        for(const auto& row:plan.rows){
+            if(row.role==script::Shot || row.role==script::Plain || row.role==script::Pause)continue;
+            Range r{view.visible(row.a),view.visible(row.b)};
+            if(r.empty() || (local && (r.b<=part.a || r.a>=part.b)))continue;
+            selectRange(w,r);auto fmt=para;
+            fmt.wAlignment=script::center(row.role)?PFA_CENTER:row.role==script::Cut?PFA_RIGHT:PFA_LEFT;
+            fmt.dxStartIndent=fmt.dxRightIndent=width*script::indent(row.role)/100;
+            if(script::heading(row.role)){fmt.dySpaceBefore=100;fmt.dySpaceAfter=75;}
+            ptr(w,EM_SETPARAFORMAT,0,&fmt);
+            CHARFORMAT2W f{};f.cbSize=sizeof f;
+            if(script::heading(row.role) || row.role==script::Speaker){
+                f.dwMask=CFM_BOLD|CFM_COLOR|CFM_SIZE;f.dwEffects=CFE_BOLD;
+                f.yHeight=(cfg.fontSize+(row.role==script::Title?5:0))*20;
+                f.crTextColor=row.role==script::Speaker?p.accent:p.heading;
+            }else if(row.role==script::Direction || script::internal(row.role)){
+                f.dwMask=CFM_COLOR|CFM_ITALIC;f.dwEffects=CFE_ITALIC;f.crTextColor=p.quote;
+            }
+            if(f.dwMask)ptr(w,EM_SETCHARFORMAT,SCF_SELECTION,&f);
+        }
+    }
 }
 #include "iconos.hpp"
 #include "imagenes.hpp"
@@ -465,7 +524,7 @@ void fill(HWND w,const wstring& s,bool styled,bool refresh,Range sel,POINT scrol
     if(styled && !s.empty()){
         RECT area{};ptr(w,EM_GETRECT,0,&area);
         send(w,EM_SETBKGNDCOLOR,0,pal.bg);
-        streamed=formato::stream(w,view,pal,cfg.face,cfg.fontSize,MulDiv(max(150L,area.right-area.left),1440,dpi));
+        streamed=formato::stream(w,view,pal,cfg.face,cfg.fontSize,MulDiv(max(150L,area.right-area.left),1440,dpi),file.raw,cfg.scriptWords);
         refresh=true;
     }
     if(!streamed){
@@ -491,7 +550,9 @@ void fill(HWND w,const wstring& s,bool styled,bool refresh,Range sel,POINT scrol
     send(w,WM_SETREDRAW,TRUE);
     InvalidateRect(w,nullptr,TRUE);
 }
+#include "fuente.hpp"
 void stats(){
+    sourceTail::refresh();
     doc().words=doc().mode==Source?countWords(doc().raw):projection.words();
     invalidateFooter();
 }
@@ -519,7 +580,7 @@ void paintPane(HWND w,Document& file,Mode kind,Range sel,POINT scroll,Projection
         p=Projection{};
         fill(w,file.raw,false,true,sel,scroll,ensure,p,file,false);
     }else{
-        p.parse(file.raw,kind==Visual?sel:Range{-1,-1});
+        p.parse(file.raw,kind==Visual?sel:Range{-1,-1},uiLanguage,cfg.scriptWords);
         Range visible{p.visible(sel.a),p.visible(sel.b)};
         fill(w,p.text,true,true,visible,scroll,ensure,p,file,kind==Reader);
     }
@@ -538,7 +599,7 @@ void rememberOther(){
 bool patchOtherPane(){
     auto line=sidePane.row;
     auto& file=sidePane.file();
-    if(line.a<0 || line.b>sidePane.oldLength || file.raw.size()>visualLimit)return false;
+    if(line.a<0 || line.b>sidePane.oldLength || file.raw.size()>visualLimit || scriptMark(file.raw).present)return false;
     int end=line.b+length(file.raw)-sidePane.oldLength;
     if(end<line.a || end-line.a>4096 || lineEnd(file.raw,line.a)!=end)return false;
     auto& p=sidePane.view;auto w=sidePane.window();
@@ -636,12 +697,12 @@ void render(bool refresh,bool ensure,bool switching){
     }
     if(!switching)displayed={};
     if(d.mode==Visual){
-        projection.parse(d.raw,d.sel);
+        projection.parse(d.raw,d.sel,uiLanguage,cfg.scriptWords);
         displayed.clean=displayed.source=false;
     }else if(d.mode==Source){
         if(!displayed.clean)projection=Projection{};
     }else if(!displayed.clean){
-        projection.parse(d.raw);displayed.clean=true;
+        projection.parse(d.raw,{-1,-1},uiLanguage,cfg.scriptWords);displayed.clean=true;
     }
     Range v{projection.visible(d.sel.a),projection.visible(d.sel.b)};
     if(d.mode==Visual)fill(editor,projection.text,true,true,v,d.scroll,ensure,projection,d,false);
@@ -720,7 +781,7 @@ void syncLive(UINT key=0){
         return;
     }
     Projection next;
-    next.parse(d.raw,sel);
+    next.parse(d.raw,sel,uiLanguage,cfg.scriptWords);
     if(next.text==projection.text){projection=std::move(next);return;}
     if(was.a<now.a)std::swap(was,now);
     // Merely exposing Markdown on a heading leaves unrelated tables intact.
@@ -756,6 +817,7 @@ void syncLive(UINT key=0){
 void changed(Document &d){
     displayed={};
     plugins::notify(Q_CHANGE);
+    invalidate();
     bool was=d.dirty;d.dirty=!d.path.empty() || !d.raw.empty();d.changed=GetTickCount64();
     statusText.clear();if(was!=d.dirty)updateTitle();
     if(cfg.autosave && !d.path.empty())arm(saveTimer,550);
@@ -769,7 +831,7 @@ void applyChange(Patch patch,Range next,bool typed=false,bool repaint=true){
     d.raw.replace(r.a,r.size(),patch.text);
     d.sel=next;changed(d);
     if(d.mode!=Source && d.raw.size()>visualLimit){
-        d.mode=Source;layout();statusText=tx(L"Archivo grande · Markdown",L"Large file · Markdown",L"Hatun qillqa · Markdown");repaint=true;
+        d.mode=Source;layout();statusText=tx(L"Archivo grande · Fuente",L"Large file · Raw",L"Hatun qillqa · Kikin qillqa");repaint=true;
     }
     if(repaint)render(true,true);
 }
@@ -824,7 +886,7 @@ void afterEdit(){
         bool patched=incremental && projection.patchLine(d.raw,row,d.sel);
         if(!patched){
             if(local || wrap){render(true,true);return;}
-            projection.parse(d.raw,d.sel);
+            projection.parse(d.raw,d.sel,uiLanguage,cfg.scriptWords);
         }
         if((!local && now!=projection.text) || (local && total!=length(projection.text))){
             render(true,true);return;
@@ -841,6 +903,8 @@ void afterEdit(){
 void finishTyping(){
     remember();auto& d=doc();
     if(d.mode==Visual && editedLine>=0 && editedLine<=length(d.raw)){
+        // A change to a character cue also changes the style of following lines.
+        if(scriptMark(d.raw).present){render(true);return;}
         Range part{projection.visible(editedLine),projection.visible(lineEnd(d.raw,editedLine))};
         editedLine=-1;
         if(!part.empty()){
@@ -895,7 +959,7 @@ void releaseOther(){
     KillTimer(win,peerTimer);sidePane={};displayed={};
 }
 bool widthDependent(const Projection& p){
-    return p.imageColumn || std::any_of(p.spans.begin(),p.spans.end(),[](const Span& span){return span.style==Table;});
+    return scriptMark(doc().raw).present || p.imageColumn || std::any_of(p.spans.begin(),p.spans.end(),[](const Span& span){return span.style==Table;});
 }
 void togglePanes(){
     if(composing)return;
@@ -938,7 +1002,7 @@ void togglePanes(){
             bool cached=sidePane.mode==Reader && displayed.reusable();
             if(cached){
                 if(d.mode==Source && displayed.clean)sidePane.view=std::move(projection);
-                else sidePane.view.parse(d.raw);
+                else sidePane.view.parse(d.raw,{-1,-1},uiLanguage,cfg.scriptWords);
                 auto& p=sidePane.view;
                 restorePane(preview,{p.visible(d.sel.a),p.visible(d.sel.b)},d.scroll,false);
             }
@@ -1013,7 +1077,7 @@ bool openFile(const wstring& file){
     }
     addDoc(std::move(d));
     recent::update(path);
-    if(doc().raw.size()>visualLimit)statusText=tx(L"Archivo grande · Markdown",L"Large file · Markdown",L"Hatun qillqa · Markdown");
+    if(doc().raw.size()>visualLimit)statusText=tx(L"Archivo grande · Fuente",L"Large file · Raw",L"Hatun qillqa · Kikin qillqa");
     return true;
 }
 constexpr wchar_t mdFilter[]=L"Markdown (*.md, *.markdown)\0*.md;*.markdown\0Texto (*.txt)\0*.txt\0Todos los archivos\0*.*\0";
@@ -1349,11 +1413,11 @@ void mode(Mode m){
         SetFocus(surface());return;
     }
     bool formatted=m==Reader || m==Visual;
-    if(!formatted || !reuseFormatted(m)){
+    if(!formatted || scriptMark(doc().raw).present || !reuseFormatted(m)){
         FrameUpdate frame;
         // When showing Markdown keep the cleaned pane available for Split.
         // Its width and any embedded images are checked again by render().
-        if(!formatted && doc().mode==Visual)reuseFormatted(m);
+        if(!formatted && doc().mode==Visual && !scriptMark(doc().raw).present)reuseFormatted(m);
         if(displayed.parkedSource){
             std::swap(editor,preview);
             displayed={};displayed.source=true;
@@ -1402,7 +1466,7 @@ void blockStyle(int id){
     replaceRange({a,b},result,cursor,cursor);
 }
 namespace tablas{void show();}
-namespace quick{inline bool show();}
+namespace quick{inline bool show(bool scriptGuide=false);}
 bool attachPicture(Document& d,Range r,const wstring& markup,Attachment image){
     if(!image.mime.empty() && !portable::fits(d,r,markup,image)){
         alert(tx(L"La imagen no cabe en el .md. Máximo 64 MiB en total y 128 imágenes.",
@@ -1491,6 +1555,16 @@ bool editorEnter(bool shift){
     int a=lineStart(d.raw,r.a),b=lineEnd(d.raw,r.a);
     View line=View(d.raw).substr(a,b-a);
     Prefix p=prefix(line);
+    bool beforeClose=r.a+1==b && d.raw[r.a]==')';
+    if(visual() && !shift && r.empty() && (r.a==b || beforeClose) && scriptMark(d.raw).present){
+        script::Plan plan(d.raw,cfg.scriptWords);
+        auto row=plan.rows[plan.index(a)];
+        if(row.a==a && (!beforeClose || row.role==script::Direction) && (row.role==script::Speaker || row.role==script::Direction || row.role==script::Speech)){
+            pending=0;
+            replaceRange({b,b},row.role==script::Speech?L"\n\n":L"\n");
+            return true;
+        }
+    }
     bool literal=false;
     if(visual()){
         pending=0;
@@ -1568,6 +1642,25 @@ void findAction(int id){
 }
 
 #include "ortografia.hpp"
+// Keep the spell checker's offsets unchanged. A comment tag such as [rev]
+// is syntax, while the message after it is still ordinary prose.
+void skipCommentTags(wstring& sample,int start,View raw,const Projection* view){
+    auto mark=scriptMark(raw);
+    if(!mark.present)return;
+    for(int a=0;a<length(sample);){
+        int b=lineEnd(sample,a);
+        int source=view?lineStart(raw,view->right(start+a)):start+a;
+        if(source>=mark.end && scriptComment(raw.substr(source,lineEnd(raw,source)-source),cfg.scriptWords)){
+            int i=a;
+            while(i<b && (sample[i]==' ' || sample[i]=='\t' || sample[i]=='/' || sample[i]=='>'))++i;
+            if(i<b && sample[i]=='['){
+                auto end=sample.find(']',i+1);
+                if(end<size_t(b))std::fill(sample.begin()+i,sample.begin()+end+1,L' ');
+            }
+        }
+        a=b+1;
+    }
+}
 void spell(){
     if(!checking() || busy || composing || doc().mode==Reader)return;
     const auto& s=visual()?projection.text:doc().raw;
@@ -1575,6 +1668,7 @@ void spell(){
     int first=int(send(surface(),EM_LINEINDEX,send(surface(),EM_GETFIRSTVISIBLELINE)));
     int atLine=lineStart(s,clamp(first,0,length(s)));
     wstring sample=s.substr(atLine,6000);
+    skipCommentTags(sample,atLine,doc().raw,visual()?&projection:nullptr);
     std::vector<Range> mistakes;
     if(spanish.dict || lexicon.ready()){
         for(int i=0;i<length(sample) && mistakes.size()<200;){
@@ -1608,7 +1702,7 @@ void spell(){
     selectRange(surface(),sel);ptr(surface(),EM_SETSCROLLPOS,0,&pos);
     send(surface(),WM_SETREDRAW,TRUE);InvalidateRect(surface(),nullptr,TRUE);busy=false;
 }
-void exportPdf(const wstring& output={},bool themed=false,bool keepLinks=true,bool numbers=false);
+void exportPdf(const wstring& output={},bool themed=false,bool keepLinks=true,bool numbers=false,const wstring* scriptCopy=nullptr);
 
 void chooseFont(){
     LOGFONTW lf{};wcscpy_s(lf.lfFaceName,cfg.face.c_str());lf.lfHeight=-MulDiv(cfg.fontSize,dpi,72);
@@ -1667,7 +1761,7 @@ void userGuide(bool plugin){
     for(int i=0;i<int(docs.size());++i)if(docs[i]->guide)idx=i;
     if(idx<0){
         auto d=std::make_unique<Document>();
-        d->raw=manual();images::guideSample(*d);d->mode=Reader;d->guide=true;addDoc(std::move(d));
+        d->raw=manual(cfg.scriptWords);images::guideSample(*d);d->mode=Reader;d->guide=true;addDoc(std::move(d));
     }else switchTab(idx);
     if(!doc().guide)return;
     auto match=doc().raw.find(L"**Plugins**");
@@ -1682,46 +1776,63 @@ bool welcomeDue(const wstring& profile,const wstring& installation){
     GetPrivateProfileStringW(L"Qillqay",L"GuiaVista",L"",seen,64,profile.c_str());
     return installation!=seen;
 }
-bool firstGuide(const wstring& stamp){
-    if(!welcomeDue(cfg.file,stamp))return false;
-    // Leave the editable draft selected. F1 in the quick reference can
-    // still switch to the full, read-only help tab.
-    const int draft=active;
-    userGuide(false);
-    if(active<0 || !doc().guide)return false;
-    if(draft>=0 && draft<int(docs.size()) && !docs[draft]->guide &&
-       docs[draft]->path.empty() && docs[draft]->raw.empty() && !docs[draft]->dirty){
-        switchTab(draft);
-        if(doc().mode!=Visual)mode(Visual);
+// Choose the first tab before showing the main window so an untitled
+// draft never flashes behind the welcome guide.
+bool initialTab(const wstring& stamp){
+    if(!docs.empty())return false;
+    if(welcomeDue(cfg.file,stamp)){
+        userGuide(false);
+        if(active>=0 && doc().guide)return true;
     }
-    if(!quick::show())return false;
+    if(docs.empty())addDoc(std::make_unique<Document>());
+    return false;
+}
+bool finishWelcome(const wstring& stamp){
+    if(active<0 || !doc().guide || !quick::show())return false;
     CreateDirectoryW(files::dir(cfg.file).c_str(),nullptr);
     return WritePrivateProfileStringW(L"Qillqay",L"GuiaVista",stamp.c_str(),cfg.file.c_str())!=FALSE;
 }
-void welcome(){
+wstring installationStamp(){
     wchar_t path[32768]{},registered[32768]{},stamp[64]{};
     DWORD size=sizeof(registered);
     if(!GetModuleFileNameW(nullptr,path,32768) ||
        RegGetValueW(HKEY_LOCAL_MACHINE,L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\Qillqay.exe",
-                    nullptr,RRF_RT_REG_SZ,nullptr,registered,&size)!=ERROR_SUCCESS || _wcsicmp(path,registered))return;
+                    nullptr,RRF_RT_REG_SZ,nullptr,registered,&size)!=ERROR_SUCCESS || _wcsicmp(path,registered))return {};
     size=sizeof(stamp);
-    if(RegGetValueW(HKEY_LOCAL_MACHINE,L"Software\\Qillqay",L"WelcomeId",RRF_RT_REG_SZ,nullptr,stamp,&size)!=ERROR_SUCCESS ||
-       !stamp[0])return;
-    firstGuide(stamp);
+    if(RegGetValueW(HKEY_LOCAL_MACHINE,L"Software\\Qillqay",L"WelcomeId",RRF_RT_REG_SZ,nullptr,stamp,&size)!=ERROR_SUCCESS)return {};
+    return stamp;
+}
+void refreshLabels(bool languageChanged){
+    for(auto& tab:docs)if(tab->guide){
+        tab->raw=manual(cfg.scriptWords);
+        if(languageChanged){images::guideLegend(*tab);tab->sel={};tab->scroll={};}
+        else tab->sel.a=tab->sel.b=min(tab->sel.a,length(tab->raw));
+    }
+    if(sidePane.open() && (sidePane.file().guide || scriptMark(sidePane.file().raw).present)){
+        rememberOther();sidePane.stale=true;sidePane.row={-1,-1};
+        if(languageChanged && sidePane.file().guide)sidePane.sel={};
+    }
+    statusText.clear();render(doc().guide);
+}
+void applyScriptWords(const ScriptWords& words){
+    if(cfg.scriptWords==words)return;
+    remember();cfg.scriptWords=words;
+    refreshLabels(false);
 }
 void changeLanguage(int lang,bool persist=true){
     remember();uiLanguage=clamp(lang,0,2);if(persist)cfg.write();
     ptr(findBox,EM_SETCUEBANNER,TRUE,tx(L"Buscar",L"Find",L"Maskay"));
     ptr(replaceBox,EM_SETCUEBANNER,TRUE,tx(L"Reemplazar por",L"Replace with",L"Kaywan tikray"));
-    for(auto& tab:docs)if(tab->guide){tab->raw=manual();images::guideLegend(*tab);tab->sel={};tab->scroll={};}
-    if(sidePane.open() && sidePane.file().guide){sidePane.stale=true;sidePane.sel={};}
-    statusText.clear();render(doc().guide);plugins::notify(Q_LANGUAGE);
+    refreshLabels(true);plugins::notify(Q_LANGUAGE);
+}
+inline LPCWSTR scriptTagsLabel(){
+    return tx(L"Etiquetas de guion",L"Script tags",L"Guion unanchakuna");
 }
 namespace themes{inline int choose();inline LPCWSTR displayName(int i);inline bool edit();}
 LPCWSTR viewLabel(Mode m){
     switch(m){
     case Visual:return tx(L"Visual",L"Visual",L"Rikuy");
-    case Source:return L"Markdown";
+    case Source:return tx(L"Fuente",L"Raw",L"Kikin qillqa");
     case Reader:return tx(L"Lectura",L"Read",L"Ñawiriy");
     default:return sidePane.open()?tx(L"Unir",L"Merge",L"Huñuy"):tx(L"Dividir",L"Split",L"Rakiy");
     }
@@ -1845,6 +1956,7 @@ HMENU preferencesMenu(){
     HMENU prefs=menu();
     item(prefs,AutoUpdates,tx(L"Buscar actualizaciones a diario en GitHub",L"Check GitHub for updates daily",L"Sapa p’unchaw GitHubpi musuq Qillqayta maskay"),cfg.autoUpdates());
     item(prefs,AutoSave,tx(L"Guardado automático",L"Autosave",L"Kikillan waqaychay"),cfg.autosave);
+    item(prefs,ScriptTags,(wstring(scriptTagsLabel())+L"…").c_str());
     divider(prefs);
     item(prefs,0,tx(L"Abrir desde Windows",L"Open from Windows",L"Windowsmanta kichay"),false,false);
     item(prefs,OpenInTab,tx(L"En una pestaña nueva",L"In a new tab",L"Musuq raphipi"));
@@ -1893,6 +2005,12 @@ void showMenu(int id){
         divider(m);
         HMENU views=menu();
         fillViews(views,doc().mode);divider(views);
+        if(!doc().guide){
+            bool enabled=scriptMark(doc().raw).present;
+            item(views,ScriptToggle,tx(L"Modo guion\tAlt+G",L"Script mode\tAlt+G",L"Guion hinata qillqay\tAlt+G"),enabled);
+            if(enabled)item(views,ScriptTools,tx(L"Herramientas de guion",L"Script tools",L"Guion yanapakuna"));
+            divider(views);
+        }
         item(views,ModeStart+Split,viewHint(Split,true).c_str());
         if(sidePane.open())item(views,PaneNext,tx(L"Cambiar panel\tF6",L"Switch pane\tF6",L"T’aqata tikray\tF6"));
         submenu(m,views,tx(L"Vista",L"View",L"Qhaway"));
@@ -1917,7 +2035,8 @@ void showMenu(int id){
         submenu(m,spellingMenu,tx(L"Ortografía",L"Spelling",L"Allin qillqay"));
         languageMenu(m);plugins::menus(m,LoadPlugin,PluginGuide);
         HMENU help=menu();
-        item(help,QuickGuide,tx(L"Guía rápida de Markdown\tCtrl+F1",L"Markdown quick reference\tCtrl+F1",L"Markdown yanapay\tCtrl+F1"));
+        item(help,QuickGuide,scriptMark(doc().raw).present?
+            tx(L"Guía rápida de guion\tCtrl+F1",L"Script quick reference\tCtrl+F1",L"Guion yanapay\tCtrl+F1"):tx(L"Guía rápida de Markdown\tCtrl+F1",L"Markdown quick reference\tCtrl+F1",L"Markdown yanapay\tCtrl+F1"));
         item(help,Guide,tx(L"Funciones y comandos\tF1",L"Features and commands\tF1",L"Kamachiykuna\tF1"));
         item(help,PluginGuide,tx(L"Usar plugins",L"Using plugins",L"Yapakunamanta"));
         item(help,CheckUpdates,tx(L"Buscar actualizaciones en GitHub…",L"Check for updates on GitHub…",L"GitHubpi musuq Qillqayta maskay…"),false,!updates::running);
@@ -1974,6 +2093,11 @@ void pickDocument(bool right){
 }
 void action(int id){
     if(id<0||busy||active<0)return;
+    if(id==ScriptTags){if(!composing)script::editWords();return;}
+    if(id==ScriptToggle || id==ScriptTools){
+        if(!composing && !doc().guide){if(id==ScriptToggle)script::toggle();else script::tools();}
+        return;
+    }
     if(id==PanePick || id==PanePick+1){pickDocument(id==PanePick+1);return;}
     if(sidePane.open()){
         if(id==PaneNew || id==PaneNew+1){
@@ -1996,7 +2120,7 @@ void action(int id){
     }
     if(id>=plugins::first){plugins::invoke(id);return;}
     if(id>=LangEs && id<=LangQu){changeLanguage(id-LangEs);return;}
-    if(id==QuickGuide){quick::show();return;}
+    if(id==QuickGuide){quick::show(scriptMark(doc().raw).present);return;}
     if(id==Guide||id==PluginGuide){userGuide(id==PluginGuide);return;}
     if(id==LoadPlugin){plugins::choose();return;}
     if(id>=TabStart){
@@ -2131,11 +2255,12 @@ void layout(){
     bool split=sidePane.open();
     auto place=[&](HWND v,int x,int width,bool show){
         if(!show){ShowWindow(v,SW_HIDE);return;}
+        int bodyHeight=sourceTail::panels[v==preview?1:0].place(x,top,width,areaH);
         // Set the final text rectangle before the child can repaint.
-        SetWindowPos(v,nullptr,x,top,width,areaH,SWP_NOZORDER|SWP_NOACTIVATE|SWP_NOCOPYBITS|SWP_NOREDRAW);
+        SetWindowPos(v,nullptr,x,top,width,bodyHeight,SWP_NOZORDER|SWP_NOACTIVATE|SWP_NOCOPYBITS|SWP_NOREDRAW);
         int edge=split?px(24):max(px(32),(width-px(774))/2);
         int pad=split?px(21):px(focusMode?54:34);
-        RECT r{edge,pad,max(edge+px(30),width-edge-px(12)),max(pad+px(30),areaH)};
+        RECT r{edge,pad,max(edge+px(30),width-edge-px(12)),max(pad+px(30),bodyHeight)};
         ptr(v,EM_SETRECTNP,0,&r);
         ShowWindow(v,SW_SHOWNA);
     };
@@ -2182,16 +2307,23 @@ void pollPdf(){
     }
     invalidate();
 }
-void exportPdf(const wstring& output,bool themed,bool keepLinks,bool numbers){
+void exportPdf(const wstring& output,bool themed,bool keepLinks,bool numbers,const wstring* scriptCopy){
     if(pdf::thread){MessageBeep(MB_ICONINFORMATION);return;}
     auto& d=doc();
     if(d.raw.size()>visualLimit){alert(tx(L"La exportación con formato requiere un documento de hasta 1.048.576 caracteres.",L"Formatted export is limited to 1,048,576 UTF-16 units.",L"PDF lluqsichinapaq 1 048 576 sananpakama."));return;}
     if(d.raw.empty())return;
     wstring title=d.title();auto dot=title.rfind('.');if(dot!=wstring::npos)title.resize(dot);
     auto job=std::make_unique<pdf::Job>();
-    job->title=title;job->colors=pal;job->themed=themed;job->keepLinks=keepLinks;job->numbers=numbers;
-    job->copy.raw=d.raw;job->copy.path=d.path;job->copy.pictures=d.pictures;
+    job->scriptWords=cfg.scriptWords;
+    job->colors=pal;job->themed=themed;job->keepLinks=keepLinks;job->numbers=numbers;
+    if(scriptCopy)title+=tx(L" - Escenas",L" - Scenes",L" - Escenakuna");
+    job->title=title;
+    job->copy.raw=scriptCopy?*scriptCopy:d.raw;job->copy.path=d.path;job->copy.pictures=d.pictures;
     job->face=cfg.face;job->size=cfg.fontSize;
+    if(scriptMark(job->copy.raw).present){
+        job->face=L"Courier New";job->size=12;
+        job->numbers=true;
+    }
     if(output.empty()){
         job->layout=pdf::Layout::load(cfg.file);
         if(!pdf::options(*job))return;
@@ -2211,6 +2343,7 @@ void exportPdf(const wstring& output,bool themed,bool keepLinks,bool numbers){
 #include "galeria.hpp"
 #include "personalizar.hpp"
 #include "guia.hpp"
+#include "guion_ui.hpp"
 void drawChrome(HDC dc,int w,int h,bool top){
     SetBkMode(dc,TRANSPARENT);
     if(top)hits.clear();
@@ -2293,7 +2426,19 @@ void drawChrome(HDC dc,int w,int h,bool top){
         const int groupWidth=px(compact?114:230);
         const int rightEnd=w-px(split?188:114);
         const int leftEnd=split?w/2-px(12):rightEnd;
-        const int limit=leftEnd-groupWidth-px(9);
+        int limit=leftEnd-groupWidth-px(9);
+        if(!doc().guide){
+            bool on=scriptMark(doc().raw).present;
+            bool shortName=limit<px(550);
+            int width=px(shortName?70:112),arrow=on?px(30):0;
+            int start=limit-width-arrow;
+            auto name=tx(L"Modo guion",L"Script mode",L"Guion qillqay");
+            btn(start,px(50),width,px(31),ScriptToggle,shortName?tx(L"Guion",L"Script",L"Guion"):name,
+                on?tx(L"Desactivar modo guion · Alt+G",L"Turn off script mode · Alt+G",L"Guionta wañuchiy · Alt+G"):
+                   tx(L"Modo guion · Alt+G",L"Script mode · Alt+G",L"Guion qillqay · Alt+G"),regular,on);
+            if(on)btn(start+width,px(50),arrow,px(31),ScriptTools,L"▾",tx(L"Herramientas de guion",L"Script tools",L"Guion yanapakuna"),regular,true);
+            limit=start-px(6);
+        }
         int x=px(12);
         auto tool=[&](int id,Icon icon,LPCWSTR help){
             iconButton(x,px(50),px(33),px(31),id,icon,help,pending==id);x+=px(35);
@@ -2302,9 +2447,9 @@ void drawChrome(HDC dc,int w,int h,bool top){
             btn(x,px(50),px(width),px(31),id,text,help,f,pending==id);x+=px(width+2);
         };
         auto sep=[&](){x+=px(7);rect(dc,{x,px(56),x+1,px(75)},pal.border);x+=px(9);};
-        tool(Open,Icon::Open,tx(L"Abrir · Ctrl+O",L"Open · Ctrl+O",L"Kichay · Ctrl+O"));
-        tool(Save,Icon::Save,tx(L"Guardar · Ctrl+S",L"Save · Ctrl+S",L"Waqaychay · Ctrl+S"));
-        if(doc().mode!=Reader){
+        if(x+px(35)<=limit)tool(Open,Icon::Open,tx(L"Abrir · Ctrl+O",L"Open · Ctrl+O",L"Kichay · Ctrl+O"));
+        if(x+px(35)<=limit)tool(Save,Icon::Save,tx(L"Guardar · Ctrl+S",L"Save · Ctrl+S",L"Waqaychay · Ctrl+S"));
+        if(doc().mode!=Reader && x+px(72)<=limit){
             sep();
             if(limit>=px(316)){
                 tool(Undo,Icon::Undo,tx(L"Deshacer · Ctrl+Z",L"Undo · Ctrl+Z",L"Kutichiy · Ctrl+Z"));
@@ -2505,6 +2650,13 @@ bool shortcut(WPARAM k,bool ctrl,bool shift,bool alt){
     if(pictures::selected.pane && pictures::clear() && k==VK_ESCAPE)return true;
     bool field=GetFocus()==findBox || GetFocus()==replaceBox;
     if(alt){
+        if(!ctrl && !shift && !field && !busy && !composing && active>=0 && !doc().guide){
+            if(k=='G'){action(ScriptToggle);return true;}
+            if(((k>='0' && k<='6') || k=='9') && scriptMark(doc().raw).present){
+                constexpr int ids[]={14,4,5,6,7,9,10};
+                script::tools(k=='9'?3:ids[k-'0']);return true;
+            }
+        }
         if(!ctrl || shift || field || k!='U' || GetKeyState(VK_RMENU)<0)return false;
         action(Cross);return true;
     }
@@ -2512,6 +2664,8 @@ bool shortcut(WPARAM k,bool ctrl,bool shift,bool alt){
         if(editable(surface()))send(surface(),WM_PASTE);
         return true;
     }
+    if(!field && !ctrl && !shift && k==VK_TAB && active>=0 && GetFocus()==surface() && doc().mode==Visual &&
+       !composing && scriptMark(doc().raw).present && script::complete())return true;
     if(k==VK_F1){action(ctrl?QuickGuide:Guide);return true;}
     if(k==VK_F6 && sidePane.open()){action(PaneNext);return true;}
     if(k==VK_F11){action(Concentrate);return true;}
@@ -2555,6 +2709,11 @@ bool shortcut(WPARAM k,bool ctrl,bool shift,bool alt){
     action(id);return true;
 }
 bool keyDown(WPARAM k){
+    for(auto& panel:sourceTail::panels)if(panel.text && GetFocus()==panel.text){
+        if(k==VK_ESCAPE){SetFocus(surface());return true;}
+        if(k=='A' && GetKeyState(VK_CONTROL)<0){selectRange(panel.text,{0,-1});return true;}
+        return false;
+    }
     if(tabmove::handleKey(k))return true;
     return shortcut(k,GetKeyState(VK_CONTROL)<0,GetKeyState(VK_SHIFT)<0,GetKeyState(VK_MENU)<0);
 }
@@ -2735,11 +2894,14 @@ LRESULT CALLBACK windowProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         if(active>=0){remember();if(sidePane.open()){rememberOther();sidePane.row={-1,-1};sidePane.stale=true;}layout();render(false);}return 0;
     }
     case WM_COMMAND:
+        if(lp && HIWORD(wp)==BN_CLICKED)
+            for(int i:{0,1})if(sourceTail::panels[i].command(reinterpret_cast<HWND>(lp),sourceTail::source(i)))return 0;
         if(!busy && editable(reinterpret_cast<HWND>(lp))){
             if(HIWORD(wp)==EN_CHANGE)afterEdit();
             if(HIWORD(wp)==EN_VSCROLL && checking())arm(spellTimer,400);
         }
         return 0;
+    case WM_CTLCOLORSTATIC:
     case WM_CTLCOLOREDIT:
         SetBkColor(reinterpret_cast<HDC>(wp),pal.code);SetTextColor(reinterpret_cast<HDC>(wp),pal.fg);
         return reinterpret_cast<LRESULT>(fieldBrush);
@@ -2805,6 +2967,10 @@ LRESULT CALLBACK windowProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         if(tabmove::drag.file)tabmove::reset(true);
         break;
     case WM_ACTIVATEAPP:
+#ifndef QILLQAY_VALIDAR
+        if(wp && ready && active>=0 && !busy && !composing && IsWindowEnabled(w))
+            applyScriptWords(cfg.readScriptWords());
+#endif
         if(!wp)linkwindow::cancel();
         if(!wp && tabmove::drag.file)tabmove::reset(true);
         break;
@@ -2897,15 +3063,14 @@ int WINAPI wWinMain(HINSTANCE h,HINSTANCE,LPWSTR,int show){
         if(!restored){DestroyWindow(win);OleUninitialize();return 2;}
     }
     for(const auto& path:paths)openFile(path);
-#ifndef QILLQAY_VALIDAR
-    const bool ordinaryStart=argc==1 && docs.empty();
-#endif
-    if(docs.empty())addDoc(std::make_unique<Document>());
 #ifdef QILLQAY_VALIDAR
+    initialTab({});
     (void)show;
     if(int result=restoring?restoredTest():validate()){DestroyWindow(win);return result;}
     DestroyWindow(win);
 #else
+    const auto stamp=argc==1 && docs.empty()?installationStamp():wstring{};
+    const bool showWelcome=initialTab(stamp);
     if(tabmove::waiting){
         SetPropW(win,L"Qillqay.WaitingForTab",reinterpret_cast<HANDLE>(1));
         arm(tabmove::startupTimer,15000);
@@ -2919,7 +3084,7 @@ int WINAPI wWinMain(HINSTANCE h,HINSTANCE,LPWSTR,int show){
         if(restoring)SetForegroundWindow(win);
     }
     startup.release();
-    if(ordinaryStart)welcome();
+    if(showWelcome)finishWelcome(stamp);
     if(!tabmove::waiting)updates::start();
 #endif
     MSG msg{};
