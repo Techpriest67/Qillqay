@@ -6,7 +6,7 @@ Qillqay edits Markdown files on Windows 10 and 11 x64. It works offline, stores 
 
 ## Install and start writing
 
-Download the Windows x64 ZIP and SHA256SUMS.txt from [Releases](https://github.com/Techpriest67/Qillqay/releases). Use PowerShell’s `Get-FileHash` on the ZIP and compare the result with its entry. The local 0.27.9 preview is experimental and unsigned. If Windows blocks the program, keep the warning and wait for the issue to be resolved.
+Download the Windows x64 ZIP and SHA256SUMS.txt from [Releases](https://github.com/Techpriest67/Qillqay/releases). Use PowerShell’s `Get-FileHash` on the ZIP and compare the result with its entry. The 0.27.10 preview is experimental and unsigned. If Windows blocks the program, keep the warning and wait for the issue to be resolved.
 
 Extract the ZIP, open **Instalar Qillqay.exe** and choose a language. Installing for all users requires administrator rights. The desktop shortcut and launch options are optional. Run the installer again to repair or uninstall. Uninstalling leaves your documents, images and preferences intact. In Windows Settings, choose Qillqay as the default app for `.md` and `.markdown` if you prefer.
 
@@ -14,7 +14,7 @@ The first time you launch without a file, Help is the only tab. Press **Esc** to
 
 ## Updates
 
-[Download the newest Windows build](https://techpriest67.github.io/Qillqay/) or use **Help → Check for updates on GitHub**. Numbered previews are included. On 0.25.1 or earlier, save your work, close Qillqay and run the installer manually.
+Use **Help → Check for updates on GitHub**. Numbered previews are included. Starting with 0.27.10, Qillqay follows the same repository by ID even if the owner's username changes. On 0.25.1 or earlier, or if an older build can no longer find releases after a rename, save your work, close Qillqay and run the installer manually once.
 
 Starting with 0.26.0, accept an update to download the installer directly. Qillqay checks the size, SHA-256 from GitHub and product version. Windows may ask for administrator permission. If you decline or verification fails, the editor stays open.
 

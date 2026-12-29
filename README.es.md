@@ -15,11 +15,9 @@ Editor Markdown para Windows 10 y 11 x64. Escribe en una vista visual, edita el 
 
 [Todas las versiones](https://github.com/Techpriest67/Qillqay/releases) · [Manual](LEEME.txt) · [Plugins](Fuente/PLUGINS.md#plugins-de-qillqay) · [Code signing policy](SIGNING.md)
 
-## Novedades de la versión 0.27.9
+## Actualiza a la 0.27.10
 
-- Los comentarios de guion conservan etiquetas como `[rev]` tal como las escribes, en cualquier idioma.
-- Haz clic derecho en el texto para editar, copiar, seleccionar o buscar. En Lectura solo aparecen acciones que conservan el documento intacto.
-- El instalador ofrece **Actualizar** para versiones anteriores y **Reparar** para la misma versión. El botón muestra el texto completo en los tres idiomas.
+Instala la **0.27.10** antes del cambio de usuario de GitHub desde **Ayuda → Buscar actualizaciones en GitHub**. Qillqay seguirá encontrando las versiones por el identificador del repositorio. Si una versión anterior deja de encontrar actualizaciones, ejecuta una vez el [instalador de Windows](https://github.com/Techpriest67/Qillqay/releases).
 
 ## Modo guion
 

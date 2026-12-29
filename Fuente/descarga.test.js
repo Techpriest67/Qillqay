@@ -4,16 +4,27 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const newest = require("../docs/download.js");
 
-function release(version, formats = ["Setup-x64.exe"]) {
-    const base = "https://github.com/Techpriest67/Qillqay/releases/download/v" + version;
+function release(version, formats = ["Setup-x64.exe"], owner = "OriginalOwner") {
+    const base = "https://github.com/" + owner + "/Qillqay/releases/";
     return {
+        html_url: base + "tag/v" + version,
         tag_name: "v" + version, draft: false, prerelease: true, published_at: "2026-01-01",
         assets: formats.map(format => ({
             state: "uploaded", size: 123,
-            browser_download_url: base + "/Qillqay-" + version + "-" + format
+            browser_download_url: base + "download/v" + version + "/Qillqay-" + version + "-" + format
         }))
     };
 }
+test("owner renames work, mismatched release and download paths fail closed", () => {
+    const before = release("0.27.9"), after = release("0.27.10", undefined, "New-owner2");
+    assert.equal(newest([before, after]).url, after.assets[0].browser_download_url);
+    assert.equal(newest([{...after, html_url: release("0.27.10").html_url}]), null);
+    for (const html_url of [undefined, before.html_url, after.html_url + "/",
+        after.html_url.replace("Qillqay", "Other"), after.html_url.replace("github.com", "example.org")])
+        assert.equal(newest([{...after, html_url}]), null);
+    for (const owner of ["", "other/owner", "x@host", "-x", "x--y", "x-", "x".repeat(40)])
+        assert.equal(newest([release("1.2.3", undefined, owner)]), null);
+});
 test("publication changes the destination without changing the link", () => {
     const old = release("0.9.9"), next = release("0.10.0");
     next.draft = true;

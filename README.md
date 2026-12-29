@@ -15,11 +15,9 @@ Qillqay is a lightweight Markdown editor for Windows 10 and 11 x64. Write visual
 
 [All releases](https://github.com/Techpriest67/Qillqay/releases) · [User guide](MANUAL.md) · [Plugin API](Fuente/PLUGINS.md) · [Code signing policy](SIGNING.md)
 
-## New in 0.27.9
+## Update to 0.27.10
 
-- Script comments keep bracketed tags such as `[rev]` exactly as typed in every interface language.
-- Right-click text to edit, copy, select or search. Reading mode only shows actions that leave the document unchanged.
-- Setup offers **Update** for older versions and **Repair** for the same version. The wider button fits all three languages.
+Install **0.27.10** before the GitHub account is renamed. Choose **Help → Check for updates on GitHub**. Qillqay will keep finding releases by repository ID after the move. If an older version can no longer find updates, run the [Windows installer](https://github.com/Techpriest67/Qillqay/releases) once.
 
 ## Script mode
 

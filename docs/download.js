@@ -11,9 +11,13 @@ function newest(releases) {
         const version = parts[0].slice(1);
         const rank = +parts[1] * 1e10 + +parts[2] * 1e5 + +parts[3];
         if (best && best.rank >= rank) continue;
-        // Construct the URL locally. A release cannot redirect to an unrelated site.
+        // Read the current owner from the ID-pinned repository's canonical tag.
+        const owner = /^https:\/\/github\.com\/([A-Za-z0-9-]{1,39})\//.exec(release.html_url)?.[1];
+        if (!owner || /^-|--|-$/.test(owner)) continue;
+        const base = "https://github.com/" + owner + "/Qillqay/releases/";
+        if (release.html_url !== base + "tag/v" + version) continue;
         for (const name of ["Qillqay-" + version + "-Setup-x64.exe", "Qillqay-" + version + "-windows-x64.zip"]) {
-            const url = "https://github.com/Techpriest67/Qillqay/releases/download/v" + version + "/" + name;
+            const url = base + "download/v" + version + "/" + name;
             if (!release.assets.some(a => a && a.state === "uploaded" && a.size > 0 && a.browser_download_url === url)) continue;
             best = {rank, version, url, zip: name.endsWith(".zip")};
             break;
@@ -31,8 +35,8 @@ async function download() {
     const cancel = new AbortController();
     const timeout = setTimeout(() => cancel.abort(), 10000);
     try {
-        const response = await fetch("https://api.github.com/repos/Techpriest67/Qillqay/releases?per_page=20",
-            {credentials:"omit", cache:"no-store", signal:cancel.signal});
+        const response = await fetch("https://api.github.com/repositories/1509413978/releases?per_page=20",
+            {credentials:"omit", redirect:"error", cache:"no-store", signal:cancel.signal});
         const file = response.ok && newest(await response.json());
         if (!file) throw new Error("No public build");
         status.textContent = es ? "Si la descarga no empieza, pulsa el enlace." : "If the download does not start, use the link below.";

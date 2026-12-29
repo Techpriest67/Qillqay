@@ -2343,16 +2343,26 @@ int validate(){
             VERIFY(rank(L"0.10.0")>rank(L"0.9.99") && rank(L"1.0.0")>rank(L"0.99999.99999"));
             for(auto invalid:{L"",L"1",L"0.01.2",L"2.3",L"0.25.0-rc1",L"X.Y.Z",L"1.2.3/",L"0.123456.0",L"1.2.3.4"})
                 VERIFY(!rank(invalid));
-            auto row=[](wstring v,wstring suffix,bool draft=false){
-                wstring url=updates::downloads+v+L"/Qillqay-"+v+suffix;
-                return L"{\"tag_name\":\"v"+v+L"\",\"draft\":"+(draft?L"true":L"false")+
+            auto row=[](wstring v,wstring suffix,bool draft=false,wstring owner=L"OriginalOwner"){
+                wstring base=L"https://github.com/"+owner+L"/Qillqay/releases/";
+                wstring url=base+L"download/v"+v+L"/Qillqay-"+v+suffix;
+                return L"{\"html_url\":\""+base+L"tag/v"+v+L"\",\"tag_name\":\"v"+v+L"\",\"draft\":"+(draft?L"true":L"false")+
                     L",\"prerelease\":true,\"published_at\":\"2026-01-01\",\"assets\":[{\"size\":500,\"state\":\"uploaded\",\"browser_download_url\":\""+url+L"\"}]}";
             };
             auto old=row(L"0.9.9",L"-Setup-x64.exe"), previewRow=row(L"0.10.0",L"-Setup-x64.exe");
             auto zip=row(L"0.10.0",L"-windows-x64.zip"),draft=row(L"1.0.0",L"-Setup-x64.exe",true);
             auto r=newest(L"["+draft+L","+previewRow+L","+old+L"]");
             VERIFY(r.number==rank(L"0.10.0") && !r.zip && r.preview);
-            VERIFY(r.url()==L"https://github.com/Techpriest67/Qillqay/releases/download/v0.10.0/Qillqay-0.10.0-Setup-x64.exe");
+            VERIFY(r.url()==L"https://github.com/OriginalOwner/Qillqay/releases/download/v0.10.0/Qillqay-0.10.0-Setup-x64.exe");
+            auto renamed=row(L"0.11.0",L"-Setup-x64.exe",false,L"New-owner2");
+            VERIFY(newest(L"["+old+L","+renamed+L"]").url()==L"https://github.com/New-owner2/Qillqay/releases/download/v0.11.0/Qillqay-0.11.0-Setup-x64.exe");
+            auto mismatch=renamed;
+            mismatch.replace(mismatch.rfind(L"New-owner2"),10,L"OriginalOwner");
+            VERIFY(!newest(L"["+mismatch+L"]"));
+            mismatch=renamed;mismatch.replace(mismatch.find(L"tag/v0.11.0"),11,L"tag/v0.12.0");
+            VERIFY(!newest(L"["+mismatch+L"]"));
+            for(auto owner:{L"",L"other/owner",L"user@host",L"-x",L"x--y",L"x-"})
+                VERIFY(!newest(L"["+row(L"1.0.0",L"-Setup-x64.exe",false,owner)+L"]"));
             r=newest(L"["+old+L","+zip+L"]");VERIFY(r.zip && r.number==rank(L"0.10.0"));
             auto merged=zip.substr(0,zip.size()-2)+L","+previewRow.substr(previewRow.find(L"[")+1);
             r=newest(L"["+merged+L"]");VERIFY(r && !r.zip);
@@ -2371,7 +2381,7 @@ int validate(){
             VERIFY(!updates::assetPath(L"http://release-assets.githubusercontent.com/a") &&
                    !updates::assetPath(L"https://release-assets.githubusercontent.com.example.org/a") &&
                    !updates::assetPath(L"https://release-assets.githubusercontent.com@elsewhere.com/a"));
-            previewRow.replace(previewRow.find(L"github.com"),10,L"example.org");
+            previewRow.replace(previewRow.rfind(L"github.com"),10,L"example.org");
             VERIFY(!newest(L"["+draft+L","+previewRow+L"]") && !newest(L"bad JSON") && !newest(L"{}"));
             auto blocked=old;blocked.replace(blocked.find(L"uploaded"),8,L"pending");
             VERIFY(!newest(L"["+blocked+L"]") && !newest(L"[]"));
