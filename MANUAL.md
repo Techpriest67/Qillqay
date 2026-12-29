@@ -6,7 +6,7 @@ Qillqay edits Markdown files on Windows 10 and 11 x64. It works offline, stores 
 
 ## Install and start writing
 
-Download the Windows x64 ZIP and SHA256SUMS.txt from [Releases](https://github.com/Techpriest67/Qillqay/releases). Use PowerShell’s `Get-FileHash` on the ZIP and compare the result with its entry. The 0.27.10 preview is experimental and unsigned. If Windows blocks the program, keep the warning and wait for the issue to be resolved.
+Download the Windows x64 ZIP and SHA256SUMS.txt from [Releases](https://github.com/Techpriest776/Qillqay/releases). Use PowerShell’s `Get-FileHash` on the ZIP and compare the result with its entry. The 0.27.10 preview is experimental and unsigned. If Windows blocks the program, keep the warning and wait for the issue to be resolved.
 
 Extract the ZIP, open **Instalar Qillqay.exe** and choose a language. Installing for all users requires administrator rights. The desktop shortcut and launch options are optional. Run the installer again to repair or uninstall. Uninstalling leaves your documents, images and preferences intact. In Windows Settings, choose Qillqay as the default app for `.md` and `.markdown` if you prefer.
 
@@ -88,7 +88,7 @@ The Chanka glossary includes individual words from Wilfredo Ardito Vega, *Manual
 
 ### Plugins
 
-Only load trusted x64 plugins. They execute with your Windows permissions and can access files and the network. The editor does not load them automatically at startup. See the [plugin guide](https://github.com/Techpriest67/Qillqay/blob/main/Fuente/PLUGINS.md).
+Only load trusted x64 plugins. They execute with your Windows permissions and can access files and the network. The editor does not load them automatically at startup. See the [plugin guide](https://github.com/Techpriest776/Qillqay/blob/main/Fuente/PLUGINS.md).
 
 ## PDF export
 

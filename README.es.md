@@ -2,22 +2,22 @@
 
 [English](README.md) · **Español**
 
-[![Windows x64](https://github.com/Techpriest67/Qillqay/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/Techpriest67/Qillqay/actions/workflows/windows.yml)
+[![Windows x64](https://github.com/Techpriest776/Qillqay/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/Techpriest776/Qillqay/actions/workflows/windows.yml)
 [Licencia MIT](LICENSE)
 
-## [Descargar la última versión para Windows x64](https://techpriest67.github.io/Qillqay/)
+## [Descargar la última versión para Windows x64](https://techpriest776.github.io/Qillqay/)
 
-Incluye versiones preliminares. El instalador actual no tiene firma digital. [ZIP y sumas SHA-256](https://github.com/Techpriest67/Qillqay/releases)
+Incluye versiones preliminares. El instalador actual no tiene firma digital. [ZIP y sumas SHA-256](https://github.com/Techpriest776/Qillqay/releases)
 
 Editor Markdown para Windows 10 y 11 x64. Escribe en una vista visual, edita el texto Markdown o abre la misma nota en dos paneles independientes. Funciona sin conexión, sin cuentas y sin telemetría.
 
 ![Barra de Qillqay con pestañas, formato y controles de vista](Fuente/vista.png)
 
-[Todas las versiones](https://github.com/Techpriest67/Qillqay/releases) · [Manual](LEEME.txt) · [Plugins](Fuente/PLUGINS.md#plugins-de-qillqay) · [Code signing policy](SIGNING.md)
+[Todas las versiones](https://github.com/Techpriest776/Qillqay/releases) · [Manual](LEEME.txt) · [Plugins](Fuente/PLUGINS.md#plugins-de-qillqay) · [Code signing policy](SIGNING.md)
 
 ## Actualiza a la 0.27.10
 
-Instala la **0.27.10** antes del cambio de usuario de GitHub desde **Ayuda → Buscar actualizaciones en GitHub**. Qillqay seguirá encontrando las versiones por el identificador del repositorio. Si una versión anterior deja de encontrar actualizaciones, ejecuta una vez el [instalador de Windows](https://github.com/Techpriest67/Qillqay/releases).
+**Si tienes la 0.27.9 o una versión anterior**, guarda tu trabajo, cierra Qillqay y ejecuta una vez el [instalador de Windows](https://techpriest776.github.io/Qillqay/). La cuenta de GitHub cambió de nombre. Desde la **0.27.10**, Qillqay encuentra las actualizaciones por el identificador del repositorio aunque cambie el usuario.
 
 ## Modo guion
 
@@ -36,7 +36,7 @@ Al aceptar una actualización, Qillqay descarga el instalador y verifica su tama
 
 ## Primeros pasos
 
-1. Descarga el [instalador](https://techpriest67.github.io/Qillqay/). Para verificarlo, compara su SHA-256 con la línea de `Instalar Qillqay.exe` en [la versión correspondiente](https://github.com/Techpriest67/Qillqay/releases).
+1. Descarga el [instalador](https://techpriest776.github.io/Qillqay/). Para verificarlo, compara su SHA-256 con la línea de `Instalar Qillqay.exe` en [la versión correspondiente](https://github.com/Techpriest776/Qillqay/releases).
 2. Guarda tu trabajo, cierra Qillqay y abre el archivo descargado. Elige el idioma y confirma la instalación para todos los usuarios. Necesitarás permisos de administrador.
 3. Pulsa **Ctrl+N** para escribir en Visual, **Ctrl+O** para abrir un archivo y **F1** para consultar la ayuda. **Ctrl+F1** muestra los atajos de Markdown.
 

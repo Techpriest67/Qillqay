@@ -2,22 +2,22 @@
 
 **English** · [Español](README.es.md)
 
-[![Windows x64](https://github.com/Techpriest67/Qillqay/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/Techpriest67/Qillqay/actions/workflows/windows.yml)
+[![Windows x64](https://github.com/Techpriest776/Qillqay/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/Techpriest776/Qillqay/actions/workflows/windows.yml)
 [MIT license](LICENSE)
 
-## [Download the latest version for Windows x64](https://techpriest67.github.io/Qillqay/)
+## [Download the latest version for Windows x64](https://techpriest776.github.io/Qillqay/)
 
-Includes previews. The current installer is unsigned. [ZIP and SHA-256 checksums](https://github.com/Techpriest67/Qillqay/releases)
+Includes previews. The current installer is unsigned. [ZIP and SHA-256 checksums](https://github.com/Techpriest776/Qillqay/releases)
 
 Qillqay is a lightweight Markdown editor for Windows 10 and 11 x64. Write visually, edit raw Markdown or open two views side by side. Your notes stay in local text files. No account, telemetry or internet connection is required.
 
 ![Qillqay toolbar with tabs, formatting controls and view options](Fuente/vista.png)
 
-[All releases](https://github.com/Techpriest67/Qillqay/releases) · [User guide](MANUAL.md) · [Plugin API](Fuente/PLUGINS.md) · [Code signing policy](SIGNING.md)
+[All releases](https://github.com/Techpriest776/Qillqay/releases) · [User guide](MANUAL.md) · [Plugin API](Fuente/PLUGINS.md) · [Code signing policy](SIGNING.md)
 
 ## Update to 0.27.10
 
-Install **0.27.10** before the GitHub account is renamed. Choose **Help → Check for updates on GitHub**. Qillqay will keep finding releases by repository ID after the move. If an older version can no longer find updates, run the [Windows installer](https://github.com/Techpriest67/Qillqay/releases) once.
+**On 0.27.9 or earlier?** Save your work, close Qillqay and run the [Windows installer](https://techpriest776.github.io/Qillqay/) once. The GitHub account has been renamed. Starting with **0.27.10**, Qillqay finds updates by repository ID even if the account name changes.
 
 ## Script mode
 
@@ -36,7 +36,7 @@ When you accept an update, Qillqay downloads the installer, checks its size, SHA
 
 ## Get started
 
-1. Download the [installer](https://techpriest67.github.io/Qillqay/). To verify it, compare its SHA-256 with the `Instalar Qillqay.exe` entry in the [matching release](https://github.com/Techpriest67/Qillqay/releases).
+1. Download the [installer](https://techpriest776.github.io/Qillqay/). To verify it, compare its SHA-256 with the `Instalar Qillqay.exe` entry in the [matching release](https://github.com/Techpriest776/Qillqay/releases).
 2. Save your work, close Qillqay and open the downloaded file. Choose English, Spanish or Quechua and confirm installation for all users. Administrator permission is required.
 3. Press **Ctrl+N** for a new visual tab, **Ctrl+O** to open a file, **F1** for help or **Ctrl+F1** for the Markdown reference.
 

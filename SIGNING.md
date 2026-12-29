@@ -6,9 +6,9 @@
 
 ## Roles and review
 
-- **Author and repository owner** — [Techpriest67](https://github.com/Techpriest67).
-- **Reviewer** — [Techpriest67](https://github.com/Techpriest67) reviews external contributions and their test results before merging.
-- **Proposed release approver** — [Techpriest67](https://github.com/Techpriest67) will review and manually approve each signing request once signing is available.
+- **Author and repository owner** — [Techpriest776](https://github.com/Techpriest776).
+- **Reviewer** — [Techpriest776](https://github.com/Techpriest776) reviews external contributions and their test results before merging.
+- **Proposed release approver** — [Techpriest776](https://github.com/Techpriest776) will review and manually approve each signing request once signing is available.
 
 Team members must use multi-factor authentication on GitHub and SignPath. External contributions are built and tested without access to signing secrets.
 
@@ -48,9 +48,9 @@ Qillqay stores documents and settings locally. There is no telemetry. While runn
 
 ## Responsabilidades
 
-- **Autor y responsable del repositorio** — [Techpriest67](https://github.com/Techpriest67).
-- **Revisión de contribuciones externas** — [Techpriest67](https://github.com/Techpriest67) revisa los cambios y los resultados de las pruebas antes de integrarlos.
-- **Aprobación de firma** — [Techpriest67](https://github.com/Techpriest67) es el responsable previsto para revisar y aprobar manualmente cada solicitud al habilitar el servicio.
+- **Autor y responsable del repositorio** — [Techpriest776](https://github.com/Techpriest776).
+- **Revisión de contribuciones externas** — [Techpriest776](https://github.com/Techpriest776) revisa los cambios y los resultados de las pruebas antes de integrarlos.
+- **Aprobación de firma** — [Techpriest776](https://github.com/Techpriest776) es el responsable previsto para revisar y aprobar manualmente cada solicitud al habilitar el servicio.
 
 Las personas con permisos de firma deben usar autenticación multifactor en GitHub y SignPath. Las contribuciones externas solo ejecutan pruebas y compilaciones sin secretos de firma.
 
