@@ -1,4 +1,4 @@
-Qillqay 0.27.8
+Qillqay 0.27.9
 Editor Markdown local para Windows 10 y 11 de 64 bits (x64)
 
 ACTUALIZACIONES
@@ -34,6 +34,9 @@ Ctrl+F1 abre la guía rápida con ejemplos de formato y atajos.
 Ctrl+H aplica título 2, luego título 3 y finalmente párrafo. Para
 buscar y reemplazar usa Ctrl+F. Ctrl+Mayús+H aplica ==resaltado==.
 Otros editores Markdown pueden mostrar los signos de esta extensión.
+Haz clic derecho en el texto para deshacer, rehacer, cortar, copiar,
+pegar, seleccionar todo o buscar. En Lectura puedes copiar, seleccionar
+todo y buscar.
 
 IDIOMA
 ☰ > Idioma > Español, English o Runasimi · Quechua.
@@ -107,6 +110,7 @@ Español     [ficha]       [nota]       [revisión]
 English     [profile]     [note]       [rev]
 Runasimi    [runamanta]   [yuyarina]   [qhawapay]
 
+Las etiquetas se muestran tal como las escribes, en cualquier idioma.
 Los comentarios con // quedan en el .md y se omiten del PDF.
 La flecha de Modo guion muestra las escenas, los personajes y los tiempos.
 

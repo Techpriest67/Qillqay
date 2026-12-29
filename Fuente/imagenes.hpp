@@ -164,8 +164,14 @@ inline bool fromBytes(IWICImagingFactory* factory,const std::string& data,Compre
            SUCCEEDED(decoder->GetFrame(0,&frame)) && compress(factory,frame.Get(),mode,output,&data);
 }
 enum class Paste {Text,Image,Failed};
+inline UINT pngFormat(){static const UINT id=RegisterClipboardFormatW(L"PNG");return id;}
+inline UINT pngMimeFormat(){static const UINT id=RegisterClipboardFormatW(L"image/png");return id;}
+inline bool canPaste(){
+    return IsClipboardFormatAvailable(CF_UNICODETEXT) || IsClipboardFormatAvailable(CF_BITMAP) ||
+        IsClipboardFormatAvailable(CF_HDROP) || IsClipboardFormatAvailable(pngFormat()) || IsClipboardFormatAvailable(pngMimeFormat());
+}
 inline Paste clipboard(HWND w,std::string& bytes,Compression mode){
-    static const UINT png=RegisterClipboardFormatW(L"PNG"),mime=RegisterClipboardFormatW(L"image/png");
+    const UINT png=pngFormat(),mime=pngMimeFormat();
     if(!IsClipboardFormatAvailable(CF_HDROP) && !IsClipboardFormatAvailable(png) && !IsClipboardFormatAvailable(mime) &&
        (IsClipboardFormatAvailable(CF_UNICODETEXT) || !IsClipboardFormatAvailable(CF_BITMAP)))return Paste::Text;
     ComPtr<IWICImagingFactory> factory;

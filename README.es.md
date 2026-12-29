@@ -15,7 +15,13 @@ Editor Markdown para Windows 10 y 11 x64. Escribe en una vista visual, edita el 
 
 [Todas las versiones](https://github.com/Techpriest67/Qillqay/releases) · [Manual](LEEME.txt) · [Plugins](Fuente/PLUGINS.md#plugins-de-qillqay) · [Code signing policy](SIGNING.md)
 
-## Novedades de la versión 0.27.8 · Modo guion
+## Novedades de la versión 0.27.9
+
+- Los comentarios de guion conservan etiquetas como `[rev]` tal como las escribes, en cualquier idioma.
+- Haz clic derecho en el texto para editar, copiar, seleccionar o buscar. En Lectura solo aparecen acciones que conservan el documento intacto.
+- El instalador ofrece **Actualizar** para versiones anteriores y **Reparar** para la misma versión. El botón muestra el texto completo en los tres idiomas.
+
+## Modo guion
 
 Pulsa **Alt+G** para escribir un guion en un archivo `.md`. Usa `#` para el título, `##` para una escena y `###` para un personaje. Pulsa **Enter** después del nombre para escribir el diálogo. **Ctrl+F1** abre la guía rápida.
 

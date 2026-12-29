@@ -580,7 +580,7 @@ void paintPane(HWND w,Document& file,Mode kind,Range sel,POINT scroll,Projection
         p=Projection{};
         fill(w,file.raw,false,true,sel,scroll,ensure,p,file,false);
     }else{
-        p.parse(file.raw,kind==Visual?sel:Range{-1,-1},uiLanguage,cfg.scriptWords);
+        p.parse(file.raw,kind==Visual?sel:Range{-1,-1},cfg.scriptWords);
         Range visible{p.visible(sel.a),p.visible(sel.b)};
         fill(w,p.text,true,true,visible,scroll,ensure,p,file,kind==Reader);
     }
@@ -697,12 +697,12 @@ void render(bool refresh,bool ensure,bool switching){
     }
     if(!switching)displayed={};
     if(d.mode==Visual){
-        projection.parse(d.raw,d.sel,uiLanguage,cfg.scriptWords);
+        projection.parse(d.raw,d.sel,cfg.scriptWords);
         displayed.clean=displayed.source=false;
     }else if(d.mode==Source){
         if(!displayed.clean)projection=Projection{};
     }else if(!displayed.clean){
-        projection.parse(d.raw,{-1,-1},uiLanguage,cfg.scriptWords);displayed.clean=true;
+        projection.parse(d.raw,{-1,-1},cfg.scriptWords);displayed.clean=true;
     }
     Range v{projection.visible(d.sel.a),projection.visible(d.sel.b)};
     if(d.mode==Visual)fill(editor,projection.text,true,true,v,d.scroll,ensure,projection,d,false);
@@ -781,7 +781,7 @@ void syncLive(UINT key=0){
         return;
     }
     Projection next;
-    next.parse(d.raw,sel,uiLanguage,cfg.scriptWords);
+    next.parse(d.raw,sel,cfg.scriptWords);
     if(next.text==projection.text){projection=std::move(next);return;}
     if(was.a<now.a)std::swap(was,now);
     // Merely exposing Markdown on a heading leaves unrelated tables intact.
@@ -886,7 +886,7 @@ void afterEdit(){
         bool patched=incremental && projection.patchLine(d.raw,row,d.sel);
         if(!patched){
             if(local || wrap){render(true,true);return;}
-            projection.parse(d.raw,d.sel,uiLanguage,cfg.scriptWords);
+            projection.parse(d.raw,d.sel,cfg.scriptWords);
         }
         if((!local && now!=projection.text) || (local && total!=length(projection.text))){
             render(true,true);return;
@@ -1002,7 +1002,7 @@ void togglePanes(){
             bool cached=sidePane.mode==Reader && displayed.reusable();
             if(cached){
                 if(d.mode==Source && displayed.clean)sidePane.view=std::move(projection);
-                else sidePane.view.parse(d.raw,{-1,-1},uiLanguage,cfg.scriptWords);
+                else sidePane.view.parse(d.raw,{-1,-1},cfg.scriptWords);
                 auto& p=sidePane.view;
                 restorePane(preview,{p.visible(d.sel.a),p.visible(d.sel.b)},d.scroll,false);
             }
@@ -1737,6 +1737,10 @@ void item(HMENU m,int id,LPCWSTR label,bool checked=false,bool enabled=true){
     AppendMenuW(m,MF_STRING|(checked?MF_CHECKED:0)|(enabled?0:MF_GRAYED),id,label);
 }
 void divider(HMENU m){AppendMenuW(m,MF_SEPARATOR,0,nullptr);}
+void historyItems(HMENU m){
+    item(m,Undo,tx(L"Deshacer\tCtrl+Z",L"Undo\tCtrl+Z",L"Kutichiy\tCtrl+Z"),false,!doc().history.undo.empty());
+    item(m,Redo,tx(L"Rehacer\tCtrl+Y",L"Redo\tCtrl+Y",L"Yapamuy\tCtrl+Y"),false,!doc().history.redo.empty());
+}
 void submenu(HMENU m,HMENU sub,LPCWSTR name){AppendMenuW(m,MF_POPUP,reinterpret_cast<UINT_PTR>(sub),name);}
 HMENU formats(){
     HMENU m=menu();
@@ -1998,8 +2002,7 @@ void showMenu(int id){
         item(m,SaveAs,tx(L"Guardar como…\tCtrl+Mayús+S",L"Save as…\tCtrl+Shift+S",L"Huk sutiyuqta waqaychay…\tCtrl+Shift+S"));
         item(m,SavePortable,tx(L"Guardar copia con imágenes…",L"Save a copy with images…",L"Rikch’aykunawan kikinchata waqaychay…"),false,!doc().guide);
         item(m,Print,tx(L"Exportar a PDF…\tCtrl+P",L"Export PDF…\tCtrl+P",L"PDF lluqsichiy…\tCtrl+P"));divider(m);
-        item(m,Undo,tx(L"Deshacer\tCtrl+Z",L"Undo\tCtrl+Z",L"Kutichiy\tCtrl+Z"),false,!doc().history.undo.empty());
-        item(m,Redo,tx(L"Rehacer\tCtrl+Y",L"Redo\tCtrl+Y",L"Yapamuy\tCtrl+Y"),false,!doc().history.redo.empty());
+        historyItems(m);
         item(m,Find,doc().mode==Reader?tx(L"Buscar\tCtrl+F",L"Find\tCtrl+F",L"Maskay\tCtrl+F"):tx(L"Buscar y reemplazar\tCtrl+F",L"Find and replace\tCtrl+F",L"Maskay, tikray\tCtrl+F"));
         if(doc().mode!=Reader)submenu(m,formats(),tx(L"Formato e inserción",L"Format and insert",L"Sumachay, yapay"));
         divider(m);
@@ -2745,6 +2748,55 @@ bool paneWheel(WPARAM wp,LPARAM lp){
     return true;
 }
 #include "enlaces.hpp"
+namespace textMenu {
+HMENU build(HWND w){
+    HMENU m=menu();
+    const bool edit=editable(w);
+    int total=0;
+    const bool selected=!selection(w,&total).empty();
+    if(edit){
+        historyItems(m);divider(m);
+        item(m,WM_CUT,tx(L"Cortar\tCtrl+X",L"Cut\tCtrl+X",L"Kuchuy\tCtrl+X"),false,selected);
+    }
+    item(m,WM_COPY,tx(L"Copiar\tCtrl+C",L"Copy\tCtrl+C",L"Kikinchay\tCtrl+C"),false,selected);
+    if(edit)item(m,WM_PASTE,tx(L"Pegar\tCtrl+V",L"Paste\tCtrl+V",L"K’askachiy\tCtrl+V"),false,images::canPaste());
+    divider(m);
+    item(m,SelectAll,tx(L"Seleccionar todo\tCtrl+A",L"Select all\tCtrl+A",L"Llapanta akllay\tCtrl+A"),false,total>0);
+    item(m,Find,tx(L"Buscar\tCtrl+F",L"Find\tCtrl+F",L"Maskay\tCtrl+F"));
+    return m;
+}
+void run(HWND w,int id){
+    if(!id || busy || composing || active<0 || w!=surface())return;
+    switch(id){
+    case WM_COPY:send(w,WM_COPY);break;
+    case WM_CUT:case WM_PASTE:if(editable(w))send(w,id);break;
+    case Undo:case Redo:case SelectAll:case Find:action(id);break;
+    }
+}
+void show(HWND w,POINT point,bool keyboard){
+    if(!ready || composing || w!=surface())return;
+    SetFocus(w);
+    auto selected=selection(w);
+    if(keyboard){
+        send(w,EM_POSFROMCHAR,reinterpret_cast<WPARAM>(&point),selected.a);
+        RECT bounds{};GetClientRect(w,&bounds);
+        point.x=clamp(point.x,0L,bounds.right);
+        point.y=clamp(point.y+px(20),0L,bounds.bottom);
+    }else{
+        POINTL pos{point.x,point.y};
+        int i=int(ptr(w,EM_CHARFROMPOS,0,&pos));
+        if(i>=0 && (selected.empty() || i<selected.a || i>selected.b)){
+            selectRange(w,{i,i});syncLive();
+        }
+    }
+    doc().history.grouping=false;
+    ClientToScreen(w,&point);
+    auto m=build(w);
+    int id=TrackPopupMenu(m,TPM_RETURNCMD|TPM_RIGHTBUTTON,point.x,point.y,0,win,nullptr);
+    DestroyMenu(m);
+    run(w,id);
+}
+}
 LRESULT CALLBACK editProc(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR,DWORD_PTR){
     if(msg==EM_SETRECTNP || msg==EM_SETRECT)tablas::layoutFor(w).layoutPending=true;
     if(!busy && active>=0 && !pictures::drag.pane){
@@ -2800,6 +2852,15 @@ LRESULT CALLBACK editProc(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR,DWORD_PTR
                     selectRange(w,{i,i});ReleaseCapture();tablas::show();return 0;
                 }
             }
+        }
+        // Preserve a selection under the pointer. Images and tables get
+        // first refusal above, before the ordinary text commands.
+        if(msg==WM_RBUTTONDOWN){SetFocus(w);return 0;}
+        if(msg==WM_RBUTTONUP || msg==WM_CONTEXTMENU){
+            POINT pt{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
+            bool keyboard=msg==WM_CONTEXTMENU && lp==-1;
+            if(msg==WM_CONTEXTMENU && !keyboard)ScreenToClient(w,&pt);
+            textMenu::show(w,pt,keyboard);return 0;
         }
         if(msg==WM_LBUTTONDOWN){
             if(pending)invalidateButton(pending);pending=0;doc().history.grouping=false;

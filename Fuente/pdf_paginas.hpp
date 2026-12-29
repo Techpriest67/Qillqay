@@ -21,7 +21,7 @@ struct Content {
     std::map<wstring,std::shared_ptr<const Picture>> photos;
     bool prepare(const Document& file,const ScriptWords& words=defaultWords){
         if(loaded)return !data.text.empty();
-        data.parse(file.raw,{-1,-1},-1,words);
+        data.parse(file.raw,{-1,-1},words);
         script::Plan plan(file.raw,words);
         scriptMode=plan.enabled;
         if(scriptMode)for(auto& row:plan.rows)roles[data.visible(row.a)]=row.role;

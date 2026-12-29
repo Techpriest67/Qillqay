@@ -106,8 +106,8 @@ inline ScriptMark scriptMark(View s){
     }
     return {false,start,start};
 }
-// Script commands work independently of the language used to write them.
-// Only their display and newly generated examples depend on the UI locale.
+// Recognize tags in any supported language. Only generate localized labels
+// for new content, never for comments already in a document.
 enum class CommentType { None, Note, Revision, Profile, Target, Alternate };
 struct CommentTag {
     CommentType type;
@@ -392,7 +392,7 @@ struct Projection {
             marker({f.raw.a,f.inside.a});marker({f.inside.b,f.raw.b});
         }
     }
-    void parse(View s,Range sel={-1,-1},int language=-1,const ScriptWords& commands=defaultWords){
+    void parse(View s,Range sel={-1,-1},const ScriptWords& commands=defaultWords){
         focus=sel;live=activeLines(s,sel);extraWords=0;wordCount=-1;imageColumn=0;
         size=length(s);text.clear();source.clear();spans.clear();
         auto script=scriptMark(s);
@@ -412,21 +412,13 @@ struct Projection {
                 plain(s,a,b);
                 spans.push_back({{start,length(text)},{a,b},{a,b},marker?Fence:CodeBlock});
             }else if(auto comment=script.present && a>=script.end?scriptComment(line,commands):ScriptComment{};comment){
-                // Active lines expose the original tag for lossless edits. In the
-                // rendered label, map both brackets to the source brackets, even
-                // when the translation is longer than the original.
+                // Collapse only the comment prefix. Keep the tag and its source
+                // offsets verbatim, including when the caret leaves this line.
                 auto first=spans.size();
-                bool editing=a>=live.a && a<=live.b;
                 int from=a+comment.shown;
-                if(!editing && language>=0 && comment.tagEnd){
-                    View label=commentLabel(comment.type,language,commands);
-                    int end=a+comment.tagEnd;
-                    for(int j=0;j<length(label);++j)
-                        put(label[j],from+j*(end-from-1)/(length(label)-1));
-                    plain(s,end,b);
-                }else plain(s,from==b?a:from,b);
+                plain(s,from==b?a:from,b);
                 spans.push_back({{start,length(text)},{a,b},{from,b},Quote});
-                if(editing)expose(s,a,b,start,first);
+                if(a>=live.a && a<=live.b)expose(s,a,b,start,first);
             }else if(line==L"---" || line==L"***"){
                 plain(s,a,b);
                 spans.push_back({{start,length(text)},{a,b},{a,b},Divider});

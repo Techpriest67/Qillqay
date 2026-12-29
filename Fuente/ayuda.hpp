@@ -51,7 +51,7 @@ inline std::wstring manual(const md::ScriptWords& words=md::defaultWords){
     row(L"☰",L"En Preferencias configura el autoguardado y cómo abrir archivos desde Windows.",L"Preferences controls autosave and how files open from Windows.",L"Akllanakunapi kikillan waqaychayta, Windowsmanta kichayta akllay.");
     row(L"",L"Usa **Guardar copia con imágenes** para compartir un solo archivo.",L"Use **Save copy with images** to share one file.",L"Rikch’ayniyuq kikinchata waqaychay.");
     title(L"Edición y vistas",L"Editing and views",L"Tikray, qhaway");
-    row(L"Ctrl+A / X / C / V",L"Seleccionar todo, cortar, copiar o pegar.",L"Select all, cut, copy or paste.",L"Llapanta akllay, kuchuy, kikinchay, k’askachiy.");
+    row(L"Ctrl+A / X / C / V",L"Seleccionar todo, cortar, copiar o pegar. También con clic derecho.",L"Select all, cut, copy or paste. You can also right-click text.",L"Llapanta akllay, kuchuy, kikinchay, k’askachiy. Paña ñit’iywanpas.");
     row(L"Ctrl+Z / Ctrl+Y",L"Deshacer o rehacer. **Ctrl+Shift+Z** también rehace.",L"Undo or redo. **Ctrl+Shift+Z** also redoes.",L"Kutichiy. **Ctrl+Shift+Z** Yapamanta ruway.");
     row(L"Ctrl+F / F3",L"Buscar y reemplazar o ir a la próxima coincidencia.",L"Find and replace or skip to next match.",L"Maskay, tikray utaq qatiqman riy.");
     row(L"Ctrl+Shift+1, 2, 4",L"Visual, Fuente o Lectura. En Visual, pulsa el texto con formato para ver sus marcas.",L"Visual, Raw or Read. Click formatted text in Visual to see its markup.",L"Rikuy, Kikin qillqa, Ñawiriy. Rikuypi sumachasqa qillqata ñit’iy.");

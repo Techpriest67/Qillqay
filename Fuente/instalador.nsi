@@ -4,7 +4,7 @@
 !include "nsDialogs.nsh"
 !include "FileFunc.nsh"
 !include "WordFunc.nsh"
-!define VER "0.27.8"
+!define VER "0.27.9"
 Name "Qillqay"
 Caption "Qillqay ${VER}"
 UninstallCaption "Qillqay ${VER}"
@@ -60,12 +60,10 @@ Var version
 Var newer
 Var choice
 Var combo
-Var action1
-Var action2
-Var action3
-Var note1
-Var note2
-Var note3
+Var primaryAction
+Var removeAction
+Var primaryNote
+Var removeNote
 Var intro
 Var optDesktop
 Var optLaunch
@@ -165,10 +163,20 @@ Function .onInit
             Abort
         ${EndIf}
     ${EndIf}
+    ${If} $newer == 1
+        ${loc} $0 "Ya hay una versión más reciente. Usa su instalador." "A newer version is installed. Use its installer." "Musuq Qillqay churasqaña. Chaypa churananta llamk’achiy."
+        MessageBox MB_ICONSTOP "$0" /SD IDOK
+        SetErrorLevel 4
+        Abort
+    ${EndIf}
     ClearErrors
     ${GetOptions} $0 "/REPAIR" $1
     ${IfNot} ${Errors}
-        StrCpy $operation repair
+    ${AndIf} $version != "${VER}"
+        ; A silent repair must never install a different version.
+        IfSilent 0 +3
+        SetErrorLevel 3
+        Abort
     ${EndIf}
     ClearErrors
     ${GetOptions} $0 "/UNINSTALL" $1
@@ -195,41 +203,50 @@ Function options
     ${NSD_OnChange} $combo changed
     ${NSD_CreateLabel} 0 18u 100% 12u ""
     Pop $intro
-    ${NSD_CreateRadioButton} 0 30u 100% 12u ""
-    Pop $action1
-    ${NSD_CreateLabel} 12u 42u 94% 11u ""
-    Pop $note1
-    ${NSD_CreateRadioButton} 0 54u 100% 12u ""
-    Pop $action2
-    ${NSD_CreateLabel} 12u 66u 94% 11u ""
-    Pop $note2
-    ${NSD_CreateRadioButton} 0 78u 100% 12u ""
-    Pop $action3
-    ${NSD_CreateLabel} 12u 90u 94% 11u ""
-    Pop $note3
+    ${NSD_CreateRadioButton} 0 35u 100% 12u ""
+    Pop $primaryAction
+    ${NSD_CreateLabel} 12u 48u 94% 12u ""
+    Pop $primaryNote
+    ${NSD_CreateRadioButton} 0 66u 100% 12u ""
+    Pop $removeAction
+    ${NSD_CreateLabel} 12u 79u 94% 12u ""
+    Pop $removeNote
     ${NSD_CreateCheckbox} 0 103u 100% 11u ""
     Pop $optDesktop
     ${NSD_CreateCheckbox} 0 116u 100% 11u ""
     Pop $optLaunch
     ${NSD_SetState} $optDesktop $createDesktop
     ${NSD_SetState} $optLaunch $launch
-    ${NSD_OnClick} $action1 changed
-    ${NSD_OnClick} $action2 changed
-    ${NSD_OnClick} $action3 changed
+    ${NSD_OnClick} $primaryAction changed
+    ${NSD_OnClick} $removeAction changed
     GetDlgItem $choice $HWNDPARENT 1
-    ${If} $present == 0
-        EnableWindow $action2 0
-        EnableWindow $action3 0
-        StrCpy $operation install
-    ${ElseIf} $version == "${VER}"
-        EnableWindow $action1 0
+    ; Give localized labels extra room without moving the right edge.
+    ; Use the size Windows already scaled for the dialog font and DPI.
+    System::Alloc 16
+    Pop $5
+    ${If} $5 != 0
+        System::Call 'user32::GetWindowRect(p $choice, p r5) i .r6'
+        ${If} $6 != 0
+            System::Call 'user32::MapWindowPoints(p 0, p $HWNDPARENT, p r5, i 2)'
+            System::Call '*$5(i .r0, i .r1, i .r2, i .r3)'
+            IntOp $2 $2 - $0
+            IntOp $3 $3 - $1
+            IntOp $4 $2 / 2
+            IntOp $0 $0 - $4
+            IntOp $2 $2 + $4
+            System::Call 'user32::SetWindowPos(p $choice, p 0, i r0, i r1, i r2, i r3, i 0x14)'
+        ${EndIf}
+        System::Free $5
     ${EndIf}
-    ${If} $operation == repair
-        ${NSD_Check} $action2
-    ${ElseIf} $operation == remove
-        ${NSD_Check} $action3
+    ${If} $present == 0
+        EnableWindow $removeAction 0
+        EnableWindow $removeNote 0
+        StrCpy $operation install
+    ${EndIf}
+    ${If} $operation == remove
+        ${NSD_Check} $removeAction
     ${Else}
-        ${NSD_Check} $action1
+        ${NSD_Check} $primaryAction
     ${EndIf}
     Call translate
     nsDialogs::Show
@@ -246,35 +263,31 @@ Function translate
     ${NSD_SetText} $label $0
     ${loc} $0 "El idioma elegido en la aplicación tiene prioridad." "Existing users keep the language they chose in Qillqay." "Sapa runapa akllasqan simi kikinllanpi qhipan."
     ${NSD_SetText} $intro $0
-    ${loc} $0 "Instalar" "Install" "Churay"
-    ${loc} $1 "Reparar" "Repair" "Allichay"
-    ${loc} $2 "Desinstalar" "Uninstall" "Qichuy"
-    ${If} $present == 1
-    ${AndIf} $version != "${VER}"
-        ${loc} $0 "Instalar la actualización" "Install update" "Musuqta churay"
-    ${EndIf}
-    ${NSD_SetText} $action1 $0
-    ${NSD_SetText} $action2 $1
-    ${NSD_SetText} $action3 $2
-    ${loc} $3 "Instala Qillqay ${VER} para todos los usuarios." "Install Qillqay ${VER} for all users." "Qillqay ${VER} llapa runakunapaq churay."
+    StrCpy $operation install
     ${If} $version == "${VER}"
-        ${loc} $3 "Qillqay ${VER} ya está instalado para todos los usuarios." "Qillqay ${VER} is already installed for all users." "Qillqay ${VER} llapa runakunapaq churasqaña."
+        StrCpy $operation repair
+        ${loc} $0 "Reparar" "Repair" "Allichay"
+        ${loc} $1 "Reparar Qillqay ${VER}" "Repair Qillqay ${VER}" "Qillqay ${VER} allichay"
+        ${loc} $3 "Restaura el programa, el acceso de Inicio y «Abrir con»." "Restore the app, Start shortcut and Open with entries." "Qillqayta, Qallariyta, «Kaywan kichay» nisqatapas kutichiy."
+    ${ElseIf} $version != ""
+        ${loc} $0 "Actualizar" "Update" "Musuqchay"
+        ${loc} $1 "Instalar la actualización" "Install update" "Musuqta churay"
+        ${loc} $3 "Actualiza Qillqay de $version a ${VER} para todos los usuarios." "Update Qillqay from $version to ${VER} for all users." "Qillqay $version kaqmanta ${VER} kaqman llapapaq musuqchay."
+    ${Else}
+        ${loc} $0 "Instalar" "Install" "Churay"
+        StrCpy $1 $0
+        ${loc} $3 "Instala Qillqay ${VER} para todos los usuarios." "Install Qillqay ${VER} for all users." "Qillqay ${VER} llapa runakunapaq churay."
     ${EndIf}
-    ${NSD_SetText} $note1 $3
-    ${loc} $3 "Restaura el programa, el acceso de Inicio y «Abrir con»." "Restore the app, Start shortcut and Open with entries." "Qillqayta, Qallariyta, «Kaywan kichay» nisqatapas kutichiy."
-    ${NSD_SetText} $note2 $3
+    ${NSD_SetText} $primaryAction $1
+    ${NSD_SetText} $primaryNote $3
+    ${loc} $2 "Desinstalar" "Uninstall" "Qichuy"
+    ${NSD_SetText} $removeAction $2
     ${loc} $3 "Quita la aplicación y conserva tus documentos y preferencias." "Remove the app and keep your documents and preferences." "Qillqayta qichuy. Qillqaykikuna, akllasqaykikuna qhipanku."
-    ${NSD_SetText} $note3 $3
-    ${NSD_GetState} $action3 $3
-    ${NSD_GetState} $action2 $4
+    ${NSD_SetText} $removeNote $3
+    ${NSD_GetState} $removeAction $3
     ${If} $3 == ${BST_CHECKED}
         StrCpy $operation remove
         StrCpy $0 $2
-    ${ElseIf} $4 == ${BST_CHECKED}
-        StrCpy $operation repair
-        StrCpy $0 $1
-    ${Else}
-        StrCpy $operation install
     ${EndIf}
     ${NSD_SetText} $choice $0
     ${loc} $0 "Crear un acceso directo en el escritorio" "Create a desktop shortcut" "Hamp’ara patapi utqay kichanata ruray"
@@ -374,12 +387,6 @@ FunctionEnd
 
 Section
     SetDetailsPrint none
-    ${If} $newer == 1
-        ${loc} $0 "Ya hay una versión más reciente. Usa su instalador." "A newer version is installed. Use its installer." "Musuq Qillqay churasqaña. Chaypa churananta llamk’achiy."
-        MessageBox MB_ICONSTOP "$0" /SD IDOK
-        SetErrorLevel 4
-        Abort
-    ${EndIf}
     ${If} $present == 0
     ${AndIf} $operation != install
         SetErrorLevel 3

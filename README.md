@@ -15,7 +15,13 @@ Qillqay is a lightweight Markdown editor for Windows 10 and 11 x64. Write visual
 
 [All releases](https://github.com/Techpriest67/Qillqay/releases) · [User guide](MANUAL.md) · [Plugin API](Fuente/PLUGINS.md) · [Code signing policy](SIGNING.md)
 
-## New in 0.27.8 · Script mode
+## New in 0.27.9
+
+- Script comments keep bracketed tags such as `[rev]` exactly as typed in every interface language.
+- Right-click text to edit, copy, select or search. Reading mode only shows actions that leave the document unchanged.
+- Setup offers **Update** for older versions and **Repair** for the same version. The wider button fits all three languages.
+
+## Script mode
 
 Press **Alt+G** to write a script in a regular `.md` file. Use `#` for the title, `##` for a scene and `###` for a character. Press **Enter** after a character name to write dialogue. **Ctrl+F1** opens the [script reference](MANUAL.md#script-mode) in the editor.
 

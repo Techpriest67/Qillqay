@@ -265,7 +265,7 @@ struct Board {
     wstring preview()const{
         auto scene=plan.scenes[selected];
         auto text=plan.text.substr(scene.start,scene.end-scene.start);
-        Projection clean;clean.parse(wstring(scriptTag)+L"\n"+wstring(text),{-1,-1},uiLanguage,cfg.scriptWords);
+        Projection clean;clean.parse(wstring(scriptTag)+L"\n"+wstring(text),{-1,-1},cfg.scriptWords);
         wstring result;
         for(auto c:clean.text){if(c=='\n')result+='\r';result+=c;}
         return result;

@@ -1465,6 +1465,40 @@ static int restartTest(){
     printf("In-memory restart, draft, history, image, conflict, split panes and rejected handoff OK.\n");
     return 0;
 }
+static int textMenuTests(int& tests){
+    auto disabled=[](HMENU m,UINT id){
+        UINT state=GetMenuState(m,id,MF_BYCOMMAND);
+        return state!=UINT(-1) && (state&(MF_GRAYED|MF_DISABLED));
+    };
+    action(New);
+    auto m=textMenu::build(surface());
+    VERIFY(disabled(m,Undo) && disabled(m,Redo) && disabled(m,WM_CUT) && disabled(m,WM_COPY) && disabled(m,SelectAll));
+    DestroyMenu(m);
+    replaceRange({0,0},L"abc def");
+    for(auto kind:{Visual,Source,Reader}){
+        mode(kind);auto w=surface();
+        selectRange(w,{0,3});
+        m=textMenu::build(w);
+        VERIFY(GetMenuState(m,WM_COPY,MF_BYCOMMAND)==0 && GetMenuState(m,Find,MF_BYCOMMAND)==0);
+        if(kind==Reader){
+            for(UINT id:{UINT(WM_CUT),UINT(WM_PASTE),UINT(Undo),UINT(Redo)})
+                VERIFY(GetMenuState(m,id,MF_BYCOMMAND)==UINT(-1));
+            textMenu::run(w,WM_CUT);textMenu::run(w,WM_PASTE);
+            VERIFY(richText(w)==L"abc def" && doc().raw==L"abc def");
+        }else{
+            VERIFY(GetMenuState(m,WM_CUT,MF_BYCOMMAND)==0 && GetMenuState(m,Undo,MF_BYCOMMAND)==0);
+            VERIFY(GetMenuState(m,WM_PASTE,MF_BYCOMMAND)!=UINT(-1));
+        }
+        DestroyMenu(m);
+        textMenu::run(w,SelectAll);VERIFY(selection(w).size()==7);
+    }
+    mode(Visual);
+    textMenu::run(surface(),Undo);VERIFY(doc().raw.empty());
+    textMenu::run(surface(),Redo);VERIFY(doc().raw==L"abc def");
+    textMenu::run(surface(),Undo);VERIFY(!doc().dirty);
+    action(Close);
+    return 0;
+}
 static int scriptWordTests(int& tests,bool samples){
     const wstring mark=wstring(scriptTag)+L"\n";
     VERIFY(cfg.readScriptWords()==defaultWords);
@@ -1495,11 +1529,11 @@ static int scriptWordTests(int& tests,bool samples){
                 auto label=wstring(commentLabel(role,m,*names));
                 auto raw=mark+L"// "+label+L" Test";
                 VERIFY(scriptComment(View(raw).substr(mark.size()),*names).type==role);
-                Projection view;view.parse(raw,{-1,-1},m,*names);
+                Projection view;view.parse(raw,{-1,-1},*names);
                 VERIFY(view.text==label+L" Test" && std::is_sorted(view.source.begin(),view.source.end()));
                 int pos=int(raw.find(L"Test"));
                 VERIFY(view.right(view.visible(pos))==pos);
-                view.parse(raw,{pos,pos},m,*names);
+                view.parse(raw,{pos,pos},*names);
                 VERIFY(view.text==raw.substr(mark.size()));
             }
         }
@@ -1615,48 +1649,50 @@ static int scriptTests(int& tests,bool samples){
         const wstring oldTags=tag+L"> [meta] 33 s\n> [ficha] IRENE · 2222\n> [nota] Antes\n> [rev] Cambio\n> [alt] Otra";
         script::Plan oldPlan(oldTags);
         VERIFY(oldPlan.goal==0 && oldPlan.rows[0].role==script::Note && oldPlan.cast.size()==1 && oldPlan.cast[0].card==1);
-        const wstring profileTag=tx(L"[ficha]",L"[profile]",L"[runamanta]");
-        const wstring noteTag=tx(L"[nota]",L"[note]",L"[yuyarina]");
-        const wstring revisionTag=tx(L"[revisión]",L"[rev]",L"[qhawapay]");
-        Projection oldView;oldView.parse(oldTags,{-1,-1},m);
-        VERIFY(oldView.text==L"[meta] 33 s\n"+profileTag+L" IRENE · 2222\n"+noteTag+L" Antes\n"+revisionTag+L" Cambio\n[alt] Otra");
+        Projection oldView;oldView.parse(oldTags);
+        VERIFY(oldView.text==L"[meta] 33 s\n[ficha] IRENE · 2222\n[nota] Antes\n[rev] Cambio\n[alt] Otra");
         VERIFY(std::is_sorted(oldView.source.begin(),oldView.source.end()));
         VERIFY(script::Plan(tag+L"// [time] 11 s").goal==11);
-        for(int lang:{0,1,2}){
-            for(const auto& token:commentTags){
-                auto raw=tag+L"// "+token.label[lang]+L" Test";
+        for(auto prefix:{L"//",L"// "})for(const auto& token:commentTags){
+            for(auto label:token.label){
+                auto raw=tag+prefix+label+L" Test";
                 auto original=raw.substr(tag.size());
                 VERIFY(scriptComment(original).type==token.type);
-                Projection view;view.parse(raw,{-1,-1},m);
-                VERIFY(view.text==wstring(token.label[m])+L" Test");
-                VERIFY(std::is_sorted(view.source.begin(),view.source.end()) && view.source.front()==length(tag)+3);
+                Projection view;view.parse(raw);
+                VERIFY(view.text==wstring(label)+L" Test");
+                for(int i=0;i<length(view.text);++i)
+                    VERIFY(view.source[i]==length(tag)+length(prefix)+i);
                 int body=int(raw.find(L"Test"));
                 VERIFY(view.visible(body)==int(view.text.find(L"Test")) && view.right(view.visible(body))==body);
-                view.parse(raw,{body,body},m);
+                view.parse(raw,{body,body});
                 VERIFY(view.text==original && view.right(0)==length(tag));
             }
         }
         auto end=length(tag)+5;
-        oldView.parse(oldTags,{end,end},m);
+        oldView.parse(oldTags,{end,end});
         VERIFY(at(oldView.text,0,L"> [meta] 33 s\n") && oldView.right(0)==length(tag));
+        const wstring arbitrary=L"[Draft] [MiXeD]\n[revision] [Ñawi]\n[REV] [scene-2]\n[alt] [time]";
+        const wstring original=tag+L"//[Draft] [MiXeD]\n// [revision] [Ñawi]\n//[REV] [scene-2]\n[alt] [time]";
+        Projection unchanged;unchanged.parse(original);
+        VERIFY(unchanged.text==arbitrary);
         const wstring labels=tag+L"// [target] 33 s\n// [profile] IRENE · 2222\n// [nota] No imprimir\n// [custom] **literal**\n// Sin etiqueta\n// [rev] check\n// [alt] test";
         script::Plan model(labels);
         VERIFY(model.goal==0 && model.rows[0].role==script::Note && model.cast.size()==1 && model.cast[0].card==1 && model.spokenWords==0);
         VERIFY(model.rows.size()==7 && model.rows[5].role==script::Revision && model.rows[6].role==script::Alternative);
         for(auto& r:model.rows)VERIFY(script::internal(r.role));
-        Projection comments;comments.parse(labels,{-1,-1},m);
-        VERIFY(comments.text==L"[target] 33 s\n"+profileTag+L" IRENE · 2222\n"+noteTag+L" No imprimir\n[custom] **literal**\nSin etiqueta\n"+revisionTag+L" check\n[alt] test");
+        Projection comments;comments.parse(labels);
+        VERIFY(comments.text==L"[target] 33 s\n[profile] IRENE · 2222\n[nota] No imprimir\n[custom] **literal**\nSin etiqueta\n[rev] check\n[alt] test");
         auto check=comments.text;skipCommentTags(check,0,labels,&comments);
-        VERIFY(check.size()==comments.text.size() && check.find(profileTag)==wstring::npos && check.find(L"No imprimir")==comments.text.find(L"No imprimir"));
+        VERIFY(check.size()==comments.text.size() && check.find(L"[profile]")==wstring::npos && check.find(L"No imprimir")==comments.text.find(L"No imprimir"));
         check=labels;skipCommentTags(check,0,labels,nullptr);
         VERIFY(check.size()==labels.size() && check.find(L"[rev]")==wstring::npos && check.find(L"check")==labels.find(L"check"));
         wstring literal=L"// [nota] No imprimir\n//server/path\nhttps://example.com";
-        comments.parse(literal,{-1,-1},m);VERIFY(comments.text==literal);
+        comments.parse(literal);VERIFY(comments.text==literal);
         wstring code=tag+L"~~~\n// [target] 33 s\n~~~\n    // code\n//server/path\nhttps://example.com\n> [link](example.md)";
         script::Plan technical(code);
         VERIFY(!technical.goal && technical.cast.empty());
         for(auto& r:technical.rows)VERIFY(!script::internal(r.role));
-        comments.parse(code,{-1,-1},m);VERIFY(comments.text.find(L"// [target] 33 s")!=wstring::npos);
+        comments.parse(code);VERIFY(comments.text.find(L"// [target] 33 s")!=wstring::npos);
         auto menu=script::toolsMenu(model,0,true);
         for(auto& format:quick::scriptFormats()){
             wchar_t title[120]{};
@@ -1734,11 +1770,11 @@ static int scriptTests(int& tests,bool samples){
     script::testAnswer=nullptr;
     auto beforeComment=doc().raw;
     replaceRange({length(doc().raw),length(doc().raw)},L"\n");
-    for(auto ch:View(L"// [nota] No imprimir"))send(surface(),WM_CHAR,ch,1);
+    for(auto ch:View(L"//[rev] Check [MiXeD]"))send(surface(),WM_CHAR,ch,1);
     finishTyping();
-    VERIFY(doc().raw==beforeComment+L"\n// [nota] No imprimir");
+    VERIFY(doc().raw==beforeComment+L"\n//[rev] Check [MiXeD]");
     script::jump(length(tag));
-    VERIFY(richText(surface()).find(L"[nota] No imprimir")!=wstring::npos);
+    VERIFY(richText(surface()).find(L"[rev] Check [MiXeD]")!=wstring::npos);
     mode(Source);
     auto saved=doc().raw;
     for(int lang:{1,2,0}){
@@ -1746,9 +1782,11 @@ static int scriptTests(int& tests,bool samples){
         mode(Source);VERIFY(richText(surface())==saved);
         mode(Reader);
         auto shown=richText(surface());
-        VERIFY(shown.find(tx(L"[nota] No imprimir",L"[note] No imprimir",L"[yuyarina] No imprimir"))!=wstring::npos);
+        VERIFY(shown.find(L"[nota] No imprimir")!=wstring::npos && shown.find(L"[ficha] IRENE")!=wstring::npos);
+        VERIFY(shown.find(L"[rev] Check [MiXeD]")!=wstring::npos && shown.find(L"[rev] Revisar la luz")!=wstring::npos);
         VERIFY(shown.find(L"[time] 18 s")!=wstring::npos && doc().raw==saved);
         mode(Visual);
+        VERIFY(richText(surface()).find(L"[rev] Check [MiXeD]")!=wstring::npos);
         script::testAnswer=L"3333";script::tools(101);script::testAnswer=nullptr;
         VERIFY(doc().raw.find(L"// [ficha] IRENE · 3333")!=wstring::npos);
         action(Undo);VERIFY(doc().raw==saved);
@@ -2264,6 +2302,7 @@ int validate(){
     bool iconsOnly=GetEnvironmentVariableW(L"QILLQAY_ICON_TEST",nullptr,0)>0;
     if(startupIcons(tests,iconsOnly))return 1;
     if(iconsOnly)return 0;
+    if(textMenuTests(tests))return 1;
     int originalLang=uiLanguage;
     {
         // Check RTF escaping, back-to-back newlines, tabs, non-BMP characters

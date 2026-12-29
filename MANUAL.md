@@ -6,7 +6,7 @@ Qillqay edits Markdown files on Windows 10 and 11 x64. It works offline, stores 
 
 ## Install and start writing
 
-Download the Windows x64 ZIP and SHA256SUMS.txt from [Releases](https://github.com/Techpriest67/Qillqay/releases). Use PowerShell’s `Get-FileHash` on the ZIP and compare the result with its entry. The local 0.27.8 preview is experimental and unsigned. If Windows blocks the program, keep the warning and wait for the issue to be resolved.
+Download the Windows x64 ZIP and SHA256SUMS.txt from [Releases](https://github.com/Techpriest67/Qillqay/releases). Use PowerShell’s `Get-FileHash` on the ZIP and compare the result with its entry. The local 0.27.9 preview is experimental and unsigned. If Windows blocks the program, keep the warning and wait for the issue to be resolved.
 
 Extract the ZIP, open **Instalar Qillqay.exe** and choose a language. Installing for all users requires administrator rights. The desktop shortcut and launch options are optional. Run the installer again to repair or uninstall. Uninstalling leaves your documents, images and preferences intact. In Windows Settings, choose Qillqay as the default app for `.md` and `.markdown` if you prefer.
 
@@ -44,6 +44,8 @@ A new tab starts in Visual. Click formatted text to reveal its Markdown. Raw sho
 Each split pane has its own tabs, view and scroll position. Edit a single file in two views or open different files. The accent underline marks the active pane. Saving, searching and closing act on that pane. Merging preserves open documents.
 
 ## Formatting and links
+
+Right-click text to undo, redo, cut, copy, paste, select all or find text. Read mode offers Copy, Select all and Find.
 
 In Visual mode, **Enter** leaves a blank line between paragraphs. **Shift+Enter** starts a new line without the gap. In Raw, **Enter** still inserts one line break.
 
@@ -145,6 +147,6 @@ In **Preferences → Script tags**, enter two words without brackets and select 
 | Spanish | `[ficha]` | `[nota]` | `[revisión]` |
 | Quechua | `[runamanta]` | `[yuyarina]` | `[qhawapay]` |
 
-Visual and Read show these labels in your interface language. Raw shows the original text.
+All views keep tags exactly as you typed them, even when you change the interface language.
 
 **Ctrl+P** previews the script before export. Character PDFs highlight their cues. Notes, profiles, alternate lines and duration targets stay out of the PDF. Anyone with the Markdown file can read them.

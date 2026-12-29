@@ -15,7 +15,7 @@ using Microsoft::WRL::Wrappers::HStringReference;
 using std::wstring;
 using std::wstring_view;
 namespace json=ABI::Windows::Data::Json;
-inline constexpr wchar_t current[]=L"0.27.8";
+inline constexpr wchar_t current[]=L"0.27.9";
 inline constexpr wchar_t downloads[]=L"https://github.com/Techpriest67/Qillqay/releases/download/v";
 using Rank=unsigned long long;
 constexpr Rank part=100000;
