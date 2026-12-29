@@ -385,6 +385,7 @@ void scheduleSpell(UINT delay){
     if(checking() && active>=0 && doc().mode!=Reader)arm(spellTimer,delay);
     else KillTimer(win,spellTimer);
 }
+#include "desplazamiento.hpp"
 namespace script {void toggle();void tools(int choice=0);bool complete();void editWords();}
 void action(int id);
 void layout();
@@ -692,6 +693,7 @@ void mirrorEdit(Range old,int inserted,bool local=false){
 }
 namespace pictures {inline bool clear();}
 void render(bool refresh,bool ensure,bool switching){
+    wheel::cancel();
     pictures::clear();
     auto &d=doc();busy=true;KillTimer(win,paintTimer);editedLine=-1;
     if(sidePane.open()){
@@ -2125,6 +2127,7 @@ void pickDocument(bool right){
     if(id>=TabStart)switchTab(id-TabStart);
 }
 void action(int id){
+    wheel::cancel();
     if(id<0||busy||active<0)return;
     if(id==ScriptTags){if(!composing)script::editWords();return;}
     if(id==ScriptToggle || id==ScriptTools){
@@ -2762,15 +2765,18 @@ bool paneWheel(WPARAM wp,LPARAM lp){
         pane=preview;GetWindowRect(pane,&bounds);
         if(!PtInRect(&bounds,point))return false;
     }
-    // Use the same line-based wheel path in single and split views.
-    // Keep fractional movement per control and respect the Windows setting.
+    // Both layouts respect the Windows wheel settings.
     int side=pane==preview;
     UINT lines=3;
     SystemParametersInfoW(SPI_GETWHEELSCROLLLINES,0,&lines,0);
-    if(!lines)return true;
+    if(!lines){wheel::cancel();return true;}
     bool page=lines==WHEEL_PAGESCROLL;
-    auto& remainder=sidePane.wheel[side];
     int delta=GET_WHEEL_DELTA_WPARAM(wp);
+    if(!delta)return true;
+    if(!page && wheel::scroll(pane,delta,lines))return true;
+    // Native line/page stepping for reduced motion and page-at-a-time mode.
+    wheel::cancel();
+    auto& remainder=sidePane.wheel[side];
     if(remainder*delta<0)remainder=0;
     remainder+=delta*(page?1:int(min(lines,100u)));
     int amount=remainder/WHEEL_DELTA;
@@ -2835,6 +2841,9 @@ void show(HWND w,POINT point,bool keyboard){
 }
 }
 LRESULT CALLBACK editProc(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR,DWORD_PTR){
+    if(wheel::running() && (msg==WM_VSCROLL || msg==EM_LINESCROLL || msg==EM_SCROLLCARET ||
+       msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN || msg==WM_KEYDOWN || msg==WM_CHAR ||
+       msg==WM_IME_STARTCOMPOSITION || msg==WM_SETTEXT || msg==WM_SIZE))wheel::cancel();
     if(msg==EM_SETRECTNP || msg==EM_SETRECT)tablas::layoutFor(w).layoutPending=true;
     if(!busy && active>=0 && !pictures::drag.pane){
         if((msg==WM_MOUSEWHEEL || msg==WM_MOUSEHWHEEL) && sidePane.open() &&
@@ -3022,6 +3031,8 @@ LRESULT CALLBACK windowProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         if(wp==writerTimer){collectSave(false);return 0;}
         if(active<0||busy||composing)return 0;
         if(wp==saveTimer){if(!updates::installing)autosave();return 0;}
+        // A pending typing reflow must not interrupt a wheel gesture.
+        if(wp==paintTimer && wheel::running()){arm(paintTimer,125);return 0;}
         KillTimer(w,wp);
         if(wp==imageTimer){
             bool here=visual() && (tablas::resized(surface()) ||
@@ -3049,6 +3060,7 @@ LRESULT CALLBACK windowProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         DragFinish(drop);return 0;
     }
     case WM_SIZE:
+        wheel::cancel();
         if(wp!=SIZE_MINIMIZED){
             layout();
             if(projection.imageColumn || sidePane.view.imageColumn ||
@@ -3061,12 +3073,14 @@ LRESULT CALLBACK windowProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     case WM_ERASEBKGND:return 1;
     case WM_PAINT:paint();return 0;
     case WM_LBUTTONDOWN:
+        wheel::cancel();
         if(tabmove::press({GET_X_LPARAM(lp),GET_Y_LPARAM(lp)}))return 0;
         break;
     case WM_CANCELMODE:case WM_CAPTURECHANGED:
         if(tabmove::drag.file)tabmove::reset(true);
         break;
     case WM_ACTIVATEAPP:
+        if(!wp)wheel::cancel();
 #ifndef QILLQAY_VALIDAR
         if(wp && ready && active>=0 && !busy && !composing && IsWindowEnabled(w))
             applyScriptWords(cfg.readScriptWords());
@@ -3105,7 +3119,7 @@ LRESULT CALLBACK windowProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         }
         for(int i=0;i<int(docs.size());++i)if(!canClose(i))return 0;
         DestroyWindow(w);return 0;
-    case WM_DESTROY:linkwindow::cancel();RemovePropW(w,shellopen::activated);RemovePropW(w,L"Qillqay.WaitingForTab");plugins::emit(Q_CLOSING);fonts(false);DeleteObject(fieldBrush);PostQuitMessage(0);return 0;
+    case WM_DESTROY:wheel::close();linkwindow::cancel();RemovePropW(w,shellopen::activated);RemovePropW(w,L"Qillqay.WaitingForTab");plugins::emit(Q_CLOSING);fonts(false);DeleteObject(fieldBrush);PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(w,msg,wp,lp);
 }
@@ -3188,7 +3202,7 @@ int WINAPI wWinMain(HINSTANCE h,HINSTANCE,LPWSTR,int show){
     if(!tabmove::waiting)updates::start();
 #endif
     MSG msg{};
-    while(GetMessageW(&msg,nullptr,0,0)>0){
+    while(wheel::nextMessage(msg)>0){
         if((msg.message==WM_KEYDOWN && msg.wParam!=VK_CONTROL) || msg.message==WM_SYSKEYDOWN ||
            msg.message==WM_LBUTTONDOWN || msg.message==WM_RBUTTONDOWN || msg.message==WM_MOUSEWHEEL)
             linkwindow::cancel();

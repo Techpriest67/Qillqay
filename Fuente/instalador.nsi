@@ -4,7 +4,7 @@
 !include "nsDialogs.nsh"
 !include "FileFunc.nsh"
 !include "WordFunc.nsh"
-!define VER "0.27.11"
+!define VER "0.27.12"
 Name "Qillqay"
 Caption "Qillqay ${VER}"
 UninstallCaption "Qillqay ${VER}"

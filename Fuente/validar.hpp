@@ -1867,11 +1867,43 @@ static int scriptTests(int& tests,bool samples){
         RECT bounds{};GetWindowRect(surface(),&bounds);
         auto point=MAKELPARAM((bounds.left+bounds.right)/2,(bounds.top+bounds.bottom)/2);
         UINT lines=3;SystemParametersInfoW(SPI_GETWHEELSCROLLLINES,0,&lines,0);
-        send(surface(),WM_MOUSEWHEEL,MAKEWPARAM(0,WORD(-WHEEL_DELTA)),point);
-        int moved=first();
+        auto roll=[&](int delta){send(surface(),WM_MOUSEWHEEL,MAKEWPARAM(0,WORD(delta)),point);};
+        auto y=[](){POINT pos{};ptr(surface(),EM_GETSCROLLPOS,0,&pos);return pos.y;};
+        auto finish=[](){if(wheel::running())wheel::advance(wheel::milliseconds()+200);};
+        const auto sel=selection(surface());
+        roll(-WHEEL_DELTA);
+        const bool animating=wheel::running();
+        auto initial=y();
+        if(animating){
+            wheel::advance(wheel::milliseconds()+50);
+            auto mid=y();finish();
+            VERIFY(initial<mid && mid<y() && !wheel::running());
+        }
+        auto moved=y();
         VERIFY(lines?moved>0:moved==0);
-        send(surface(),WM_MOUSEWHEEL,MAKEWPARAM(0,WHEEL_DELTA),point);
-        VERIFY((lines?first()<moved:first()==0) && doc().raw==tag+many);
+        roll(WHEEL_DELTA);finish();
+        VERIFY((lines?y()<moved:y()==0) && doc().raw==tag+many);
+        if(animating){
+            VERIFY(y()==0);
+            for(int i=0;i<4;++i)roll(-WHEEL_DELTA/4);
+            finish();VERIFY(y()==moved);
+            roll(-WHEEL_DELTA);wheel::advance(wheel::milliseconds()+50);
+            auto turning=y();roll(WHEEL_DELTA);finish();
+            VERIFY(y()==turning-moved);
+            roll(-WHEEL_DELTA);send(surface(),WM_VSCROLL,SB_TOP);
+            VERIFY(!wheel::running() && y()==0);
+            // RichEdit may update its height estimate on the first jump.
+            send(surface(),WM_VSCROLL,SB_BOTTOM);
+            send(surface(),WM_VSCROLL,SB_BOTTOM);
+            auto limit=y();roll(-WHEEL_DELTA);finish();
+            VERIFY(y()==limit && !wheel::running());
+            send(surface(),WM_VSCROLL,SB_TOP);
+            roll(-WHEEL_DELTA);action(New);
+            VERIFY(!wheel::running() && doc().raw.empty() && y()==0);
+            action(Close);
+            VERIFY(doc().raw==tag+many && doc().mode==Visual);
+            VERIFY(selection(surface()).a==sel.a && selection(surface()).b==sel.b);
+        }
         send(surface(),WM_VSCROLL,SB_TOP);
     }
     send(surface(),EM_LINESCROLL,0,25);

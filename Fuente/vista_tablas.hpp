@@ -334,13 +334,18 @@ template<class Visit> inline void visibleSheets(HWND w,Visit visit){
     if(cache.sheets.empty() || cache.file!=&file)return;
     auto& view=other?sidePane.view:projection;
     auto area=areaFor(w);
+    // EM_POSFROMCHAR for every table above the viewport makes each scroll
+    // frame more expensive near the end of a long document. Keep one line
+    // of overlap for a partially clipped last row.
+    auto line=send(w,EM_GETFIRSTVISIBLELINE);
+    int start=line>1?int(send(w,EM_LINEINDEX,line-1)):0;
     blocks(view,[&](size_t first,size_t end,size_t number){
         if(number>=cache.sheets.size())return false;
         auto& sheet=cache.sheets[number];
-        if(!sheet.extent() || sheet.heights.size()!=end-first)return true;
+        auto& last=view.spans[end-1];
+        if(last.show.b<start || !sheet.extent() || sheet.heights.size()!=end-first)return true;
         int top=lineY(w,view.spans[first].show.a);
         if(top>=area.bottom)return false;
-        auto& last=view.spans[end-1];
         int bottom=last.show.b<length(view.text)?lineY(w,last.show.b+1):
                    lineY(w,last.show.a)+sheet.heights.back();
         if(bottom<=area.top)return true;

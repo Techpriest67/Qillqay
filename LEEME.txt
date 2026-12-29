@@ -1,4 +1,4 @@
-Qillqay 0.27.11
+Qillqay 0.27.12
 Editor Markdown local para Windows 10 y 11 de 64 bits (x64)
 
 ACTUALIZACIONES

@@ -15,7 +15,7 @@ using Microsoft::WRL::Wrappers::HStringReference;
 using std::wstring;
 using std::wstring_view;
 namespace json=ABI::Windows::Data::Json;
-inline constexpr wchar_t current[]=L"0.27.11";
+inline constexpr wchar_t current[]=L"0.27.12";
 // Pin Qillqay by repository ID so an account rename doesn't require a redirect.
 inline constexpr wchar_t releasesPath[]=L"/repositories/1509413978/releases?per_page=20";
 using Rank=unsigned long long;

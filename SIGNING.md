@@ -2,7 +2,7 @@
 
 **English** · [Español](#política-de-firma)
 
-**Version 0.27.11 is unsigned.** Each release must disclose its actual signing status.
+**Version 0.27.12 is unsigned.** Each release must disclose its actual signing status.
 
 ## Roles and review
 
@@ -44,7 +44,7 @@ Qillqay stores documents and settings locally. There is no telemetry. While runn
 
 # Política de firma
 
-**La versión 0.27.11 se distribuye sin firma digital.** Cada publicación debe identificar el estado real de sus archivos.
+**La versión 0.27.12 se distribuye sin firma digital.** Cada publicación debe identificar el estado real de sus archivos.
 
 ## Responsabilidades
 
