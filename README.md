@@ -15,15 +15,15 @@ Qillqay is a lightweight Markdown editor for Windows 10 and 11 x64. Write visual
 
 [All releases](https://github.com/Techpriest776/Qillqay/releases) · [User guide](MANUAL.md) · [Plugin API](Fuente/PLUGINS.md) · [Code signing policy](SIGNING.md)
 
-## Update to 0.27.10
+## Updating from 0.27.9 or earlier
 
-**On 0.27.9 or earlier?** Save your work, close Qillqay and run the [Windows installer](https://techpriest776.github.io/Qillqay/) once. The GitHub account has been renamed. Starting with **0.27.10**, Qillqay finds updates by repository ID even if the account name changes.
+Save your work, close Qillqay and run the [Windows installer](https://techpriest776.github.io/Qillqay/) once. The GitHub account has been renamed. Starting with **0.27.10**, Qillqay finds updates by repository ID even if the account name changes.
 
 ## Script mode
 
 Press **Alt+G** to write a script in a regular `.md` file. Use `#` for the title, `##` for a scene and `###` for a character. Press **Enter** after a character name to write dialogue. **Ctrl+F1** opens the [script reference](MANUAL.md#script-mode) in the editor.
 
-- Press **Alt+5** on a line of dialogue to type an alternative directly below it after `//[alt]`. **Alt+6** swaps the two lines.
+- Press **Alt+5** on a line of dialogue to type an alternative directly below it after `//[alt]`. **Alt+6** cycles through consecutive alternatives in order and returns to the original line.
 - Use **Alt+9** to reorder scenes or **Alt+0** to export a character’s scenes. Notes and alternate lines stay in the Markdown file and are omitted from the PDF.
 
 ## Updates

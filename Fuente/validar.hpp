@@ -1597,6 +1597,12 @@ static int scriptWordTests(int& tests,bool samples){
     VERIFY(shortcut('6',false,false,true));
     VERIFY(doc().raw==text.substr(0,text.size()-5)+L"Buenos días.\n//[variante] Hola.");
     VERIFY(shortcut('6',false,false,true) && doc().raw==blank+L"Buenos días.");
+    // Cycle a custom group from its last variant, preserving the spellings.
+    const auto two=blank+L"Buenos días.\n// [variante] Buenas.";
+    replaceRange({length(doc().raw),length(doc().raw)},L"\n// [variante] Buenas.");
+    VERIFY(shortcut('6',false,false,true));
+    VERIFY(doc().raw==text.substr(0,text.size()-5)+L"Buenos días.\n//[variante] Buenas.\n// [variante] Hola.");
+    VERIFY(shortcut('6',false,false,true) && shortcut('6',false,false,true) && doc().raw==two);
     auto before=doc().raw;
     stage=1;script::tools(16);
     VERIFY(ok && cfg.scriptWords==custom && cfg.readScriptWords()==custom && doc().raw==before);
@@ -1855,6 +1861,19 @@ static int scriptTests(int& tests,bool samples){
     VERIFY(first()>0 && abs(script::topCharacter(surface(),Visual,projection)-anchor-length(tag))<80);
     send(surface(),WM_VSCROLL,SB_TOP);
     VERIFY(first()==0 && doc().raw==tag+many);
+    // Exercise the single-pane wheel path in both directions, respecting
+    // the user's zero-lines and page-at-a-time settings.
+    {
+        RECT bounds{};GetWindowRect(surface(),&bounds);
+        auto point=MAKELPARAM((bounds.left+bounds.right)/2,(bounds.top+bounds.bottom)/2);
+        UINT lines=3;SystemParametersInfoW(SPI_GETWHEELSCROLLLINES,0,&lines,0);
+        send(surface(),WM_MOUSEWHEEL,MAKEWPARAM(0,WORD(-WHEEL_DELTA)),point);
+        int moved=first();
+        VERIFY(lines?moved>0:moved==0);
+        send(surface(),WM_MOUSEWHEEL,MAKEWPARAM(0,WHEEL_DELTA),point);
+        VERIFY((lines?first()<moved:first()==0) && doc().raw==tag+many);
+        send(surface(),WM_VSCROLL,SB_TOP);
+    }
     send(surface(),EM_LINESCROLL,0,25);
     action(ScriptToggle);send(surface(),WM_VSCROLL,SB_TOP);
     VERIFY(first()==0 && doc().raw==many);
@@ -1926,8 +1945,47 @@ static int scriptTests(int& tests,bool samples){
         action(Redo);VERIFY(doc().raw==body.substr(0,dialogueEnd)+altPrefix+body.substr(dialogueEnd));
         action(Undo);VERIFY(doc().raw==body);
     }
+    // Alt+6 on a selected speech rotates only its consecutive nonempty
+    // alternatives. Labels, blank drafts and unrelated notes stay in place.
+    for(auto m:{Visual,Source}){
+        mode(m);
+        const wstring head=tag+L"### IRENE\n(en voz baja)\n";
+        const wstring tail=L"\n// [nota] Corte\n//[alt] Aparte\n\n### LUIS\nAquí.\n//[alt] Allá.";
+        auto scene=[&](View a,View b,View c){
+            return head+wstring(a)+L"\n//[alt]\n// [alt] "+wstring(b)+L"\n> [alt] "+wstring(c)+tail;
+        };
+        const auto abc=scene(L"Primera.",L"Segunda frase.",L"¿Otra?");
+        const auto bca=scene(L"Segunda frase.",L"¿Otra?",L"Primera.");
+        const auto cab=scene(L"¿Otra?",L"Primera.",L"Segunda frase.");
+        int start=length(head);
+        replaceRange({0,length(body)},abc,start,start+length(L"Primera."));
+        VERIFY(shortcut('6',false,false,true) && doc().raw==bca);
+        VERIFY(doc().sel.a==start && doc().sel.b==start+length(L"Segunda frase."));
+        VERIFY(shortcut('6',false,false,true) && doc().raw==cab);
+        VERIFY(shortcut('6',false,false,true) && doc().raw==abc);
+        action(Undo);VERIFY(doc().raw==cab);
+        action(Redo);VERIFY(doc().raw==abc);
+        script::jump(int(abc.find(L"¿Otra?"))+1);
+        VERIFY(shortcut('6',false,false,true) && doc().raw==bca);
+        VERIFY(doc().sel.empty() && doc().sel.a==start);
+        VERIFY(shortcut('6',false,false,true) && doc().raw==cab);
+        VERIFY(shortcut('6',false,false,true) && doc().raw==abc);
+        script::jump(int(abc.find(L"Aparte")));
+        VERIFY(shortcut('6',false,false,true) && doc().raw==abc);
+        // One alternate, no trailing newline, caret on the active dialogue.
+        script::jump(int(abc.find(L"Aquí.")));
+        VERIFY(shortcut('6',false,false,true) && doc().raw==abc.substr(0,abc.find(L"Aquí."))+L"Allá.\n//[alt] Aquí.");
+        VERIFY(shortcut('6',false,false,true) && doc().raw==abc);
+        // Alt+5 still inserts a new draft even if a variant already exists.
+        VERIFY(shortcut('5',false,false,true));
+        VERIFY(doc().raw==abc.substr(0,abc.find(L"//[alt] Allá."))+L"//[alt] \n//[alt] Allá.");
+        action(Undo);VERIFY(doc().raw==abc);
+        replaceRange({0,length(abc)},body);
+    }
     mode(Reader);script::jump(p.rows[idx].a);
     VERIFY(shortcut('5',false,false,true) && doc().raw==body);
+    script::jump(int(body.find(L"Por eso he vuelto.")));
+    VERIFY(shortcut('6',false,false,true) && doc().raw==body);
     mode(Visual);script::jump(p.rows[idx].a);
     VERIFY(scriptComment(L"//[alt] Frase").type==CommentType::Alternate);
     VERIFY(!scriptComment(L"//server/path"));
@@ -3245,7 +3303,18 @@ int validate(){
     if(language(L"en-US")||language(L"en-GB")){
         ComPtr<IEnumSpellingError> errors;ComPtr<ISpellingError> error;
         VERIFY(SUCCEEDED(speller->Check(L"hello wrognnnn",&errors)) && errors && errors->Next(&error)==S_OK);
-        spell();printf("Ingles de Windows: OK\n");
+        spell();
+        // Use fixed ranges so this works with different Windows dictionaries.
+        auto original=doc().raw;
+        selectRange(editor,{2,5});
+        spellMarks.clear();
+        for(int i=14;i>=0;--i)spellMarks.push_back({i,i+1});
+        send(win,WM_TIMER,spellTimer);
+        VERIFY(!spellMarks.empty() && spellMarks.size()<15);
+        VERIFY(selection(editor).a==2 && selection(editor).b==5 && doc().raw==original);
+        send(win,WM_COMMAND,MAKEWPARAM(0,EN_VSCROLL),reinterpret_cast<LPARAM>(editor));
+        VERIFY(spellMarks.empty());
+        printf("Ingles de Windows: OK\n");
     }else printf("Ingles no instalado.\n");
     speller.Reset();spellLang.clear();
     if(language(L"es-ES")){

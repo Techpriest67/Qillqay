@@ -92,7 +92,7 @@ inline std::wstring manual(const md::ScriptWords& words=md::defaultWords){
     line(L"",tx(L"CORTE A:",L"CUT TO:",L"CORTE A:"));
     s+=L"\n";
     row(L"Enter",L"Inicia el diálogo. **Tab** completa nombres y lugares.",L"Start dialogue. **Tab** completes names and locations.",L"Rimayta qallariy. **Tab** sutikunata, kitikunata tukuchin.");
-    row(words.alt.c_str(),L"**Alt+5** Escribe una variante debajo. **Alt+6** Intercambia las frases.",L"**Alt+5** Type a variant below the dialogue. **Alt+6** Swap the lines.",L"**Alt+5** Urayninpi huk rimayta qillqay. **Alt+6** Iskay rimayta tikray.");
+    row(words.alt.c_str(),L"**Alt+5** Escribe una variante debajo. **Alt+6** Recorre las variantes en orden.",L"**Alt+5** Type a variant below the dialogue. **Alt+6** Cycle through the lines in order.",L"**Alt+5** Urayninpi huk rimayta qillqay. **Alt+6** Rimaykunata hukmanta hukman tikray.");
     row(words.time.c_str(),L"Duración objetivo en segundos.",L"Target duration in seconds.",L"Hayka segundo kananpaq.");
     row(L"//",L"Comentarios solo en el .md.",L"Comments stay in the .md only.",L"Yuyarinakuna .md nisqallapi qhipanku.");
     row(L"",L"**Preferencias → Etiquetas de guion**. Cambia las palabras o pulsa **Restablecer** y guarda.",L"**Preferences → Script tags**. Edit the words or select **Restore defaults**, then save.",L"**Akllanakuna → Guion unanchakuna**. Simikunata tikray utaq **Kutichiy** ñit’iy. Waqaychay.");

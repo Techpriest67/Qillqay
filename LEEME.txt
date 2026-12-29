@@ -1,4 +1,4 @@
-Qillqay 0.27.10
+Qillqay 0.27.11
 Editor Markdown local para Windows 10 y 11 de 64 bits (x64)
 
 ACTUALIZACIONES
@@ -94,7 +94,8 @@ en MAYÚSCULAS siguen funcionando. Fuera del modo guion, ### es un título
 de nivel 3. Ctrl+1 y Alt+1 a Alt+4 siguen disponibles como atajos.
 
 Alt+5   Inserta la etiqueta en la línea de abajo. Escribe ahí la variante.
-Alt+6   Intercambia el diálogo y su variante.
+Alt+6   Recorre en orden las variantes consecutivas, omite las vacías
+        y vuelve al diálogo original.
 Alt+9   Salta a otra escena o cambia su orden dentro del mismo acto.
 Alt+0   Elige un personaje. Puedes insertarlo, editar su ficha
         o exportar sus escenas a PDF.

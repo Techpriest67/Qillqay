@@ -15,15 +15,15 @@ Editor Markdown para Windows 10 y 11 x64. Escribe en una vista visual, edita el 
 
 [Todas las versiones](https://github.com/Techpriest776/Qillqay/releases) · [Manual](LEEME.txt) · [Plugins](Fuente/PLUGINS.md#plugins-de-qillqay) · [Code signing policy](SIGNING.md)
 
-## Actualiza a la 0.27.10
+## Actualizar desde la 0.27.9 o una versión anterior
 
-**Si tienes la 0.27.9 o una versión anterior**, guarda tu trabajo, cierra Qillqay y ejecuta una vez el [instalador de Windows](https://techpriest776.github.io/Qillqay/). La cuenta de GitHub cambió de nombre. Desde la **0.27.10**, Qillqay encuentra las actualizaciones por el identificador del repositorio aunque cambie el usuario.
+Guarda tu trabajo, cierra Qillqay y ejecuta una vez el [instalador de Windows](https://techpriest776.github.io/Qillqay/). La cuenta de GitHub cambió de nombre. Desde la **0.27.10**, Qillqay encuentra las actualizaciones por el identificador del repositorio aunque cambie el usuario.
 
 ## Modo guion
 
 Pulsa **Alt+G** para escribir un guion en un archivo `.md`. Usa `#` para el título, `##` para una escena y `###` para un personaje. Pulsa **Enter** después del nombre para escribir el diálogo. **Ctrl+F1** abre la guía rápida.
 
-- Pulsa **Alt+5** en un diálogo y escribe la variante en la línea de abajo, después de `//[alt]`. **Alt+6** intercambia las dos frases.
+- Pulsa **Alt+5** en un diálogo y escribe la variante en la línea de abajo, después de `//[alt]`. **Alt+6** recorre las variantes consecutivas en orden y vuelve a la frase original.
 - Usa **Alt+9** para reordenar escenas o **Alt+0** para exportar las de un personaje. Las notas y variantes se conservan en el archivo Markdown y se omiten del PDF.
 
 ## Actualizaciones

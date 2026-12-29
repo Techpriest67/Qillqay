@@ -6,7 +6,7 @@ Qillqay edits Markdown files on Windows 10 and 11 x64. It works offline, stores 
 
 ## Install and start writing
 
-Download the Windows x64 ZIP and SHA256SUMS.txt from [Releases](https://github.com/Techpriest776/Qillqay/releases). Use PowerShell’s `Get-FileHash` on the ZIP and compare the result with its entry. The 0.27.10 preview is experimental and unsigned. If Windows blocks the program, keep the warning and wait for the issue to be resolved.
+Download the Windows x64 ZIP and SHA256SUMS.txt from [Releases](https://github.com/Techpriest776/Qillqay/releases). Use PowerShell’s `Get-FileHash` on the ZIP and compare the result with its entry. This preview is experimental and unsigned. If Windows blocks the program, keep the warning and wait for the issue to be resolved.
 
 Extract the ZIP, open **Instalar Qillqay.exe** and choose a language. Installing for all users requires administrator rights. The desktop shortcut and launch options are optional. Run the installer again to repair or uninstall. Uninstalling leaves your documents, images and preferences intact. In Windows Settings, choose Qillqay as the default app for `.md` and `.markdown` if you prefer.
 
@@ -129,7 +129,7 @@ CUT TO:
 | Alt+1 / Alt+2 | Mark a scene or character. |
 | Alt+3 / Alt+4 | Add a direction or transition. |
 | Alt+5 | Insert the tag below the current dialogue line and type an alternative there. |
-| Alt+6 | Swap a dialogue line with the alternative directly below it. |
+| Alt+6 | Cycle through consecutive alternatives in order, then return to the original line. Empty drafts are skipped. |
 | Alt+9 | Jump to a scene or reorder adjacent scenes within an act. |
 | Alt+0 | Choose a character to insert a cue, edit a profile or print their scenes. |
 
@@ -137,7 +137,7 @@ The arrow beside **Script mode** opens these tools and shows counts calculated f
 
 ### Script tags
 
-`// [time] 15 s` sets a 15-second target. Place `//[alt]` and a second version directly below a line of dialogue.
+`// [time] 15 s` sets a 15-second target. Add one `//[alt]` line per version directly below the dialogue. Press **Alt+6** on the dialogue or any of its alternatives to promote the next version and move the current one to the end.
 
 In **Preferences → Script tags**, enter two words without brackets and select **Save**. To return to `time` and `alt`, select **Restore defaults → Save**. **F1** shows your current tags.
 

@@ -378,6 +378,13 @@ void remember(){
     d.sel=visual()?projection.map(r):r;ptr(surface(),EM_GETSCROLLPOS,0,&d.scroll);
 }
 void arm(UINT_PTR id,UINT delay){SetTimer(win,id,delay,nullptr);}
+// Underline offsets are valid only for the current projection and viewport.
+vector<Range> spellMarks;
+void scheduleSpell(UINT delay){
+    spellMarks.clear();
+    if(checking() && active>=0 && doc().mode!=Reader)arm(spellTimer,delay);
+    else KillTimer(win,spellTimer);
+}
 namespace script {void toggle();void tools(int choice=0);bool complete();void editWords();}
 void action(int id);
 void layout();
@@ -692,7 +699,7 @@ void render(bool refresh,bool ensure,bool switching){
         paintPane(surface(),d,d.mode,d.sel,d.scroll,projection,ensure);
         refreshOther();
         busy=false;ready=true;
-        stats();updateTitle();if(checking())arm(spellTimer,650);
+        stats();updateTitle();scheduleSpell(650);
         return;
     }
     if(!switching)displayed={};
@@ -720,7 +727,7 @@ void render(bool refresh,bool ensure,bool switching){
     }
     busy=false;ready=true;
     stats();updateTitle();
-    if(checking())arm(spellTimer,650);
+    scheduleSpell(650);
 }
 // Run after the RichEdit notification has returned. Replacing text inside
 // EN_SELCHANGE would race with its own keystroke or the mouse drag.
@@ -777,7 +784,7 @@ void syncLive(UINT key=0){
         ptr(surface(),EM_SETSCROLLPOS,0,&d.scroll);send(surface(),EM_SCROLLCARET);
         send(surface(),WM_SETREDRAW,TRUE);InvalidateRect(surface(),nullptr,FALSE);busy=false;
         tablas::preserveGrids(surface(),stable);
-        if(checking())arm(spellTimer,650);
+        scheduleSpell(650);
         return;
     }
     Projection next;
@@ -812,9 +819,10 @@ void syncLive(UINT key=0){
     send(surface(),WM_SETREDRAW,TRUE);InvalidateRect(surface(),nullptr,FALSE);
     busy=false;
     tablas::preserveGrids(surface(),stable);
-    if(checking())arm(spellTimer,650);
+    scheduleSpell(650);
 }
 void changed(Document &d){
+    scheduleSpell(650);
     displayed={};
     plugins::notify(Q_CHANGE);
     invalidate();
@@ -916,7 +924,7 @@ void finishTyping(){
             send(surface(),WM_SETREDRAW,TRUE);InvalidateRect(surface(),nullptr,TRUE);
             busy=false;
         }
-        if(checking())arm(spellTimer,650);
+        scheduleSpell(650);
     }else render(false);
 }
 
@@ -941,7 +949,7 @@ void activatePane(bool right){
     sidePane.right=right;pending=0;editedLine=-1;displayed={};statusText.clear();
     doc().history.grouping=false;
     stats();updateTitle();
-    if(checking())arm(spellTimer,650);
+    scheduleSpell(650);
     if(sidePane.index!=active)plugins::notify(Q_DOCUMENT);
 }
 void releaseOther(){
@@ -1396,7 +1404,7 @@ bool reuseFormatted(Mode target){
         // Synchronize the toolbar and text in this click without recalculating
         // window borders, resizing either pane or invalidating the tab strip.
         RedrawWindow(win,nullptr,nullptr,RDW_UPDATENOW|RDW_ALLCHILDREN);
-        if(editing && checking())arm(spellTimer,650);
+        scheduleSpell(650);
     }
     return valid;
 }
@@ -1661,13 +1669,42 @@ void skipCommentTags(wstring& sample,int start,View raw,const Projection* view){
         a=b+1;
     }
 }
+// Changing hundreds of RichEdit selections in one pass can stall the
+// wheel. Give queued input priority between small batches of underlines.
+void paintSpelling(){
+    if(!checking() || doc().mode==Reader || spellMarks.empty())return;
+    HWND w=surface();
+    busy=true;
+    auto sel=selection(w);POINT pos{};ptr(w,EM_GETSCROLLPOS,0,&pos);
+    send(w,WM_SETREDRAW,FALSE);
+    CHARFORMAT2W cf{};cf.cbSize=sizeof(cf);cf.dwMask=CFM_UNDERLINETYPE|CFM_UNDERLINE;
+    cf.dwEffects=CFE_UNDERLINE;cf.bUnderlineType=CFU_UNDERLINEWAVE;cf.bUnderlineColor=6;
+    for(int i=0;i<6 && !spellMarks.empty();++i){
+        selectRange(w,spellMarks.back());
+        spellMarks.pop_back();
+        ptr(w,EM_SETCHARFORMAT,SCF_SELECTION,&cf);
+    }
+    selectRange(w,sel);ptr(w,EM_SETSCROLLPOS,0,&pos);
+    send(w,WM_SETREDRAW,TRUE);InvalidateRect(w,nullptr,FALSE);busy=false;
+    if(!spellMarks.empty())arm(spellTimer,15);
+}
 void spell(){
+    spellMarks.clear();
     if(!checking() || busy || composing || doc().mode==Reader)return;
     const auto& s=visual()?projection.text:doc().raw;
     if(s.empty())return;
     int first=int(send(surface(),EM_LINEINDEX,send(surface(),EM_GETFIRSTVISIBLELINE)));
     int atLine=lineStart(s,clamp(first,0,length(s)));
-    wstring sample=s.substr(atLine,6000);
+    // Restrict the check to the viewport, including the last wrapped word.
+    RECT area{};ptr(surface(),EM_GETRECT,0,&area);
+    POINTL corner{area.right-1,area.bottom-1};
+    int last=int(ptr(surface(),EM_CHARFROMPOS,0,&corner));
+    int end=min(length(s),atLine+6000);
+    if(last>first && last<end){
+        end=last+1;
+        while(end<length(s) && end<atLine+6000 && iswalpha(s[end]))++end;
+    }
+    wstring sample=s.substr(atLine,end-atLine);
     skipCommentTags(sample,atLine,doc().raw,visual()?&projection:nullptr);
     std::vector<Range> mistakes;
     if(spanish.dict || lexicon.ready()){
@@ -1691,16 +1728,9 @@ void spell(){
             mistakes.push_back({int(a),int(a+k)});
         }
     }
-    busy=true;auto sel=selection(surface());POINT pos{};ptr(surface(),EM_GETSCROLLPOS,0,&pos);
-    send(surface(),WM_SETREDRAW,FALSE);
-    for(auto r:mistakes){
-        selectRange(surface(),{atLine+r.a,atLine+r.b});
-        CHARFORMAT2W cf{};cf.cbSize=sizeof(cf);cf.dwMask=CFM_UNDERLINETYPE|CFM_UNDERLINE;
-        cf.dwEffects=CFE_UNDERLINE;cf.bUnderlineType=CFU_UNDERLINEWAVE;cf.bUnderlineColor=6;
-        ptr(surface(),EM_SETCHARFORMAT,SCF_SELECTION,&cf);
-    }
-    selectRange(surface(),sel);ptr(surface(),EM_SETSCROLLPOS,0,&pos);
-    send(surface(),WM_SETREDRAW,TRUE);InvalidateRect(surface(),nullptr,TRUE);busy=false;
+    for(auto it=mistakes.rbegin();it!=mistakes.rend();++it)
+        spellMarks.push_back({atLine+it->a,atLine+it->b});
+    paintSpelling();
 }
 void exportPdf(const wstring& output={},bool themed=false,bool keepLinks=true,bool numbers=false,const wstring* scriptCopy=nullptr);
 
@@ -2723,28 +2753,35 @@ bool keyDown(WPARAM k){
 // Windows may deliver the wheel to the focused control even with the
 // pointer over its neighbor. Route it by screen position without moving focus.
 bool paneWheel(WPARAM wp,LPARAM lp){
-    if(!sidePane.open() || busy || (GET_KEYSTATE_WPARAM(wp)&MK_CONTROL))return false;
+    if(busy || active<0 || pictures::drag.pane || (GET_KEYSTATE_WPARAM(wp)&MK_CONTROL))return false;
     POINT point{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
-    RECT bounds{};GetWindowRect(editor,&bounds);
-    int side=0;
+    HWND pane=sidePane.open()?editor:surface();
+    RECT bounds{};GetWindowRect(pane,&bounds);
     if(!PtInRect(&bounds,point)){
-        GetWindowRect(preview,&bounds);
+        if(!sidePane.open())return false;
+        pane=preview;GetWindowRect(pane,&bounds);
         if(!PtInRect(&bounds,point))return false;
-        side=1;
     }
-    HWND pane=side?preview:editor;
+    // Use the same line-based wheel path in single and split views.
+    // Keep fractional movement per control and respect the Windows setting.
+    int side=pane==preview;
     UINT lines=3;
     SystemParametersInfoW(SPI_GETWHEELSCROLLLINES,0,&lines,0);
     if(!lines)return true;
     bool page=lines==WHEEL_PAGESCROLL;
     auto& remainder=sidePane.wheel[side];
-    remainder+=int(GET_WHEEL_DELTA_WPARAM(wp))*(page?1:int(min(lines,100u)));
+    int delta=GET_WHEEL_DELTA_WPARAM(wp);
+    if(remainder*delta<0)remainder=0;
+    remainder+=delta*(page?1:int(min(lines,100u)));
     int amount=remainder/WHEEL_DELTA;
     remainder%=WHEEL_DELTA;
     if(page){
         for(int i=0;i<abs(amount);i++)
             send(pane,WM_VSCROLL,amount>0?SB_PAGEUP:SB_PAGEDOWN);
     }else if(amount)send(pane,EM_LINESCROLL,0,-amount);
+    // EM_LINESCROLL does not always send EN_VSCROLL. Drop old offsets
+    // immediately and wait for a pause before checking the new viewport.
+    if(amount && editable(pane) && checking())scheduleSpell(400);
     return true;
 }
 #include "enlaces.hpp"
@@ -2804,7 +2841,7 @@ LRESULT CALLBACK editProc(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR,DWORD_PTR
            tablas::scrollGrid(w==editor?preview:editor,msg,wp,lp))return TRUE;
         if(tablas::scrollGrid(w,msg,wp,lp))return TRUE;
     }
-    if(msg==WM_MOUSEWHEEL && !pictures::drag.pane && paneWheel(wp,lp))return 0;
+    if(msg==WM_MOUSEWHEEL && paneWheel(wp,lp))return 0;
     if(msg==WM_PAINT){
         // Showing a scrollbar during reflow can synchronously request a
         // second paint with intermediate row heights. The outer pass will
@@ -2959,7 +2996,7 @@ LRESULT CALLBACK windowProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
             for(int i:{0,1})if(sourceTail::panels[i].command(reinterpret_cast<HWND>(lp),sourceTail::source(i)))return 0;
         if(!busy && editable(reinterpret_cast<HWND>(lp))){
             if(HIWORD(wp)==EN_CHANGE)afterEdit();
-            if(HIWORD(wp)==EN_VSCROLL && checking())arm(spellTimer,400);
+            if(HIWORD(wp)==EN_VSCROLL)scheduleSpell(400);
         }
         return 0;
     case WM_CTLCOLORSTATIC:
@@ -2999,7 +3036,9 @@ LRESULT CALLBACK windowProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         if(wp==peerTimer)refreshOther();
         else if(wp==statsTimer)stats();
         else if(wp==paintTimer)finishTyping();
-        else if(wp==spellTimer)spell();
+        else if(wp==spellTimer){
+            if(spellMarks.empty())spell();else paintSpelling();
+        }
         return 0;
     case WM_DROPFILES:{
         auto drop=reinterpret_cast<HDROP>(wp);UINT count=DragQueryFileW(drop,0xffffffff,nullptr,0);

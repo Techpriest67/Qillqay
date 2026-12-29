@@ -337,20 +337,39 @@ void insertAlternative(const Plan& p,int idx){
     insertBlock(row,L"//"+cfg.scriptWords.alt+L" ",false);
     SetFocus(surface());
 }
+int dialogueIndex(const Plan& p,int idx){
+    while(idx>0 && p.rows[idx].role==Alternative)--idx;
+    return p.rows[idx].role==Speech?idx:-1;
+}
 void swapAlternative(const Plan& p,int idx){
-    int start=idx;
-    while(start>0 && p.rows[start].role==Alternative)--start;
+    int start=dialogueIndex(p,idx);
+    if(start<0)return;
     const auto& main=p.rows[start];
-    if(main.role!=Speech)return;
-    int end=idx==start?idx+1:idx;
-    if(end>=int(p.rows.size()) || p.rows[end].role!=Alternative)return;
-    const auto& alt=p.rows[end];
-    auto source=p.value(alt);
-    auto prefix=scriptComment(source,cfg.scriptWords).body;
-    if(trim(source.substr(prefix)).empty())return;
-    wstring line(source.substr(prefix));
-    line+=p.text.substr(main.b,alt.a-main.b);
-    replaceRange({main.a,alt.b},line+wstring(source.substr(0,prefix))+wstring(p.value(main)),main.a,main.a);
+    // Rotate filled dialogue lines, keeping each tag, separator and empty draft in
+    // its original slot. The order lives entirely in the Markdown.
+    auto body=[&](const Row& row,int offset){
+        auto line=p.value(row);
+        auto words=trim(line.substr(offset));
+        int a=row.a+int(words.data()-line.data());
+        return Range{a,a+length(words)};
+    };
+    auto first=body(main,0);
+    int end=first.b,nextLength=0;
+    wstring rotated;
+    for(int i=start+1;i<int(p.rows.size()) && p.rows[i].role==Alternative;++i){
+        const auto& alt=p.rows[i];
+        auto slot=body(alt,scriptComment(p.value(alt),cfg.scriptWords).body);
+        if(slot.empty())continue;
+        if(!nextLength)nextLength=slot.size();
+        rotated+=p.text.substr(slot.a,slot.size());
+        rotated+=p.text.substr(end,slot.a-end);
+        end=slot.b;
+    }
+    if(!nextLength)return;
+    rotated+=p.text.substr(first.a,first.size());
+    // A single edit keeps Undo atomic and the selection on the active line.
+    int caret=first.a;
+    replaceRange({first.a,end},rotated,caret,doc().sel.empty()?caret:caret+nextLength);
 }
 HMENU peopleMenu(const Plan& p,bool edit){
     HMENU cast=menu();int i=0;
@@ -401,7 +420,6 @@ bool formatLine(int choice,const Plan& plan,const Row& row,Range sel){
     return true;
 }
 HMENU toolsMenu(const Plan& p,int idx,bool edit){
-    const auto& row=p.rows[idx];
     HMENU list=menu();
     item(list,2,report(p).c_str(),false,false);
     item(list,13,tx(L"Guía rápida de guion\tCtrl+F1",L"Script quick reference\tCtrl+F1",L"Guion yanapay\tCtrl+F1"));
@@ -418,9 +436,10 @@ HMENU toolsMenu(const Plan& p,int idx,bool edit){
             item(list,format.command,text.c_str());
         }
         divider(list);
-        item(list,9,tx(L"Insertar variante\tAlt+5",L"Insert alternate line\tAlt+5",L"Huk rimayta yapay\tAlt+5"),false,row.role==Speech);
-        item(list,10,tx(L"Intercambiar diálogos\tAlt+6",L"Swap alternate line\tAlt+6",L"Rimayta tikray\tAlt+6"),false,
-             row.role==Alternative || (row.role==Speech && idx+1<int(p.rows.size()) && p.rows[idx+1].role==Alternative));
+        int speech=dialogueIndex(p,idx);
+        bool hasAlt=speech>=0 && speech+1<int(p.rows.size()) && p.rows[speech+1].role==Alternative;
+        item(list,9,tx(L"Insertar variante\tAlt+5",L"Insert alternate line\tAlt+5",L"Huk rimayta yapay\tAlt+5"),false,p.rows[idx].role==Speech);
+        item(list,10,tx(L"Siguiente variante\tAlt+6",L"Next alternate line\tAlt+6",L"Qatiq rimay\tAlt+6"),false,hasAlt);
     }
     return list;
 }
