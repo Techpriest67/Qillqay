@@ -26,51 +26,169 @@ function newest(releases) {
     return best;
 }
 
-async function download() {
-    const es = /^(es|qu)\b/i.test(navigator.language);
-    // Keep existing download links automatic. The repository's website link
-    // opens the same page for reading without starting a download.
-    const info = location.hash === "#info";
-    const status = document.getElementById("status");
-    const link = document.getElementById("download");
-    document.documentElement.lang = es ? "es" : "en";
-    if (es) {
-        document.title = "Qillqay · Markdown para Windows";
-        const labels = {
-            summary: "Escribe notas y guiones en Markdown sin conexión. Para Windows 10 y 11 x64.",
-            download: "Descargar desde GitHub",
-            notice: "Versión preliminar sin firma digital. Requiere permiso de administrador.",
-            news: "Novedades de la 0.28.16",
-            theme: "Qillqay se abre por primera vez con Tawantinsuyu Oscuro, incluso si Windows usa el modo claro.",
-            saved: "Al actualizar, se conserva el tema que elegiste.",
-            gallery: "Pulsa Ctrl+Mayús+T para elegir otro tema.",
-            release: "ZIP y sumas SHA-256",
-            guide: "Manual",
-            fallback: "Todas las versiones"
-        };
-        for (const [id, text] of Object.entries(labels)) document.getElementById(id).textContent = text;
-        document.getElementById("guide").href = "https://github.com/Techpriest776/Qillqay/blob/main/LEEME.txt";
-        const screen = document.getElementById("screen");
-        screen.href = screen.firstElementChild.src = "visual-es.png?v=0.28.16";
-        screen.firstElementChild.alt = "Ampliar el cuaderno de viaje por Lima en Tawantinsuyu Oscuro";
-    }
-    status.textContent = es ? "Buscando el instalador…" : "Finding the Windows installer…";
+// The landing page and shared section links never trigger a download.
+function directDownload(search) {
+    return new URLSearchParams(search).get("download") === "1";
+}
+
+async function latest() {
     const cancel = new AbortController();
     const timeout = setTimeout(() => cancel.abort(), 10000);
     try {
         const response = await fetch("https://api.github.com/repositories/1509413978/releases?per_page=20",
             {credentials:"omit", redirect:"error", cache:"no-store", signal:cancel.signal});
-        const file = response.ok && newest(await response.json());
-        if (!file) throw new Error("No public build");
-        status.textContent = info ? "" : (es ? "Si la descarga no empieza, pulsa el botón." : "If the download does not start, use the button above.");
-        link.href = file.url;
-        link.textContent = (es ? "Descargar" : "Download") + " Qillqay " + file.version + (file.zip ? " (.zip)" : " (.exe)");
-        if (!info) window.location.replace(file.url);
+        return response.ok ? newest(await response.json()) : null;
     } catch {
-        status.textContent = es ? "Abre las versiones de GitHub para descargar Qillqay." : "Open the releases on GitHub to download Qillqay.";
+        return null;
     } finally {
         clearTimeout(timeout);
     }
 }
-if (typeof document !== "undefined") download();
-if (typeof module !== "undefined") module.exports = newest;
+
+function init() {
+    const byId = id => document.getElementById(id);
+    const params = new URLSearchParams(location.search);
+    const picker = byId("lang");
+    const menu = byId("menu");
+    const nav = byId("nav");
+    const themes = document.querySelectorAll("[data-theme]");
+    const views = document.querySelectorAll("[data-view]");
+    const text = [...document.querySelectorAll("[data-en]")].map(el => [el, el.textContent]);
+    const title = document.title;
+    const qu = byId("quechua").querySelector("img");
+    const quAlt = qu.alt;
+    const jump = directDownload(location.search);
+    let lang = params.get("lang");
+    if (lang !== "es" && lang !== "en") lang = /^(es|qu)\b/i.test(navigator.language) ? "es" : "en";
+    let es, message = "", activeView = views[0];
+
+    function toggleMenu(open) {
+        nav.classList.toggle("open", open);
+        menu.setAttribute("aria-expanded", String(open));
+    }
+
+    function updateImage(id, path, alt) {
+        const link = byId(id);
+        const img = link.querySelector("img");
+        if (img.getAttribute("src") !== path) img.src = link.href = path;
+        img.alt = alt;
+    }
+
+    function showTheme(button) {
+        const theme = button.dataset.theme;
+        for (const option of themes) {
+            if (option.dataset.theme === "visual") option.ariaLabel = es ? "Tawantinsuyu Oscuro" : "Tawantinsuyu Dark";
+            if (option.dataset.theme === "qillqay-claro") option.ariaLabel = es ? "Tawantinsuyu Claro" : "Tawantinsuyu Light";
+            option.title = option.ariaLabel;
+            option.setAttribute("aria-pressed", String(button === option));
+        }
+        byId("selected").textContent = button.ariaLabel;
+        const path = (theme === "visual" ? "" : "views/") + theme + "-" + lang + ".png";
+        updateImage("screen", path, (es ? "Cuaderno de viaje por Lima en " : "Lima travel journal in ") + button.ariaLabel);
+    }
+
+    function showView(button, expand = true) {
+        activeView = button;
+        for (const option of views) {
+            option.setAttribute("aria-expanded", String(expand && button === option));
+            byId(option.getAttribute("aria-controls")).hidden = !expand || button !== option;
+        }
+        const mode = button.dataset.view;
+        const path = mode === "script" ? (es ? "guion-es.png" : "script-en.png") : "views/" + mode + "-" + lang + ".png";
+        const descriptions = es ? {
+            source: "El archivo Markdown del cuaderno de viaje por Lima",
+            split: "El cuaderno de viaje en dos paneles",
+            script: "El regreso, escena con un diálogo alternativo"
+        } : {
+            source: "Markdown source of the Lima travel journal",
+            split: "The travel journal in two panes",
+            script: "The Return, a scene with an alternate line of dialogue"
+        };
+        updateImage("example", path, descriptions[mode]);
+    }
+
+    function updateStatus() {
+        const messages = {
+            fallback: es ? "No se pudo consultar GitHub. Puedes descargar la versión indicada." :
+                "Couldn’t check GitHub. You can still download the version shown.",
+            download: es ? "Si la descarga no empieza, pulsa el botón de descarga." :
+                "If the download doesn’t start, use the download button."
+        };
+        byId("status").textContent = messages[message] || "";
+    }
+
+    function localize() {
+        es = lang === "es";
+        document.documentElement.lang = picker.value = lang;
+        document.title = es ? title : "Qillqay · Markdown editor for Windows";
+        for (const [el, original] of text) el.textContent = es ? original : el.dataset.en;
+        for (const a of document.querySelectorAll(".guide")) {
+            a.href = "https://github.com/Techpriest776/Qillqay/blob/main/" + (es ? "LEEME.txt" : "MANUAL.md");
+        }
+        qu.alt = es ? quAlt : qu.dataset.alt;
+        showTheme(document.querySelector("[data-theme][aria-pressed=true]"));
+        showView(activeView, activeView.getAttribute("aria-expanded") === "true");
+        updateStatus();
+    }
+
+    picker.onchange = () => {
+        lang = picker.value;
+        const url = new URL(location.href);
+        url.searchParams.set("lang", lang);
+        url.searchParams.delete("download");
+        history.replaceState(null, "", url);
+        localize();
+    };
+    menu.onclick = () => {
+        const open = !nav.classList.contains("open");
+        toggleMenu(open);
+        if (open) [...nav.querySelectorAll("a")].find(a => a.offsetWidth)?.focus();
+    };
+    document.addEventListener("keydown", event => {
+        if (event.key === "Escape" && nav.classList.contains("open")) {
+            toggleMenu(false);
+            menu.focus();
+        }
+    });
+    document.addEventListener("click", event => {
+        if (!menu.contains(event.target)) toggleMenu(false);
+    });
+    document.addEventListener("focusin", event => {
+        if (!nav.contains(event.target) && event.target !== menu) toggleMenu(false);
+    });
+    for (const button of themes) button.onclick = () => showTheme(button);
+    for (const button of views) button.onclick = () => showView(button, button.getAttribute("aria-expanded") !== "true");
+    localize();
+    document.documentElement.classList.add("ready");
+    menu.hidden = picker.parentElement.hidden = document.querySelector("figcaption").hidden = false;
+
+    // Static links remain usable with JavaScript disabled or when GitHub rate-limits the API.
+    const link = byId("download");
+    if (jump) {
+        params.delete("download");
+        history.replaceState(null, "", location.pathname + (params.size ? "?" + params : "") + location.hash);
+    }
+    latest().then(file => {
+        if (file) {
+            link.href = byId("installer").href = file.url;
+            byId("format").textContent = file.version + (file.zip ? " (.zip)" : " (.exe)");
+            for (const a of document.querySelectorAll(".release")) {
+                a.href = file.url.split("/download/")[0] + "/tag/v" + file.version;
+            }
+            document.querySelector(".meta .release").textContent = "v" + file.version;
+        } else {
+            message = "fallback";
+        }
+        if (jump && file) {
+            message = "download";
+            window.location.replace(file.url);
+        }
+        updateStatus();
+    });
+}
+
+if (typeof document !== "undefined") init();
+if (typeof module !== "undefined") {
+    module.exports = newest;
+    module.exports.directDownload = directDownload;
+}

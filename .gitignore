@@ -35,6 +35,13 @@
 !/docs/.nojekyll
 !/docs/index.html
 !/docs/download.js
+!/docs/site.css
+!/docs/andes.webp
+!/docs/fonts/
+!/docs/fonts/*.woff2
+!/docs/fonts/OFL.txt
+!/docs/views/
+!/docs/views/*.png
 !/docs/qillqay.ico
 !/docs/visual-es.png
 !/docs/visual-en.png

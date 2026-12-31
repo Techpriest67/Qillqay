@@ -4,7 +4,7 @@
 
 Qillqay es un editor Markdown para Windows 10 y 11 x64. Escribe notas, organiza tablas y prepara guiones en archivos `.md` locales. Funciona sin conexión, sin cuenta y sin telemetría.
 
-**[Descargar para Windows x64](https://techpriest776.github.io/Qillqay/)** · [ZIP y sumas SHA-256](https://github.com/Techpriest776/Qillqay/releases/tag/v0.28.16) · [Todas las versiones](https://github.com/Techpriest776/Qillqay/releases)
+**[Descargar para Windows x64](https://techpriest776.github.io/Qillqay/?download=1&lang=es)** · [Página del proyecto](https://techpriest776.github.io/Qillqay/?lang=es) · [ZIP y sumas SHA-256](https://github.com/Techpriest776/Qillqay/releases/tag/v0.28.16) · [Todas las versiones](https://github.com/Techpriest776/Qillqay/releases)
 
 Versión preliminar **0.28.16** · [Instalador sin firma digital](SIGNING.md#política-de-firma)
 

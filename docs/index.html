@@ -1,87 +1,141 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; script-src 'self'; style-src 'unsafe-inline'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
-<title>Qillqay · Markdown for Windows</title>
-<meta name="description" content="Write notes and scripts offline in English, Spanish and Quechua. Get Qillqay for Windows 10 and 11 x64.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; script-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<title>Qillqay · Editor de Markdown para Windows</title>
+<meta name="description" content="Editor de Markdown gratuito y de código abierto para Windows. Escribe notas y guiones sin conexión en español, inglés o quechua sureño.">
+<meta name="theme-color" content="#191412">
+<link rel="canonical" href="https://techpriest776.github.io/Qillqay/">
+<meta property="og:title" content="Qillqay · Editor de Markdown para Windows">
+<meta property="og:description" content="Notas y guiones sin conexión en español, inglés o quechua sureño.">
+<meta property="og:image" content="https://techpriest776.github.io/Qillqay/visual-es.png">
 <link rel="icon" href="qillqay.ico">
-<style>
-:root {
-    color-scheme:light dark;
-    font:normal 1rem/1.55 "Segoe UI",system-ui,sans-serif;
-    --paper:#fff9ec; --ink:#32221b; --muted:#705847; --accent:#8f271c;
-    --rule:#cbb795; --button-ink:#fff9ec;
-}
-@media(prefers-color-scheme:dark){
-    :root {--paper:#211b18; --ink:#f9efd9; --muted:#c8b59d; --accent:#f3bb49; --rule:#604a3b; --button-ink:#211b18}
-}
-* {box-sizing:border-box}
-body {margin:0; background:var(--paper); color:var(--ink)}
-main {width:min(69rem,90%); margin:clamp(2rem,10vh,7rem) auto 2rem}
-header {display:grid; grid-template-columns:2fr 3fr; align-items:center; gap:4%}
-h1,h2 {line-height:1.15; margin:0}
-h1 {display:flex; align-items:center; gap:.32em; font-size:clamp(2.4rem,4.5vw,3.5rem); letter-spacing:-.035em}
-h1 img {width:1em; height:1em}
-h2 {font-size:1.5rem}
-p {margin:1rem 0}
-a {color:var(--accent); text-underline-offset:.22em}
-a:hover {text-decoration-thickness:2px}
-a:focus-visible {outline:3px solid var(--accent); outline-offset:4px}
-#summary {font-size:1.125rem; max-width:36ch}
-#download {display:inline-block; padding:.75rem 1.25rem; background:var(--accent); color:var(--button-ink);
-           font-weight:600; border-radius:.5rem; text-decoration:none}
-#download:hover {text-decoration:underline}
-#status, #notice {font-size:.9375rem; color:var(--muted); margin:.5rem 0}
-#screen {display:block; border-radius:.5rem; border:1px solid var(--rule); overflow:hidden; cursor:zoom-in}
-#screen img {display:block; width:100%; height:auto}
-section {margin-top:2.5rem; padding:1.75rem 0; border-block:1px solid var(--rule)}
-ul {padding-left:1.25rem; margin:1rem 0 0}
-li+li {margin-top:.5rem}
-li::marker {color:var(--accent)}
-footer {display:flex; gap:0 1.5rem; flex-wrap:wrap; padding-top:.5rem}
-footer a {padding:.75rem 0; font-weight:600}
-@media(max-width:51rem){
-    main {width:min(90%,36rem); margin-top:2rem}
-    header {grid-template-columns:1fr; gap:1.25rem}
-    #summary {max-width:none}
-    section {margin-top:1.5rem; padding:1.5rem 0}
-}
-@media(max-width:28rem){
-    #download {display:block; padding-inline:.5rem; text-align:center}
-    footer {gap:0 1rem}
-}
-</style>
+<link rel="preload" href="fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="andes.webp" as="image">
+<link rel="stylesheet" href="site.css">
+<script defer src="download.js?v=home-1"></script>
 </head>
-<body>
-<main>
+<body id="info">
+<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></symbol>
+  <symbol id="windows" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M1 1h10v10H1zm12 0h10v10H13zM1 13h10v10H1zm12 0h10v10H13z"/></symbol>
+  <symbol id="github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .7a11.6 11.6 0 0 0-3.67 22.6c.58.1.8-.25.8-.56v-2.16c-3.23.7-3.92-1.37-3.92-1.37-.52-1.36-1.29-1.72-1.29-1.72-1.05-.72.08-.7.08-.7 1.17.08 1.78 1.2 1.78 1.2 1.04 1.77 2.73 1.26 3.4.96.1-.75.4-1.26.73-1.55-2.58-.29-5.29-1.29-5.29-5.73 0-1.27.45-2.3 1.2-3.12-.12-.3-.52-1.49.11-3.08 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.81 0c2.21-1.5 3.19-1.19 3.19-1.19.63 1.59.23 2.78.11 3.08a4.5 4.5 0 0 1 1.2 3.12c0 4.45-2.73 5.43-5.32 5.72.42.37.79 1.07.79 2.16v3.22c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/></symbol>
+  <symbol id="panes" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M12 4v16"/></symbol>
+  <symbol id="script" viewBox="0 0 24 24"><path d="M5 2h14v20H5zM8 7h6m-6 4h8m-8 4h5"/></symbol>
+  <symbol id="code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+</svg>
+<a class="skip" href="#main" data-en="Skip to content">Ir al contenido</a>
 <header>
-<div>
-<h1><img src="qillqay.ico" width="56" height="56" alt="">Qillqay</h1>
-<p id="summary">Write notes and scripts in Markdown, offline. For Windows 10 and 11 x64.</p>
-<a id="download" href="https://github.com/Techpriest776/Qillqay/releases">Download from GitHub</a>
-<p id="notice">Unsigned preview · Administrator permission required</p>
-<p id="status" role="status"></p>
-</div>
-<a id="screen" href="visual-en.png?v=0.28.16"><img src="visual-en.png?v=0.28.16" width="1575" height="983" alt="Open the Lima travel journal in Tawantinsuyu Dark at full size"></a>
+  <div class="wrap mast">
+    <a class="brand" href="#info"><img src="qillqay.ico" width="36" height="36" alt="">Qillqay</a>
+    <nav id="nav">
+      <a class="mobile-download" href="#downloads" data-en="Download">Descargar</a>
+      <a href="#themes" data-en="Themes">Temas</a>
+      <a href="#features" data-en="Features">Funciones</a>
+      <a href="#quechua">Quechua</a>
+      <a class="guide" href="https://github.com/Techpriest776/Qillqay/blob/main/LEEME.txt"><span data-en="User guide">Manual</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+    </nav>
+    <div class="tools">
+      <label class="languages" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.2" ry="9.5"/><path d="M2.5 12h19"/></svg>
+        <span class="sr" data-en="Language">Idioma</span>
+        <select id="lang"><option value="es" lang="es">Español</option><option value="en" lang="en">English</option></select>
+        <svg class="caret" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+      </label>
+      <a class="small-button" href="#downloads"><svg aria-hidden="true"><use href="#down"/></svg><span data-en="Download">Descargar</span></a>
+      <button id="menu" aria-expanded="false" aria-controls="nav" hidden>
+        <span class="sr" data-en="Menu">Menú</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+      </button>
+    </div>
+  </div>
 </header>
-<section>
-<h2 id="news">What's new in 0.28.16</h2>
-<ul>
-<li id="theme">Qillqay opens in Tawantinsuyu Dark on first launch, even when Windows uses light mode.</li>
-<li id="saved">Updates keep your saved theme.</li>
-<li id="gallery">Press Ctrl+Shift+T to choose another theme.</li>
-</ul>
-</section>
-<footer>
-<a id="release" href="https://github.com/Techpriest776/Qillqay/releases/tag/v0.28.16">ZIP and SHA-256</a>
-<a id="guide" href="https://github.com/Techpriest776/Qillqay/blob/main/MANUAL.md">User guide</a>
-<a id="fallback" href="https://github.com/Techpriest776/Qillqay/releases">All releases</a>
-<a href="https://github.com/Techpriest776/Qillqay">GitHub</a>
-</footer>
+<main id="main">
+  <section class="intro" aria-labelledby="title">
+    <div class="hero">
+      <div class="landscape" aria-hidden="true"></div>
+      <div class="intro-copy">
+        <h1 id="title"><span data-en="Notes and scripts">Notas y guiones</span> <em data-en="in Markdown.">en Markdown.</em></h1>
+        <p class="summary"><span data-en="Qillqay is a lightweight, open-source editor for Windows.">Qillqay es un editor ligero y de código abierto para Windows.</span>
+        <span data-en="Write offline in English, Spanish or Southern Quechua.">Escribe sin conexión en español, inglés o quechua sureño.</span></p>
+        <div class="actions">
+          <a class="button primary" id="download" href="https://github.com/Techpriest776/Qillqay/releases/download/v0.28.16/Qillqay-0.28.16-Setup-x64.exe"><svg aria-hidden="true"><use href="#windows"/></svg><span data-en="Download for Windows">Descargar para Windows</span></a>
+          <a class="button secondary" href="https://github.com/Techpriest776/Qillqay"><svg aria-hidden="true"><use href="#github"/></svg><span data-en="View on GitHub">Ver en GitHub</span></a>
+        </div>
+        <div class="meta">
+          <a class="release" href="https://github.com/Techpriest776/Qillqay/releases/tag/v0.28.16">v0.28.16</a>
+          <span data-en="Windows 10 and 11 x64">Windows 10 y 11 x64</span>
+          <a href="https://github.com/Techpriest776/Qillqay/blob/main/SIGNING.md" data-en="Unsigned preview">Versión preliminar sin firma</a>
+        </div>
+        <p id="status" role="status"></p>
+      </div>
+    </div>
+    <figure class="showcase wrap" id="themes">
+      <a id="screen" class="screen" href="visual-es.png"><img src="visual-es.png" width="1575" height="983" fetchpriority="high" alt="Cuaderno de viaje por Lima en Tawantinsuyu Oscuro"><svg aria-hidden="true"><use href="#expand"/></svg></a>
+      <figcaption hidden>
+        <div class="palette" role="group" aria-labelledby="theme-label">
+          <span id="theme-label" class="sr" data-en="Preview a theme">Probar un tema</span>
+          <button data-theme="visual" aria-pressed="true" aria-label="Tawantinsuyu Oscuro"><i></i></button>
+          <button data-theme="qillqay-claro" aria-pressed="false" aria-label="Tawantinsuyu Claro"><i></i></button>
+          <button data-theme="monokai" aria-pressed="false" aria-label="Monokai"><i></i></button>
+          <button data-theme="nord" aria-pressed="false" aria-label="Nord"><i></i></button>
+          <button data-theme="latte" aria-pressed="false" aria-label="Catppuccin Latte"><i></i></button>
+        </div>
+        <div class="theme-info"><span id="selected" aria-live="polite">Tawantinsuyu Oscuro</span>
+          <span data-en="12 themes in Qillqay · Ctrl+Shift+T">12 temas en Qillqay · Ctrl+Mayús+T</span>
+        </div>
+      </figcaption>
+    </figure>
+  </section>
+  <section class="wrap row" id="features" aria-labelledby="feature-title">
+    <div>
+      <h2 id="feature-title" data-en="Inside the editor">En el editor</h2>
+      <div class="options">
+        <h3><button data-view="split" aria-expanded="true" aria-controls="split"><svg aria-hidden="true"><use href="#panes"/></svg><span data-en="Split view">Vista dividida</span></button></h3>
+        <p id="split" data-en="Keep a reference open while you write, or compare two sections of the same document side by side.">Consulta un archivo mientras escribes en otro o compara dos partes del mismo documento en paralelo.</p>
+        <h3><button data-view="script" aria-expanded="true" aria-controls="script-mode"><svg aria-hidden="true"><use href="#script"/></svg><span data-en="Script mode">Modo guion</span></button></h3>
+        <p id="script-mode" data-en="Press Alt+G to format scenes and dialogue. Add an alternate line with Alt+5 and cycle through versions with Alt+6.">Pulsa Alt+G para dar formato a escenas y diálogos. Añade una variante con Alt+5 y recorre las alternativas con Alt+6.</p>
+        <h3><button data-view="source" aria-expanded="true" aria-controls="source"><svg aria-hidden="true"><use href="#code"/></svg><span data-en="Raw Markdown">Código Markdown</span></button></h3>
+        <p id="source" data-en="Switch from Visual to Raw to edit the Markdown directly. Save your .md file or export it as HTML or PDF.">Pasa de Visual a Fuente para editar el Markdown directamente. Guarda el archivo .md o expórtalo a HTML o PDF.</p>
+      </div>
+    </div>
+    <a class="screen" id="example" href="views/split-es.png"><img src="views/split-es.png" loading="lazy" width="1575" height="983" alt="El cuaderno de viaje en dos paneles"><svg aria-hidden="true"><use href="#expand"/></svg></a>
+  </section>
+  <section class="wrap row" id="quechua" aria-labelledby="quechua-title">
+    <div>
+      <h2 id="quechua-title" data-en="Write in Quechua">Escribe en quechua</h2>
+      <p><span data-en="Choose ">Elige </span><strong lang="qu">Urin qichwa, hukllachasqa</strong><span data-en=" for the interface, or keep the menus in English or Spanish while you check a Quechua text."> para la interfaz o conserva los menús en español o inglés mientras revisas un texto en quechua.</span></p>
+      <p data-en="Download a dictionary once. Spelling checks then run on your computer, even offline. Right-click an underlined word to see suggestions.">Descarga el diccionario una vez. La revisión se hace en tu equipo, incluso sin conexión. Haz clic derecho sobre una palabra subrayada para ver sugerencias.</p>
+      <div class="correction" lang="qu"><span>rimasharanki</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h20m-7-7 7 7-7 7"/></svg> rimachkarqanki</div>
+    </div>
+    <a class="screen" href="guion-qu.png"><img src="guion-qu.png" loading="lazy" width="1575" height="983" alt="Kutiy, ejemplo de guion con la interfaz en quechua" data-alt="Kutiy, a sample script in the Quechua interface"><svg aria-hidden="true"><use href="#expand"/></svg></a>
+  </section>
+  <section id="downloads" aria-labelledby="download-title">
+    <div class="wrap">
+      <h2 id="download-title" data-en="Download Qillqay">Descargar Qillqay</h2>
+      <p data-en="Free and open source under the MIT license. No account or telemetry.">Gratis y de código abierto con licencia MIT. Sin cuenta ni telemetría.</p>
+      <div class="actions">
+        <a class="button primary" id="installer" href="https://github.com/Techpriest776/Qillqay/releases/download/v0.28.16/Qillqay-0.28.16-Setup-x64.exe"><svg aria-hidden="true"><use href="#down"/></svg><span data-en="Installer">Instalador</span> <span id="format">0.28.16 (.exe)</span></a>
+        <a class="button secondary release" href="https://github.com/Techpriest776/Qillqay/releases/tag/v0.28.16" data-en="ZIP and checksums">ZIP y sumas SHA-256</a>
+      </div>
+      <p class="notice" data-en="Windows 10 and 11 x64. Unsigned preview. Installation requires administrator permission.">Windows 10 y 11 x64. Versión preliminar sin firma digital. La instalación requiere permiso de administrador.</p>
+      <a class="link" href="https://github.com/Techpriest776/Qillqay/releases"><span data-en="All releases">Todas las versiones</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+    </div>
+  </section>
 </main>
-<script src="download.js?v=0.28.16"></script>
+<footer>
+  <div class="wrap">
+    <a class="brand" href="#info"><img src="qillqay.ico" width="30" height="30" alt="">Qillqay</a>
+    <a class="guide" href="https://github.com/Techpriest776/Qillqay/blob/main/LEEME.txt" data-en="User guide">Manual</a>
+    <a href="https://github.com/Techpriest776/Qillqay/issues" data-en="Report an issue">Informar de un problema</a>
+    <a href="https://github.com/Techpriest776/Qillqay/blob/main/LICENSE" data-en="MIT license">Licencia MIT</a>
+    <a href="https://github.com/Techpriest776/Qillqay">GitHub</a>
+  </div>
+</footer>
 </body>
 </html>

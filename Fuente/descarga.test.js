@@ -4,6 +4,14 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const newest = require("../docs/download.js");
 
+test("the project page only starts downloads through an explicit link", () => {
+    for (const search of ["", "?lang=es", "?lang=en", "?download", "?download=0", "?next=download=1"]) {
+        assert.equal(newest.directDownload(search), false);
+    }
+    assert.equal(newest.directDownload("?download=1&lang=es"), true);
+    assert.equal(newest.directDownload("?lang=en&download=1"), true);
+});
+
 function release(version, formats = ["Setup-x64.exe"], owner = "OriginalOwner") {
     const base = "https://github.com/" + owner + "/Qillqay/releases/";
     return {
