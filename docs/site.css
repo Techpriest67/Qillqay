@@ -81,7 +81,7 @@ html:not(.ready) header { position: static }
   background: url(andes.webp) center bottom / cover no-repeat;
   mask-image: linear-gradient(transparent, black 9% 81%, transparent);
 }
-.intro-copy { width: min(93%, 55rem); margin: auto; padding: clamp(4.3rem, 5.7vw, 6.2rem) 0 3rem }
+.intro-copy { width: min(93%, 55rem); margin: auto; padding: clamp(4.3rem, 5.7vw, 6.2rem) 0 1.75rem }
 h1, h2 { font-family: var(--serif); font-weight: 510; text-wrap: balance; letter-spacing: -.038em; line-height: 1.04 }
 h1 { font-size: clamp(4rem, 6.7vw, 6rem); line-height: 1.03 }
 h1 em { display: block; color: var(--gold); font-weight: 450 }
@@ -102,6 +102,19 @@ h1 em { display: block; color: var(--gold); font-weight: 450 }
 .meta span::after, .meta span::before { content: ""; display: inline-block; width: 3px; height: 3px; background: var(--muted); vertical-align: middle; border-radius: 50% }
 .meta span::before { margin-right: .84rem }
 .meta span::after { margin-left: .84rem }
+#tutorials {
+  display: inline-flex;
+  align-items: center;
+  gap: .55rem;
+  min-height: 44px;
+  margin-top: .65rem;
+  color: var(--gold);
+  font-weight: 600;
+  font-size: 1rem;
+  line-height: 1.35;
+}
+#tutorials svg { width: 1.4em; height: 1.4em }
+#tutorials:is(:hover, :focus-visible) { color: #ffd276; text-decoration: underline }
 #status:not(:empty) { margin-top: .5rem; color: var(--ink) }
 .showcase { max-width: 61rem; padding-bottom: 5.5rem; scroll-margin-top: 1.5rem }
 .screen { width: 100%; min-width: 0; border-radius: 12px; border: 1px solid var(--edge); box-shadow: 0 18px 44px #0e080660 }
@@ -207,7 +220,7 @@ footer .brand { margin-right: auto; color: var(--ink); font-size: 1.58rem }
   #script-mode { gap: 1.6rem }
   .shortcuts { margin-top: 0 }
   .showcase { padding-bottom: 3.6rem }
-  .intro-copy { padding-block: 3.3rem 2.6rem }
+  .intro-copy { padding-block: 3.3rem 1.5rem }
   .landscape { bottom: -3rem }
   .summary { max-width: 28rem; font-size: 1.03rem }
   .meta { font-size: .82rem }
@@ -224,7 +237,7 @@ footer .brand { margin-right: auto; color: var(--ink); font-size: 1.58rem }
   .mast nav, .ready .mast nav.open { align-items: start; justify-content: start; flex-direction: column; gap: 0 }
   .mast nav a { width: 100% }
   h1 { font-size: clamp(2.43rem, 12vw, 4rem); line-height: 1.03 }
-  .intro-copy { width: 92%; padding: 3rem 0 6.2rem }
+  .intro-copy { width: 92%; padding: 3rem 0 3.7rem }
   .summary { font-size: 1rem; width: min(94%, 25rem); margin-top: 1rem; line-height: 1.54 }
   .intro .actions { margin-top: 1.45rem }
   .actions { gap: .7rem }
@@ -247,7 +260,7 @@ footer .brand { margin-right: auto; color: var(--ink); font-size: 1.58rem }
 @media (max-width: 29rem) {
   h2 { font-size: clamp(2rem, 10vw, 2.4rem) }
   .intro .actions { flex-direction: column; width: min(95%,16.75rem); align-items: stretch }
-  .intro-copy { padding-bottom: 5.25rem }
+  .intro-copy { padding-bottom: 3.4rem }
   .meta { font-size: .8rem }
   .script-demo figcaption { gap: .5rem; padding: .4rem .7rem; font-size: .86rem }
   .script-views button { padding-inline: .55rem }
