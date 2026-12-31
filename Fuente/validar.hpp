@@ -665,7 +665,12 @@ static int testPortable(int& tests,const wstring& name,const wstring& png,const 
         VERIFY(GetMenuState(menu,51,MF_BYCOMMAND)&MF_CHECKED);DestroyMenu(menu);
         pictures::resize(pic,50);
         auto half=firstImage();
-        VERIFY(half.imageW>0 && abs(half.imageW*2-pic.imageW)<=1 && imagePercent(doc().raw,half)==50);
+        // Percentages refer to the current column. The automatic image may
+        // have needed a scrollbar that disappears once the image shrinks.
+        printf("50%% image %d px, rendered column %d, current column %d\n",
+               half.imageW,projection.imageColumn,images::column(editor));
+        VERIFY(half.imageW>0 && abs(half.imageW*2-projection.imageColumn)<=1 &&
+               projection.imageColumn==images::column(editor) && imagePercent(doc().raw,half)==50);
         VERIFY(doc().dirty && doc().raw.find(L"Grande|50%]")!=wstring::npos);
         auto resized=doc().raw;
         action(Undo);VERIFY(doc().raw==combined.file.raw && !doc().dirty && imageCount(editor)==2);
