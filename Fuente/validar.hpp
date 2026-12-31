@@ -3364,8 +3364,8 @@ int validate(){
         auto topOf=[](int cp){
             POINTL p{};send(editor,EM_POSFROMCHAR,WPARAM(&p),cp);return p.y;
         };
-        auto large=topOf(9)-topOf(0),small=topOf(17)-topOf(9);
-        VERIFY(small>0 && large>small+small/2);
+        const auto paragraphGap=topOf(9)-topOf(0),lineGap=topOf(17)-topOf(9);
+        VERIFY(lineGap>0 && paragraphGap>lineGap+lineGap/2);
         place(L"UnoDos",3);
         VERIFY(enter() && doc().raw==L"Uno\n\nDos" && doc().sel.a==5);
         action(Undo);VERIFY(enter(true) && doc().raw==L"Uno\nDos" && doc().sel.a==4);
@@ -3381,7 +3381,7 @@ int validate(){
         VERIFY(projection.dividerCount==0 && doc().raw==L"---x");
         place(L"Antes\n\n");type(L"---");
         VERIFY(projection.dividerCount==1 && enter() && doc().raw==L"Antes\n\n---\n\n");
-        VERIFY(topOf(12)-topOf(7)>small+small/2);
+        VERIFY(topOf(12)-topOf(7)>lineGap+lineGap/2);
         action(Undo);VERIFY(enter(true) && doc().raw==L"Antes\n\n---\n");
         place(L"---\n\nMedio\n\n---");VERIFY(projection.dividerCount==2);
         VERIFY(enter() && doc().raw==L"---\n\nMedio\n\n---\n\n");
@@ -3557,7 +3557,7 @@ int validate(){
         auto noGap=topOf(2+2+1)-topOf(0);
         place(L"## A\n\nBody\n\n* One\n\n* Two");
         VERIFY(abs(topOf(6)-topOf(0)-noGap)<px(4));
-        VERIFY(abs(topOf(19)-topOf(12)-small)<px(4));
+        VERIFY(abs(topOf(19)-topOf(12)-lineGap)<px(4));
         printf("Spacing, compact lists, three preview languages, Cancel, Apply, undo/redo, marks and Raw OK.\n");
         mode(Source);place(L"Uno");VERIFY(enter() && doc().raw==L"Uno\n");
         mode(Visual);place(L"");
