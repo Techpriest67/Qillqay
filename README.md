@@ -38,7 +38,7 @@ Under **Spelling**, choose Unified Southern Quechua, Cusco-Collao or Chanka (exp
 
 Press **Alt+G**. Use `#` for the title, `##` for a scene and `###` for a character. Press **Enter** after a character name to write dialogue.
 
-![The Kutiy script in the Quechua interface with a scene, alternate dialogue and a note in the dark Tawantinsuyu theme](docs/guion-qu.png)
+![Qillqay in English showing The Return in Script mode, with Irene’s dialogue, an alternate line and a timing note](docs/script-en.png)
 
 - **Alt+5** adds `//[alt]` below the dialogue. **Alt+6** cycles through consecutive alternatives and returns to the original line.
 - **Alt+9** lets you reorder scenes and **Alt+0** exports a character’s scenes. Select **Include comments** to add notes and alternatives to the PDF.
