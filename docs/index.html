@@ -1,25 +1,87 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
-<title>Qillqay · Windows x64</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; script-src 'self'; style-src 'unsafe-inline'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<title>Qillqay · Markdown for Windows</title>
+<meta name="description" content="Write notes and scripts offline in English, Spanish and Quechua. Get Qillqay for Windows 10 and 11 x64.">
+<link rel="icon" href="qillqay.ico">
 <style>
-:root {color-scheme:light dark;font:normal 1rem/1.55 "Segoe UI",system-ui,sans-serif;--accent:#6032b8}
-@media(prefers-color-scheme:dark){:root{--accent:#c6acf9;background:#202024;color:#faf9fc}}
-main {margin:16vh auto 0;max-width:31rem;padding:1.5rem}
-h1 {letter-spacing:-.04em;font-size:2.3rem;margin:0}
-a {color:var(--accent);text-underline-offset:.2em}
-#download {font-weight:600}
-footer {margin-top:2rem;font-size:.9rem}
+:root {
+    color-scheme:light dark;
+    font:normal 1rem/1.55 "Segoe UI",system-ui,sans-serif;
+    --paper:#fff9ec; --ink:#32221b; --muted:#705847; --accent:#8f271c;
+    --rule:#cbb795; --button-ink:#fff9ec;
+}
+@media(prefers-color-scheme:dark){
+    :root {--paper:#211b18; --ink:#f9efd9; --muted:#c8b59d; --accent:#f3bb49; --rule:#604a3b; --button-ink:#211b18}
+}
+* {box-sizing:border-box}
+body {margin:0; background:var(--paper); color:var(--ink)}
+main {width:min(69rem,90%); margin:clamp(2rem,10vh,7rem) auto 2rem}
+header {display:grid; grid-template-columns:2fr 3fr; align-items:center; gap:4%}
+h1,h2 {line-height:1.15; margin:0}
+h1 {display:flex; align-items:center; gap:.32em; font-size:clamp(2.4rem,4.5vw,3.5rem); letter-spacing:-.035em}
+h1 img {width:1em; height:1em}
+h2 {font-size:1.5rem}
+p {margin:1rem 0}
+a {color:var(--accent); text-underline-offset:.22em}
+a:hover {text-decoration-thickness:2px}
+a:focus-visible {outline:3px solid var(--accent); outline-offset:4px}
+#summary {font-size:1.125rem; max-width:36ch}
+#download {display:inline-block; padding:.75rem 1.25rem; background:var(--accent); color:var(--button-ink);
+           font-weight:600; border-radius:.5rem; text-decoration:none}
+#download:hover {text-decoration:underline}
+#status, #notice {font-size:.9375rem; color:var(--muted); margin:.5rem 0}
+#screen {display:block; border-radius:.5rem; border:1px solid var(--rule); overflow:hidden; cursor:zoom-in}
+#screen img {display:block; width:100%; height:auto}
+section {margin-top:2.5rem; padding:1.75rem 0; border-block:1px solid var(--rule)}
+ul {padding-left:1.25rem; margin:1rem 0 0}
+li+li {margin-top:.5rem}
+li::marker {color:var(--accent)}
+footer {display:flex; gap:0 1.5rem; flex-wrap:wrap; padding-top:.5rem}
+footer a {padding:.75rem 0; font-weight:600}
+@media(max-width:51rem){
+    main {width:min(90%,36rem); margin-top:2rem}
+    header {grid-template-columns:1fr; gap:1.25rem}
+    #summary {max-width:none}
+    section {margin-top:1.5rem; padding:1.5rem 0}
+}
+@media(max-width:28rem){
+    #download {display:block; padding-inline:.5rem; text-align:center}
+    footer {gap:0 1rem}
+}
 </style>
+</head>
+<body>
 <main>
-<h1>Qillqay</h1>
-<p id="status" role="status">Finding the latest Windows x64 installer…</p>
-<a id="download" hidden>Download</a>
-<noscript>Choose the installer on GitHub. / Elige el instalador en GitHub.</noscript>
-<footer><a id="fallback" href="https://github.com/Techpriest776/Qillqay/releases">All releases · Todas las versiones</a></footer>
+<header>
+<div>
+<h1><img src="qillqay.ico" width="56" height="56" alt="">Qillqay</h1>
+<p id="summary">Write notes and scripts in Markdown, offline. For Windows 10 and 11 x64.</p>
+<a id="download" href="https://github.com/Techpriest776/Qillqay/releases">Download from GitHub</a>
+<p id="notice">Unsigned preview · Administrator permission required</p>
+<p id="status" role="status"></p>
+</div>
+<a id="screen" href="visual-en.png"><img src="visual-en.png" width="1575" height="983" alt="Open the full-size travel journal in Qillqay’s light Tawantinsuyu theme"></a>
+</header>
+<section>
+<h2 id="news">What's new in 0.28.15</h2>
+<ul>
+<li id="marks">Spelling underlines on unchanged words stay in place when you press Enter.</li>
+<li id="suggest">Right-click an underlined Quechua word to see up to five suggestions. After the dictionary download, spelling works offline.</li>
+<li id="language">Choose <strong>Urin qichwa, hukllachasqa</strong> for the interface and set the spelling language separately.</li>
+</ul>
+</section>
+<footer>
+<a id="release" href="https://github.com/Techpriest776/Qillqay/releases/tag/v0.28.15">ZIP and SHA-256</a>
+<a id="guide" href="https://github.com/Techpriest776/Qillqay/blob/main/MANUAL.md">User guide</a>
+<a id="fallback" href="https://github.com/Techpriest776/Qillqay/releases">All releases</a>
+<a href="https://github.com/Techpriest776/Qillqay">GitHub</a>
+</footer>
 </main>
-<script src="download.js"></script>
+<script src="download.js?v=0.28.15"></script>
+</body>
 </html>

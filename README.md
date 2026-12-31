@@ -1,58 +1,59 @@
 # Qillqay
 
-**English** · [Español](README.es.md)
+**English** · [Español](README.es.md) · [User guide](MANUAL.md) · [MIT license](LICENSE)
 
-[![Windows x64](https://github.com/Techpriest776/Qillqay/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/Techpriest776/Qillqay/actions/workflows/windows.yml)
-[MIT license](LICENSE)
+Qillqay is a lightweight Markdown editor for Windows 10 and 11 x64. Write notes, edit tables and draft scripts in local `.md` files. It works offline with no account or telemetry.
 
-## [Download the latest version for Windows x64](https://techpriest776.github.io/Qillqay/)
+**[Download for Windows x64](https://techpriest776.github.io/Qillqay/)** · [ZIP and SHA-256 checksums](https://github.com/Techpriest776/Qillqay/releases/tag/v0.28.15) · [All releases](https://github.com/Techpriest776/Qillqay/releases)
 
-Includes previews. The current installer is unsigned. [ZIP and SHA-256 checksums](https://github.com/Techpriest776/Qillqay/releases)
+**0.28.15** preview · [Unsigned installer](SIGNING.md)
 
-Qillqay is a lightweight Markdown editor for Windows 10 and 11 x64. Write visually, edit raw Markdown or open two views side by side. Your notes stay in local text files. No account, telemetry or internet connection is required.
+![A travel journal in Qillqay’s Visual view with a route table, link and checklist in the light Tawantinsuyu theme](docs/visual-en.png)
 
-![Qillqay toolbar with tabs, formatting controls and view options](Fuente/vista.png)
+## What's new in 0.28.15
 
-[All releases](https://github.com/Techpriest776/Qillqay/releases) · [User guide](MANUAL.md) · [Plugin API](Fuente/PLUGINS.md) · [Code signing policy](SIGNING.md)
+- **Steady spelling underlines.** Pressing Enter keeps the marks on unchanged words in place. The checker now covers the last lines even when more than 200 words on screen are underlined.
+- **Quechua suggestions.** Right-click an underlined word to see up to five options. In Unified Southern Quechua, try `rimasharanki` → `rimachkarqanki`. You choose whether to replace it.
+- **Unified Southern Quechua interface.** Choose **Urin qichwa, hukllachasqa** under **Language**. You can also keep the menus in English while checking a Quechua document.
 
-## Updating from 0.27.9 or earlier
-
-Save your work, close Qillqay and run the [Windows installer](https://techpriest776.github.io/Qillqay/) once. The GitHub account has been renamed. Starting with **0.27.10**, Qillqay finds updates by repository ID even if the account name changes.
-
-## Script mode
-
-Press **Alt+G** to write a script in a regular `.md` file. Use `#` for the title, `##` for a scene and `###` for a character. Press **Enter** after a character name to write dialogue. **Ctrl+F1** opens the [script reference](MANUAL.md#script-mode) in the editor.
-
-- Press **Alt+5** on a line of dialogue to type an alternative directly below it after `//[alt]`. **Alt+6** cycles through consecutive alternatives in order and returns to the original line.
-- Use **Alt+9** to reorder scenes or **Alt+0** to export a character’s scenes. Select **Include comments** to add notes and alternate lines to the PDF.
-
-## Updates
-
-Qillqay checks GitHub for updates once a day by default while the app is running. You can turn this off in **Preferences** or check anytime under **Help → Check for updates on GitHub**.
-
-When you accept an update, Qillqay downloads the installer, checks its size, SHA-256 and version, and asks Windows to install it. Approve the Windows prompt to restart with your tabs, split panes and unsaved drafts. Cancelling leaves your work open.
-
-**Upgrading from 0.25.1 or earlier?** Save your work, close the editor and run the installer once. In-app installation starts with the next update.
+Under **Spelling**, choose Unified Southern Quechua, Cusco-Collao or Chanka (experimental). Once you download a dictionary, spelling runs on your computer. English and Spanish are also available.
 
 ## Get started
 
-1. Download the [installer](https://techpriest776.github.io/Qillqay/). To verify it, compare its SHA-256 with the `Instalar Qillqay.exe` entry in the [matching release](https://github.com/Techpriest776/Qillqay/releases).
-2. Save your work, close Qillqay and open the downloaded file. Choose English, Spanish or Quechua and confirm installation for all users. Administrator permission is required.
-3. Press **Ctrl+N** for a new visual tab, **Ctrl+O** to open a file, **F1** for help or **Ctrl+F1** for the Markdown reference.
+1. Save your work and close Qillqay. If you chose the ZIP, extract it. Run the installer with administrator permission.
+2. Press **Ctrl+N** to start writing or **Ctrl+O** to open a note. **F1** opens Help and **Ctrl+F1** shows the quick reference.
+3. Choose **Visual**, **Raw** or **Read**. Use **Split** to view two parts of the same note or open another file alongside it.
 
-## Write and review
+### Write and review
 
 - In Visual, press **Enter** for a new paragraph or **Shift+Enter** for a single line break. In Raw, **Enter** inserts a single line break.
-- **Ctrl+Shift+8** shows formatting marks in Visual. **Ctrl+Shift+N** previews spacing changes before you apply them.
-- Place the caret inside formatted text to reveal its Markdown markers.
-- Drag tabs between windows. Combine Visual, Raw and Read in independently scrollable panes.
-- Edit tables visually. Paste images directly into a note or keep them in a separate folder. Support for embedded images varies across Markdown readers.
-- Customize themes, find and replace text, or press **F11** to hide the toolbars.
-- Preview PDFs with adjustable margins, page orientation, hyperlinks and optional theme colors. Requires Microsoft Print to PDF.
+- **Ctrl+Shift+8** shows formatting marks. **Ctrl+Shift+N** previews spacing changes before you apply them.
+- Paste formatted web content as Markdown. Insert a numbered footnote with **Ctrl+Shift+F**.
+- Drag to select text within a table cell. Double-click a word to select it or right-click to edit the table.
+- Embed images to keep them inside the `.md` file or save them in a folder you can copy alongside it. Support for embedded images varies across readers.
+- Choose a light or dark Tawantinsuyu theme, zoom from the status bar and press **F11** to hide the toolbars.
+- Export one standalone HTML file with your images and theme, or preview a PDF before printing with **Microsoft Print to PDF**.
 
-This is experimental software. Back up important documents and read the [security notes](SECURITY.md) before loading native plugins.
+## Script mode
+
+Press **Alt+G**. Use `#` for the title, `##` for a scene and `###` for a character. Press **Enter** after a character name to write dialogue.
+
+![The Kutiy script in the Quechua interface with a scene, alternate dialogue and a note in the dark Tawantinsuyu theme](docs/guion-qu.png)
+
+- **Alt+5** adds `//[alt]` below the dialogue. **Alt+6** cycles through consecutive alternatives and returns to the original line.
+- **Alt+9** lets you reorder scenes and **Alt+0** exports a character’s scenes. Select **Include comments** to add notes and alternatives to the PDF.
+
+## Updates
+
+Open **Help → Check for updates on GitHub**. Manage optional daily checks in **Preferences**. Qillqay verifies the installer’s size, SHA-256 and version. Approve the Windows prompt to restart with your tabs, split panes and unsaved drafts.
+
+On **0.27.9 or earlier**, save your work, close the editor and run the installer manually once.
+
+Qillqay is experimental. Keep backups of important documents. Review the [plugin API](Fuente/PLUGINS.md) and [security notes](SECURITY.md) before loading native plugins.
 
 ## Build from source
+
+[![Windows x64 build and tests](https://github.com/Techpriest776/Qillqay/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/Techpriest776/Qillqay/actions/workflows/windows.yml)
 
 Use Windows x64, Visual Studio 2022 or Build Tools with **Desktop development with C++**, MSVC x64 and the Windows SDK. Qillqay uses C++17, Win32, RichEdit and GDI.
 
@@ -71,6 +72,6 @@ The second command downloads NSIS 3.13 and verifies its SHA-256 before use. It c
 
 ## Contribute
 
-Please include the Windows version, steps to reproduce and a minimal example without private data. For code changes, add a regression test and preserve existing Markdown documents. Local notes, captures and generated binaries are excluded from version control.
+Please include the Windows version, steps to reproduce and a minimal example without private data. For code changes, add a regression test and preserve existing Markdown documents. Private notes, test captures and generated binaries are excluded from version control.
 
 Qillqay is released under the [MIT license](LICENSE). The installer is built with [NSIS](https://nsis.sourceforge.io/License), which retains its own licenses.

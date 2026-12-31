@@ -28,10 +28,35 @@ function newest(releases) {
 
 async function download() {
     const es = /^(es|qu)\b/i.test(navigator.language);
+    // Keep existing download links automatic. The repository's website link
+    // opens the same page for reading without starting a download.
+    const info = location.hash === "#info";
     const status = document.getElementById("status");
     const link = document.getElementById("download");
     document.documentElement.lang = es ? "es" : "en";
-    if (es) status.textContent = "Buscando el instalador para Windows x64…";
+    if (es) {
+        document.title = "Qillqay · Markdown para Windows";
+        const labels = {
+            summary: "Escribe notas y guiones en Markdown sin conexión. Para Windows 10 y 11 x64.",
+            download: "Descargar desde GitHub",
+            notice: "Versión preliminar sin firma digital. Requiere permiso de administrador.",
+            news: "Novedades de la 0.28.15",
+            marks: "Al pulsar Enter, las palabras que siguen iguales conservan su subrayado sin parpadear.",
+            suggest: "Haz clic derecho en una palabra subrayada en quechua para ver hasta cinco sugerencias. Tras descargar el diccionario, la revisión funciona sin conexión.",
+            release: "ZIP y sumas SHA-256",
+            guide: "Manual",
+            fallback: "Todas las versiones"
+        };
+        for (const [id, text] of Object.entries(labels)) document.getElementById(id).textContent = text;
+        const language = document.getElementById("language");
+        language.replaceChildren("Elige ", language.querySelector("strong"),
+            " para la interfaz y configura el idioma del corrector por separado.");
+        document.getElementById("guide").href = "https://github.com/Techpriest776/Qillqay/blob/main/LEEME.txt";
+        const screen = document.getElementById("screen");
+        screen.href = screen.firstElementChild.src = "visual-es.png";
+        screen.firstElementChild.alt = "Ampliar el cuaderno de viaje en Qillqay con el tema Tawantinsuyu Claro";
+    }
+    status.textContent = es ? "Buscando el instalador…" : "Finding the Windows installer…";
     const cancel = new AbortController();
     const timeout = setTimeout(() => cancel.abort(), 10000);
     try {
@@ -39,11 +64,10 @@ async function download() {
             {credentials:"omit", redirect:"error", cache:"no-store", signal:cancel.signal});
         const file = response.ok && newest(await response.json());
         if (!file) throw new Error("No public build");
-        status.textContent = es ? "Si la descarga no empieza, pulsa el enlace." : "If the download does not start, use the link below.";
+        status.textContent = info ? "" : (es ? "Si la descarga no empieza, pulsa el botón." : "If the download does not start, use the button above.");
         link.href = file.url;
         link.textContent = (es ? "Descargar" : "Download") + " Qillqay " + file.version + (file.zip ? " (.zip)" : " (.exe)");
-        link.hidden = false;
-        window.location.replace(file.url);
+        if (!info) window.location.replace(file.url);
     } catch {
         status.textContent = es ? "Abre las versiones de GitHub para descargar Qillqay." : "Open the releases on GitHub to download Qillqay.";
     } finally {

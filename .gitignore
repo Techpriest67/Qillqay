@@ -30,10 +30,13 @@
 !/Fuente/empaquetar.ps1
 !/Fuente/ci.ps1
 !/Fuente/PLUGINS.md
-!/Fuente/vista.png
 !/docs/
 /docs/*
 !/docs/.nojekyll
 !/docs/index.html
 !/docs/download.js
+!/docs/qillqay.ico
+!/docs/visual-es.png
+!/docs/visual-en.png
+!/docs/guion-qu.png
 !/Fuente/descarga.test.js

@@ -1,58 +1,59 @@
 # Qillqay
 
-[English](README.md) · **Español**
+[English](README.md) · **Español** · [Manual](LEEME.txt) · [Licencia MIT](LICENSE)
 
-[![Windows x64](https://github.com/Techpriest776/Qillqay/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/Techpriest776/Qillqay/actions/workflows/windows.yml)
-[Licencia MIT](LICENSE)
+Qillqay es un editor Markdown para Windows 10 y 11 x64. Escribe notas, organiza tablas y prepara guiones en archivos `.md` locales. Funciona sin conexión, sin cuenta y sin telemetría.
 
-## [Descargar la última versión para Windows x64](https://techpriest776.github.io/Qillqay/)
+**[Descargar para Windows x64](https://techpriest776.github.io/Qillqay/)** · [ZIP y sumas SHA-256](https://github.com/Techpriest776/Qillqay/releases/tag/v0.28.15) · [Todas las versiones](https://github.com/Techpriest776/Qillqay/releases)
 
-Incluye versiones preliminares. El instalador actual no tiene firma digital. [ZIP y sumas SHA-256](https://github.com/Techpriest776/Qillqay/releases)
+Versión preliminar **0.28.15** · [Instalador sin firma digital](SIGNING.md#política-de-firma)
 
-Editor Markdown para Windows 10 y 11 x64. Escribe en una vista visual, edita el texto Markdown o abre la misma nota en dos paneles independientes. Funciona sin conexión, sin cuentas y sin telemetría.
+![Cuaderno de viaje en la vista Visual de Qillqay con una tabla de ruta, un enlace y dos tareas en el tema Tawantinsuyu Claro](docs/visual-es.png)
 
-![Barra de Qillqay con pestañas, formato y controles de vista](Fuente/vista.png)
+## Novedades de la 0.28.15
 
-[Todas las versiones](https://github.com/Techpriest776/Qillqay/releases) · [Manual](LEEME.txt) · [Plugins](Fuente/PLUGINS.md#plugins-de-qillqay) · [Code signing policy](SIGNING.md)
+- **Subrayado estable.** Al pulsar Enter, las palabras que siguen iguales conservan su subrayado. La revisión cubre también las líneas finales cuando hay más de 200 marcas en pantalla.
+- **Sugerencias en quechua.** Haz clic derecho en una palabra subrayada para ver hasta cinco opciones. En quechua sureño unificado, prueba `rimasharanki` → `rimachkarqanki`. Tú eliges si se reemplaza.
+- **Interfaz en quechua sureño unificado.** Elige **Urin qichwa, hukllachasqa** en **Idioma**. Puedes usar el menú en español y revisar un texto en quechua, o al revés.
 
-## Actualizar desde la 0.27.9 o una versión anterior
-
-Guarda tu trabajo, cierra Qillqay y ejecuta una vez el [instalador de Windows](https://techpriest776.github.io/Qillqay/). La cuenta de GitHub cambió de nombre. Desde la **0.27.10**, Qillqay encuentra las actualizaciones por el identificador del repositorio aunque cambie el usuario.
-
-## Modo guion
-
-Pulsa **Alt+G** para escribir un guion en un archivo `.md`. Usa `#` para el título, `##` para una escena y `###` para un personaje. Pulsa **Enter** después del nombre para escribir el diálogo. **Ctrl+F1** abre la guía rápida.
-
-- Pulsa **Alt+5** en un diálogo y escribe la variante en la línea de abajo, después de `//[alt]`. **Alt+6** recorre las variantes consecutivas en orden y vuelve a la frase original.
-- Usa **Alt+9** para reordenar escenas o **Alt+0** para exportar las de un personaje. Marca **Incluir comentarios** para añadir las notas y variantes al PDF.
-
-## Actualizaciones
-
-De forma predeterminada, Qillqay busca actualizaciones en GitHub una vez al día mientras está abierto. Puedes desactivar la búsqueda diaria en **Preferencias** o consultar en cualquier momento desde **Ayuda → Buscar actualizaciones en GitHub**.
-
-Al aceptar una actualización, Qillqay descarga el instalador y verifica su tamaño, SHA-256 y versión. Confirma el permiso de Windows para reiniciar con tus pestañas, paneles y borradores sin guardar. Si cancelas, tu trabajo sigue abierto.
-
-**Si vienes de la 0.25.1 o anterior**, guarda tu trabajo, cierra Qillqay y ejecuta el instalador una vez. A partir de la próxima actualización podrás hacerlo desde la aplicación.
+En **Ortografía**, elige quechua sureño unificado, Cusco-Collao o Chanka (experimental). Tras descargar el diccionario, la revisión se hace en tu equipo. También puedes elegir español o inglés.
 
 ## Primeros pasos
 
-1. Descarga el [instalador](https://techpriest776.github.io/Qillqay/). Para verificarlo, compara su SHA-256 con la línea de `Instalar Qillqay.exe` en [la versión correspondiente](https://github.com/Techpriest776/Qillqay/releases).
-2. Guarda tu trabajo, cierra Qillqay y abre el archivo descargado. Elige el idioma y confirma la instalación para todos los usuarios. Necesitarás permisos de administrador.
-3. Pulsa **Ctrl+N** para escribir en Visual, **Ctrl+O** para abrir un archivo y **F1** para consultar la ayuda. **Ctrl+F1** muestra los atajos de Markdown.
+1. Guarda tu trabajo y cierra Qillqay. Si elegiste el ZIP, extráelo. Ejecuta el instalador con permiso de administrador.
+2. Pulsa **Ctrl+N** para empezar a escribir o **Ctrl+O** para abrir una nota. **F1** abre la ayuda y **Ctrl+F1** muestra la guía rápida.
+3. Elige **Visual**, **Fuente** o **Lectura**. Con **Dividir** puedes consultar dos partes de la misma nota o abrir otro archivo al lado.
 
-## Para escribir y revisar
+### Escribir y revisar
 
-- En Visual, pulsa **Enter** para empezar otro párrafo o **Shift+Enter** para bajar una línea. En Fuente, **Enter** inserta un solo salto de línea.
-- **Ctrl+Mayús+8** muestra las marcas de formato en Visual. **Ctrl+Mayús+N** permite revisar los cambios de espaciado antes de aplicarlos.
-- Al editar un fragmento, aparecen sus marcas de formato. Los archivos siguen siendo texto Markdown.
-- Arrastra pestañas entre ventanas y combina Visual, Fuente y Lectura en cada panel.
-- Edita tablas, pega imágenes dentro del documento o guárdalas como archivos aparte. Otros lectores pueden interpretar las imágenes incrustadas de manera distinta.
-- Personaliza los temas, busca y reemplaza texto o pulsa **F11** para ocultar las barras.
-- Previsualiza y exporta PDF con márgenes, orientación, enlaces y colores opcionales. Requiere Microsoft Print to PDF.
+- En Visual, **Enter** empieza un párrafo y **Mayús+Enter** baja una línea. En Fuente, **Enter** baja una línea.
+- Usa **Ctrl+Mayús+8** para ver las marcas de formato y **Ctrl+Mayús+N** para revisar el espaciado antes de normalizarlo.
+- Pega texto web con formato en Markdown. Inserta una nota al pie numerada con **Ctrl+Mayús+F**.
+- En una tabla, arrastra para seleccionar texto dentro de una celda. El doble clic selecciona una palabra y el clic derecho permite editar la tabla.
+- Incrusta imágenes para llevarlas en el `.md` o guárdalas en una carpeta que puedas copiar junto al archivo. La compatibilidad con imágenes incrustadas varía entre lectores.
+- Elige un tema Tawantinsuyu claro u oscuro, ajusta el zoom desde la barra inferior y pulsa **F11** para ocultar las barras.
+- Exporta un HTML autónomo con imágenes y tema, o previsualiza el PDF antes de imprimirlo con **Microsoft Print to PDF**.
 
-Qillqay está en desarrollo. Conserva una copia de los documentos importantes y revisa las [precauciones de seguridad](SECURITY.md) antes de cargar extensiones.
+## Modo guion
+
+Pulsa **Alt+G**. Usa `#` para el título, `##` para una escena y `###` para un personaje. Pulsa **Enter** después del nombre para escribir el diálogo.
+
+![El guion Kutiy en la interfaz en quechua con una escena, un diálogo alternativo y una nota en Tawantinsuyu Oscuro](docs/guion-qu.png)
+
+- **Alt+5** añade `//[alt]` debajo del diálogo. **Alt+6** recorre las alternativas consecutivas y vuelve al original.
+- **Alt+9** permite reordenar escenas y **Alt+0** exportar las de un personaje. Marca **Incluir comentarios** para añadir notas y alternativas al PDF.
+
+## Actualizaciones
+
+Abre **Ayuda → Buscar actualizaciones en GitHub**. La consulta diaria es opcional y se configura en **Preferencias**. Qillqay verifica el tamaño, la suma SHA-256 y la versión del instalador. Al aceptar el permiso de Windows, recuperas las pestañas, paneles y borradores de esa ventana.
+
+Si usas la **0.27.9 o una versión anterior**, guarda tus documentos, cierra el editor e instala la actualización manualmente una vez.
+
+Qillqay está en desarrollo. Conserva una copia de tus documentos importantes. Antes de cargar una extensión, consulta la [API de plugins](Fuente/PLUGINS.md#plugins-de-qillqay) y las [precauciones de seguridad](SECURITY.md#seguridad).
 
 ## Compilar desde el código fuente
+
+[![Compilación y pruebas en Windows x64](https://github.com/Techpriest776/Qillqay/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/Techpriest776/Qillqay/actions/workflows/windows.yml)
 
 Necesitas Windows x64, Visual Studio 2022 o Build Tools con **Desarrollo para el escritorio con C++**, MSVC x64 y el SDK de Windows. El editor usa C++17, Win32, RichEdit y GDI.
 
@@ -71,6 +72,6 @@ El segundo comando descarga NSIS 3.13 y comprueba su SHA-256 antes de usarlo. Ge
 
 ## Contribuir
 
-Incluye un ejemplo mínimo sin datos personales, la versión de Windows y los pasos para reproducir un problema. Si propones un cambio, añade una prueba y conserva la compatibilidad con documentos existentes. Las capturas, notas y binarios locales se excluyen del repositorio.
+Incluye un ejemplo mínimo sin datos personales, la versión de Windows y los pasos para reproducir un problema. Si propones un cambio, añade una prueba y conserva la compatibilidad con documentos existentes. Las capturas de prueba, notas privadas y binarios locales se excluyen del repositorio.
 
 Qillqay se distribuye bajo la [licencia MIT](LICENSE). El instalador se genera con [NSIS](https://nsis.sourceforge.io/License), que conserva sus propias licencias.
