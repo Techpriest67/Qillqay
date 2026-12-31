@@ -45,6 +45,30 @@ async function latest() {
     }
 }
 
+function scriptDemo(section) {
+    const scene = section.querySelector("#scene");
+    const picker = section.querySelector(".script-views");
+    const source = scene.querySelector("pre");
+
+    function update() {
+        const file = ["<!-- qillqay:guion -->"];
+        for (const row of scene.querySelectorAll("[data-md]")) {
+            if (row.matches(".slug, .speaker")) file.push("");
+            file.push(row.dataset.md + row.textContent);
+        }
+        source.textContent = file.join("\n");
+    }
+
+    for (const button of picker.children) {
+        button.onclick = () => {
+            for (const tab of picker.children) tab.setAttribute("aria-pressed", String(tab === button));
+            scene.classList.toggle("raw", button === picker.lastElementChild);
+        };
+    }
+    picker.hidden = false;
+    return update;
+}
+
 function init() {
     const byId = id => document.getElementById(id);
     const params = new URLSearchParams(location.search);
@@ -55,8 +79,7 @@ function init() {
     const views = document.querySelectorAll("[data-view]");
     const text = [...document.querySelectorAll("[data-en]")].map(el => [el, el.textContent]);
     const title = document.title;
-    const qu = byId("quechua").querySelector("img");
-    const quAlt = qu.alt;
+    const updateScript = scriptDemo(byId("script-mode"));
     const jump = directDownload(location.search);
     let lang = params.get("lang");
     if (lang !== "es" && lang !== "en") lang = /^(es|qu)\b/i.test(navigator.language) ? "es" : "en";
@@ -68,9 +91,8 @@ function init() {
     }
 
     function updateImage(id, path, alt) {
-        const link = byId(id);
-        const img = link.querySelector("img");
-        if (img.getAttribute("src") !== path) img.src = link.href = path;
+        const img = byId(id);
+        if (img.getAttribute("src") !== path) img.src = path;
         img.alt = alt;
     }
 
@@ -94,15 +116,15 @@ function init() {
             byId(option.getAttribute("aria-controls")).hidden = !expand || button !== option;
         }
         const mode = button.dataset.view;
-        const path = mode === "script" ? (es ? "guion-es.png" : "script-en.png") : "views/" + mode + "-" + lang + ".png";
+        const path = (mode === "visual" ? "" : "views/") + mode + "-" + lang + ".png";
         const descriptions = es ? {
             source: "El archivo Markdown del cuaderno de viaje por Lima",
             split: "El cuaderno de viaje en dos paneles",
-            script: "El regreso, escena con un diálogo alternativo"
+            visual: "Tabla de paradas y lista de tareas del cuaderno de viaje"
         } : {
             source: "Markdown source of the Lima travel journal",
             split: "The travel journal in two panes",
-            script: "The Return, a scene with an alternate line of dialogue"
+            visual: "Route table and checklist in the travel journal"
         };
         updateImage("example", path, descriptions[mode]);
     }
@@ -125,7 +147,10 @@ function init() {
         for (const a of document.querySelectorAll(".guide")) {
             a.href = "https://github.com/Techpriest776/Qillqay/blob/main/" + (es ? "LEEME.txt" : "MANUAL.md");
         }
-        qu.alt = es ? quAlt : qu.dataset.alt;
+        updateScript();
+        updateImage("export-preview", "views/export-" + lang + ".png", es ?
+            "Lima frente al mar, tabla y lista de tareas en el HTML exportado" :
+            "Lima by the Sea, with a table and checklist in the exported HTML");
         showTheme(document.querySelector("[data-theme][aria-pressed=true]"));
         showView(activeView, activeView.getAttribute("aria-expanded") === "true");
         updateStatus();
@@ -160,7 +185,7 @@ function init() {
     for (const button of views) button.onclick = () => showView(button, button.getAttribute("aria-expanded") !== "true");
     localize();
     document.documentElement.classList.add("ready");
-    menu.hidden = picker.parentElement.hidden = document.querySelector("figcaption").hidden = false;
+    menu.hidden = picker.parentElement.hidden = document.querySelector("#themes figcaption").hidden = false;
 
     // Static links remain usable with JavaScript disabled or when GitHub rate-limits the API.
     const link = byId("download");
