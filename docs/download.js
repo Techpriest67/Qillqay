@@ -53,8 +53,8 @@ async function download() {
             " para la interfaz y configura el idioma del corrector por separado.");
         document.getElementById("guide").href = "https://github.com/Techpriest776/Qillqay/blob/main/LEEME.txt";
         const screen = document.getElementById("screen");
-        screen.href = screen.firstElementChild.src = "visual-es.png";
-        screen.firstElementChild.alt = "Ampliar el cuaderno de viaje en Qillqay con el tema Tawantinsuyu Claro";
+        screen.href = screen.firstElementChild.src = "visual-es.png?v=lima";
+        screen.firstElementChild.alt = "Ampliar el cuaderno de viaje por Lima en Qillqay con el tema Tawantinsuyu Claro";
     }
     status.textContent = es ? "Buscando el instalador…" : "Finding the Windows installer…";
     const cancel = new AbortController();

@@ -8,7 +8,7 @@ Qillqay es un editor Markdown para Windows 10 y 11 x64. Escribe notas, organiza 
 
 Versión preliminar **0.28.15** · [Instalador sin firma digital](SIGNING.md#política-de-firma)
 
-![Cuaderno de viaje en la vista Visual de Qillqay con una tabla de ruta, un enlace y dos tareas en el tema Tawantinsuyu Claro](docs/visual-es.png)
+![Cuaderno «Lima frente al mar» en Qillqay con una tabla de ruta y dos tareas en el tema Tawantinsuyu Claro](docs/visual-es.png)
 
 ## Novedades de la 0.28.15
 
@@ -38,7 +38,7 @@ En **Ortografía**, elige quechua sureño unificado, Cusco-Collao o Chanka (expe
 
 Pulsa **Alt+G**. Usa `#` para el título, `##` para una escena y `###` para un personaje. Pulsa **Enter** después del nombre para escribir el diálogo.
 
-![El guion Kutiy en la interfaz en quechua con una escena, un diálogo alternativo y una nota en Tawantinsuyu Oscuro](docs/guion-qu.png)
+![«El regreso» en el modo guion de Qillqay en español, con una escena en Lima, un diálogo alternativo y dos notas](docs/guion-es.png)
 
 - **Alt+5** añade `//[alt]` debajo del diálogo. **Alt+6** recorre las alternativas consecutivas y vuelve al original.
 - **Alt+9** permite reordenar escenas y **Alt+0** exportar las de un personaje. Marca **Incluir comentarios** para añadir notas y alternativas al PDF.

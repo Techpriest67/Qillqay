@@ -8,7 +8,7 @@ Qillqay is a lightweight Markdown editor for Windows 10 and 11 x64. Write notes,
 
 **0.28.15** preview · [Unsigned installer](SIGNING.md)
 
-![A travel journal in Qillqay’s Visual view with a route table, link and checklist in the light Tawantinsuyu theme](docs/visual-en.png)
+![The travel journal “Lima by the Sea” with a route table and checklist in Qillqay’s light Tawantinsuyu theme](docs/visual-en.png)
 
 ## What's new in 0.28.15
 
