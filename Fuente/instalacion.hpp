@@ -41,7 +41,7 @@ struct Install {
             if(workerThread.value && WaitForSingleObject(workerThread.value,0)==WAIT_TIMEOUT)return;
             if(cancel){step=Step::Cancelled;return;}
             if(!verified)return fail(tx(L"No se pudo descargar o verificar el instalador. Vuelve a buscar actualizaciones.",
-                L"Could not download or verify the installer. Check for updates again.",L"Manam churanaqta uraykachiyta utaq chiqapchayta atikunchu."));
+                L"Could not download or verify the installer. Check for updates again.",L"Manam churanata uraykachiyta utaq chiqaqchayta atikunchu. Yapamanta musuqchayta maskhay."));
             step=Step::Permission;
             SendMessageW(dialog,TDM_ENABLE_BUTTON,IDCANCEL,FALSE);
             ptr(dialog,TDM_SET_ELEMENT_TEXT,TDE_MAIN_INSTRUCTION,tx(L"Instalando Qillqay…",L"Installing Qillqay…",L"Qillqayta churachkan…"));
@@ -53,7 +53,7 @@ struct Install {
                 if(!session.capture(target.number))throw tabmove::BadPayload{};
             }catch(...){
                 return fail(tx(L"No se pudieron preparar todas las pestañas. No se inició la instalación.",
-                    L"Could not prepare all tabs. Setup did not start.",L"Manam llapa pestañakunata wakichiyta atikunchu."));
+                    L"Could not prepare all tabs. Setup did not start.",L"Manam llapan raphikunata wakichiyta atikunchu. Churayqa manam qallarirqanchu."));
             }
             SHELLEXECUTEINFOW setup{sizeof setup};
             setup.fMask=SEE_MASK_NOCLOSEPROCESS|SEE_MASK_NOASYNC;
@@ -62,7 +62,7 @@ struct Install {
             setup.nShow=SW_SHOWNORMAL;
             if(!ShellExecuteExW(&setup) || !setup.hProcess){
                 if(GetLastError()==ERROR_CANCELLED){step=Step::Cancelled;return;}
-                return fail(tx(L"Windows no pudo iniciar el instalador.",L"Windows could not start setup.",L"Manam Windows churayta qallarinchu."));
+                return fail(tx(L"Windows no pudo iniciar el instalador.",L"Windows could not start setup.",L"Windows manam churayta qallariyta atinchu."));
             }
             installer.value=setup.hProcess;step=Step::Setup;
         }else if(step==Step::Setup){
@@ -70,12 +70,12 @@ struct Install {
             DWORD code=1;
             if(!GetExitCodeProcess(installer.value,&code) || code!=0)
                 return fail(tx(L"No se completó la instalación. Tus pestañas siguen abiertas.",
-                    L"Setup did not finish. Your tabs are still open.",L"Manam churayqa tukukunchu. Pestañakuna kichasqaraqmi."));
+                    L"Setup did not finish. Your tabs are still open.",L"Manam churayqa tukukunchu. Raphikunaqa kichasqaraqmi."));
             auto base=folder(FOLDERID_ProgramFilesX64);
             auto app=base+L"\\Qillqay\\Qillqay.exe";
             if(!base.empty() && matchesVersion(app,target.number) && session.launch(app)){
                 step=Step::Restart;
-                ptr(dialog,TDM_SET_ELEMENT_TEXT,TDE_MAIN_INSTRUCTION,tx(L"Restaurando pestañas…",L"Restoring tabs…",L"Pestañakunata kichachkan…"));
+                ptr(dialog,TDM_SET_ELEMENT_TEXT,TDE_MAIN_INSTRUCTION,tx(L"Restaurando pestañas…",L"Restoring tabs…",L"Raphikunata kichachkan…"));
                 return;
             }
             restartError();
@@ -88,7 +88,7 @@ struct Install {
     void restartError(){
         fail(tx(L"Se instaló la actualización, pero no se pudieron restaurar las pestañas. Guarda tu trabajo antes de reiniciar manualmente.",
             L"The update installed but tabs could not be restored. Save your work before restarting manually.",
-            L"Churasqaña, ichaqa manam pestañakuna kichakunchu. Ñawpaqta qillqaykita waqaychay."));
+            L"Qillqayqa churasqañam. Manam raphikunata kichayta atikunchu. Manaraq yapamanta kichaspa qillqaykita waqaychay."));
     }
     static HRESULT CALLBACK callback(HWND dialog,UINT notice,WPARAM,LPARAM,LONG_PTR data){
         auto& job=*reinterpret_cast<Install*>(data);
@@ -113,7 +113,7 @@ inline void install(const Release& target){
     if(!ready || composing || busy || pdf::thread || spelling::pendingJob || tabmove::receiving ||
        tabmove::outgoing.target || tabmove::drag.file || !shellopen::pendingFiles.empty() || shellopen::opening){
         alert(tx(L"Espera a que termine la operación actual y vuelve a buscar actualizaciones.",
-            L"Wait for the current operation to finish, then check again.",L"Tukukuptin yapamanta maskay."));return;
+            L"Wait for the current operation to finish, then check again.",L"Tukukuptin yapamanta maskhay."));return;
     }
     installing=true;
     KillTimer(win,updateTimer);
@@ -124,7 +124,7 @@ inline void install(const Release& target){
     config.dwFlags=TDF_CALLBACK_TIMER|TDF_SHOW_PROGRESS_BAR|TDF_POSITION_RELATIVE_TO_WINDOW;
     config.dwCommonButtons=TDCBF_CANCEL_BUTTON;
     config.pszWindowTitle=L"Qillqay";
-    config.pszMainInstruction=tx(L"Descargando y verificando la actualización…",L"Downloading and verifying update…",L"Musuq Qillqayta uraykachichkan…");
+    config.pszMainInstruction=tx(L"Descargando y verificando la actualización…",L"Downloading and verifying update…",L"Musuq Qillqayta uraykachichkan, chiqaqchachkan…");
     config.pfCallback=Install::callback;config.lpCallbackData=reinterpret_cast<LONG_PTR>(&job);
     job.workerThread.value=CreateThread(nullptr,0,Install::download,&job,0,nullptr);
     if(!job.workerThread.value || FAILED(TaskDialogIndirect(&config,nullptr,nullptr,nullptr)))

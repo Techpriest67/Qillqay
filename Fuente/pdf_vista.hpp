@@ -172,16 +172,16 @@ struct Dialog {
         CheckDlgButton(h,commentCheck,BST_UNCHECKED);
         SetWindowTextW(h,tx(L"Exportar a PDF",L"Export PDF",L"PDF lluqsichiy"));
         text(185,job.title+L".pdf");
-        text(101,tx(L"Tamaño de página",L"Page size",L"Raphi sayay"));
-        text(102,tx(L"Orientación",L"Orientation",L"Raphi churay"));
-        text(103,tx(L"Márgenes (mm)",L"Margins (mm)",L"Kantukuna (mm)"));
-        text(104,tx(L"Superior",L"Top",L"Hanaq"));
+        text(101,tx(L"Tamaño de página",L"Page size",L"Raphipa sayaynin"));
+        text(102,tx(L"Orientación",L"Orientation",L"Raphipa churaynin"));
+        text(103,tx(L"Márgenes (mm)",L"Margins (mm)",L"Patakuna (mm)"));
+        text(104,tx(L"Superior",L"Top",L"Hanay"));
         text(105,tx(L"Inferior",L"Bottom",L"Uray"));
-        text(106,tx(L"Izquierdo",L"Left",L"Ichuq"));
+        text(106,tx(L"Izquierdo",L"Left",L"Lluq’i"));
         text(107,tx(L"Derecho",L"Right",L"Paña"));
         text(resetMargins,tx(L"Restablecer",L"Reset",L"Kutichiy"));
         text(themeCheck,wstring(tx(L"Usar tema · ",L"Use theme · ",L"Rikch’ay · "))+themes::displayName(cfg.current));
-        text(linkCheck,tx(L"Conservar hipervínculos",L"Keep hyperlinks",L"Tinkinakunata waqaychay"));
+        text(linkCheck,tx(L"Conservar hipervínculos",L"Keep hyperlinks",L"T’inkinakunata waqaychay"));
         text(numberCheck,tx(L"Numerar páginas",L"Number pages",L"Raphikunata yupay"));
         text(IDOK,tx(L"Guardar en…",L"Save to…",L"Waqaychay…"));
         text(IDCANCEL,tx(L"Cancelar",L"Cancel",L"Saqiy"));
@@ -245,7 +245,7 @@ struct Dialog {
         if(valid)text(status,image.w?L"":tx(L"Preparando vista previa…",L"Preparing preview…",L"Raphita wakichichkan…"));
         else text(status,tx(L"Revisa los márgenes. Deja al menos 30 × 55 mm para el texto.",
             L"Check the margins. Leave at least 30 × 55 mm for text.",
-            L"Kantukunata qhaway. 30 × 55 mm qillqapaq saqiy."));
+            L"Patakunata qhaway. Qillqapaq 30 × 55 mm nisqallatapas saqiy."));
         enable(IDOK,false);
         if(!image.w)controls();
         if(!valid){
@@ -295,7 +295,7 @@ struct Dialog {
                     tx(L"Comprueba Microsoft Print to PDF y el tamaño de página.",L"Check Microsoft Print to PDF and the paper size.",L"Microsoft Print to PDF, raphi sayayta qhaway."):
                     tx(L"No se pudo generar el PDF.",L"Could not generate the PDF.",L"Manam PDFta ruwayta atikunchu."));
                 else if(!image.w)text(status,tx(L"Vista previa no disponible. Puedes guardar el PDF.",L"Preview unavailable. You can still save the PDF.",L"Manam rikuchiyta atikunchu. PDFta waqaychay."));
-                else if(job.numbers && job.layout.margin[1]<90)text(status,tx(L"Se reservan 9 mm para la numeración.",L"Page numbers reserve 9 mm at the bottom.",L"9 mm raphikunata yupaypaq."));
+                else if(job.numbers && job.layout.margin[1]<90)text(status,tx(L"Se reservan 9 mm para la numeración.",L"Page numbers reserve 9 mm at the bottom.",L"Raphikunata yupanapaq uranpi 9 mm saqikun."));
                 else text(status,L"");
                 controls();
             }

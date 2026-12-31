@@ -52,7 +52,7 @@ struct Panel {
         style.yHeight=180;style.crTextColor=pal.muted;
         wcscpy_s(style.szFaceName,L"Consolas");
         ptr(text,EM_SETCHARFORMAT,SCF_ALL,&style);
-        auto caption=wstring(L"  Base64  ·  ")+tx(L"Solo lectura",L"Read only",L"Ñawiriylla");
+        auto caption=wstring(L"  Base64  ·  ")+tx(L"Solo lectura",L"Read only",L"Ñawinchaylla");
         if(total>chunk)caption+=L"   "+to_wstring(1+offset/chunk)+L" / "+to_wstring((total+chunk-1)/chunk);
         SetWindowTextW(label,caption.c_str());
         SetWindowTextW(copy,tx(L"Copiar .md",L"Copy .md",L".md kikinchay"));

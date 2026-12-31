@@ -116,7 +116,7 @@ struct MatrixEditor{
         if(id==Discard){finish(false);return;}
         if(id==Apply){finish(true);return;}
         if(id==DeleteGrid){
-            if(MessageBoxW(hwnd,tx(L"¿Quitar la tabla completa del documento? Puedes deshacerlo con Ctrl+Z.",L"Remove the whole table? You can undo with Ctrl+Z.",L"¿Llapan tawa kuchuta qichunchu? Ctrl+Z nisqawan kutichiy."),L"Qillqay",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)==IDYES){erase=true;finish(true);}
+            if(MessageBoxW(hwnd,tx(L"¿Quitar la tabla completa del documento? Puedes deshacerlo con Ctrl+Z.",L"Remove the whole table? You can undo with Ctrl+Z.",L"¿Llapan llikachasqata qichunkichu? Ctrl+Z nisqawan kutichiyta atinki."),L"Qillqay",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)==IDYES){erase=true;finish(true);}
             return;
         }
         if(id==ChooseSize){picker=!picker;refresh();return;}
@@ -127,7 +127,7 @@ struct MatrixEditor{
         push(undo);
         if(!state.transform(id,quantity())){
             undo.pop_back();
-            hint=(id==DropColumn || id==DropRow)?tx(L"Conserva una fila y una columna. Revisa la cantidad seleccionada.",L"Keep at least one row and column. Check the selected count.",L"Huk wachuta, huk saywatawan saqiy. Akllasqa yupayta qhaway."):tx(L"Máximo de 128 columnas, 4096 filas y 65 536 celdas.",L"Up to 128 columns, 4,096 rows and 65,536 cells.",L"128 saywakama, 4096 wachukama, 65 536 tawa kuchuchakama.");
+            hint=(id==DropColumn || id==DropRow)?tx(L"Conserva una fila y una columna. Revisa la cantidad seleccionada.",L"Keep at least one row and column. Check the selected count.",L"Huk wachuta, huk saywatawan saqiy. Akllasqa yupayta qhaway."):tx(L"Máximo de 128 columnas, 4096 filas y 65 536 celdas.",L"Up to 128 columns, 4,096 rows and 65,536 cells.",L"128 saywakama, 4096 wachukama, 65 536 tawak’uchukama.");
         }else {redo.clear();setAmount(1);}
         ensure();
     }
@@ -252,7 +252,7 @@ struct MatrixEditor{
         label(dc,{px(22),px(10),px(254),px(53)},size,titleFont,pal.fg,DT_LEFT);
         if(!existing)button(px(253),px(16),100,ChooseSize,tx(L"Tamaño  ▾",L"Size  ▾",L"Sayay  ▾"));
         button(W-px(433),px(16),86,Back,tx(L"Deshacer",L"Undo",L"Kutichiy"));
-        button(W-px(341),px(16),81,Forward,tx(L"Rehacer",L"Redo",L"Yapamuy"));
+        button(W-px(341),px(16),81,Forward,tx(L"Rehacer",L"Redo",L"Rurapay"));
         label(dc,{W-px(245),px(12),W-px(148),px(52)},tx(L"Cantidad",L"Count",L"Yupay"),regular,pal.muted);
         button(W-px(146),px(16),32,Minus,L"−");
         rect(dc,{W-px(110),px(16),W-px(55),px(48)},pal.code,7);
@@ -260,7 +260,7 @@ struct MatrixEditor{
         rect(dc,{px(20),px(63),W-px(20),px(63)+1},pal.border);
         int y=px(77);
         label(dc,{px(22),y,px(69),y+px(32)},tx(L"Filas",L"Rows",L"Wachu"),heavy,pal.fg,DT_LEFT);
-        button(px(72),y,83,Above,tx(L"↑ Arriba",L"↑ Above",L"↑ Hawa"));button(px(160),y,83,Below,tx(L"↓ Abajo",L"↓ Below",L"↓ Ura"));
+        button(px(72),y,83,Above,tx(L"↑ Arriba",L"↑ Above",L"↑ Hanay"));button(px(160),y,83,Below,tx(L"↓ Abajo",L"↓ Below",L"↓ Uray"));
         button(px(248),y,76,DropRow,tx(L"Quitar",L"Remove",L"Qichuy"),false,true);
         int x=W-px(462);
         label(dc,{x,y,x+px(94),y+px(32)},tx(L"Columnas",L"Columns",L"Saywa"),heavy,pal.fg,DT_LEFT);
@@ -299,12 +299,12 @@ struct MatrixEditor{
                 int n=state.count(rows);
                 footer=to_wstring(n)+(rows?(n==1?tx(L" fila seleccionada",L" selected row",L" akllasqa wachu"):tx(L" filas seleccionadas",L" selected rows",L" akllasqa wachu")):(n==1?tx(L" columna seleccionada",L" selected column",L" akllasqa saywa"):tx(L" columnas seleccionadas",L" selected columns",L" akllasqa saywa")));
             }
-            else footer=tx(L"Arrastra los números o las letras para seleccionar varias filas o columnas.",L"Drag across the numbers or letters to select multiple rows or columns.",L"Achka wachuta utaq saywata akllanapaq yupakunata utaq sananpakunata aysay.");
+            else footer=tx(L"Arrastra los números o las letras para seleccionar varias filas o columnas.",L"Drag across the numbers or letters to select multiple rows or columns.",L"Achkha wachuta utaq saywata akllanapaq yupaykunata utaq sananpakunata aysay.");
         }
         label(dc,{px(22),H-px(92),W-px(22),H-px(62)},footer,regular,pal.muted,DT_LEFT);
         rect(dc,{0,H-px(58),W,H},pal.chrome);
         if(existing)button(px(21),H-px(45),122,DeleteGrid,tx(L"Quitar tabla",L"Remove table",L"Qichuy"),false,true);
-        label(dc,{existing?px(159):px(22),H-px(58),W-px(289),H},tx(L"Primera fila de encabezado  ·  Tab para avanzar",L"First row is the header  ·  Tab to advance",L"Ñawpaq wachu umalliqmi  ·  Tab ñawpaqman"),smallFont,pal.muted,DT_LEFT);
+        label(dc,{existing?px(159):px(22),H-px(58),W-px(289),H},tx(L"Primera fila de encabezado  ·  Tab para avanzar",L"First row is the header  ·  Tab to advance",L"Ñawpaq wachuqa umalliqmi  ·  Tab qatiqman"),smallFont,pal.muted,DT_LEFT);
         button(W-px(270),H-px(45),100,Discard,tx(L"Cancelar",L"Cancel",L"Saqiy"));
         button(W-px(162),H-px(45),140,Apply,existing?tx(L"Aplicar cambios",L"Apply changes",L"Tikray"):tx(L"Insertar tabla",L"Insert table",L"Yapay"),true);
         if(picker){
@@ -370,9 +370,9 @@ struct MatrixEditor{
         int w=min(px(930),int(m.right-m.left)),h=min(px(570),int(m.bottom-m.top));
         int x=clamp((int(owner.left+owner.right)-w)/2,int(m.left),int(m.right)-w);
         int y=clamp((int(owner.top+owner.bottom)-h)/2,int(m.top),int(m.bottom)-h);
-        if(!CreateWindowExW(WS_EX_DLGMODALFRAME,wc.lpszClassName,existing?tx(L"Editar tabla · Qillqay",L"Edit table · Qillqay",L"Tawa kuchuta tikray · Qillqay"):tx(L"Insertar tabla · Qillqay",L"Insert table · Qillqay",L"Tawa kuchuta yapay · Qillqay"),
+        if(!CreateWindowExW(WS_EX_DLGMODALFRAME,wc.lpszClassName,existing?tx(L"Editar tabla · Qillqay",L"Edit table · Qillqay",L"Llikachasqata tikray · Qillqay"):tx(L"Insertar tabla · Qillqay",L"Insert table · Qillqay",L"Llikachasqata yapay · Qillqay"),
             WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_THICKFRAME|WS_CLIPCHILDREN|WS_VSCROLL|WS_HSCROLL,
-            x,y,w,h,win,nullptr,instance,this)){alert(tx(L"No se pudo abrir la tabla.",L"Could not open the table.",L"Manam tawa kuchuta kichayta atikunchu."));return false;}
+            x,y,w,h,win,nullptr,instance,this)){alert(tx(L"No se pudo abrir la tabla.",L"Could not open the table.",L"Manam llikachasqata kichayta atikunchu."));return false;}
         EnableWindow(win,FALSE);ensure();ShowWindow(hwnd,SW_SHOW);UpdateWindow(hwnd);SetFocus(hwnd);
         MSG msg{};
         while(IsWindow(hwnd)){
@@ -389,7 +389,7 @@ inline void show(){
     if(doc().mode==Reader)return;
     remember();auto &d=doc();auto sel=d.sel;
     auto b=locate(d.raw,sel.a);
-    if(b.invalid){alert(tx(L"La tabla no es rectangular o supera el límite de la cuadrícula. Comprueba las columnas en Fuente.",L"The table is uneven or too large. Check the columns in Raw.",L"Saywakunaqa mana kaqllachu utaq ancha hatunmi. Kikin qillqapi qhaway."));return;}
+    if(b.invalid){alert(tx(L"La tabla no es rectangular o supera el límite de la cuadrícula. Comprueba las columnas en Fuente.",L"The table is uneven or too large. Check the columns in Raw.",L"Llikachasqaqa mana kuskachu utaq ancha hatunmi. Kikin qillqapi saywakunata qhaway."));return;}
     MatrixEditor ui;
     if(!ui.run(b))return;
     if(b.found && !ui.erase && b.data.cells==ui.state.model.cells && b.data.rules==ui.state.model.rules)return;

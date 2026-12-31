@@ -44,6 +44,7 @@ int wmain(){
         CHECK(recent::label(L"C:\\Café\\A&B.md")==L"A&&B.md    ·    C:\\Café\\");
         CHECK(recent::label(L"D:\\A.md")!=recent::label(L"C:\\A.md"));
         quechua::Lexicon checker;
+        CHECK(checker.suggestions(L"huasi").empty());
         CHECK(!checker.load(quechua::cusco,std::string(quechua::cusco.bytes,'X'),false) && !checker.ready());
         CHECK(!checker.load(quechua::southern,"truncated",true));
         CHECK(quechua::apostrophe(L'’') && quechua::apostrophe(L'\'') && !quechua::apostrophe(L'-'));
@@ -60,10 +61,52 @@ int wmain(){
                 bool cusco=model.bytes==quechua::cusco.bytes;
                 CHECK(checker.correct(L"ñuqanchis")==cusco && checker.correct(L"ñuqanchik")!=cusco);
                 CHECK(checker.correct(L"hamushani")==cusco && checker.correct(L"hamuchkani")!=cusco);
+                auto first=[&](std::wstring_view word,std::wstring_view expected){
+                    auto results=checker.suggestions(word);
+                    return !results.empty() && results.front()==expected;
+                };
+                CHECK(first(L"huasimanta",L"wasimanta") && first(L"Huasi",L"Wasi"));
+                CHECK(first(L"HUASI",L"WASI") && first(L"p’achaa",L"p’acha"));
+                CHECK(first(L"wasmiann",L"wasiman") && first(L"yachaywasmian",L"yachaywasiman"));
+                CHECK(checker.suggestions(L"wasi").empty() && checker.suggestions(wstring(49,'a')).empty());
+                CHECK(checker.suggestions(L"rimashanki").empty()==cusco);
+                if(cusco){
+                    CHECK(checker.correct(L"rimasharankin") && checker.suggestions(L"rimasharankin").empty());
+                }else{
+                    CHECK(first(L"rimashanki",L"rimachkanki"));
+                    CHECK(first(L"rimasharanki",L"rimachkarqanki"));
+                    CHECK(first(L"rimasharankin",L"rimachkarqankim"));
+                    CHECK(first(L"Yachasharani",L"Yachachkarqani"));
+                    CHECK(first(L"LLAMK’ASHARANKI",L"LLAMK’ACHKARQANKI"));
+                    CHECK(first(L"purishanqui",L"purichkanki"));
+                    CHECK(first(L"qillqasharankichik",L"qillqachkarqankichik"));
+                    CHECK(first(L"munasharankiraqchu",L"munachkarqankiraqchu"));
+                    CHECK(first(L"rimasharankiraqchusina",L"rimachkarqankiraqchusina"));
+                    CHECK(first(L"hamusharqankin",L"hamuchkarqankim"));
+                    CHECK(first(L"pukllasharanin",L"pukllachkarqanim"));
+                    auto choices=checker.suggestions(L"rimasharanki");
+                    CHECK(std::find(choices.begin(),choices.end(),L"rimachkaranki")!=choices.end());
+                    CHECK(checker.suggestions(L"rimachkaranki").empty());
+                    CHECK(checker.suggestions(L"rimachkarqanki").empty());
+                    CHECK(first(L"runakunalhamahtacsu",L"runakunallamantachu"));
+                    CHECK(checker.suggestions(L"escuelapa").empty());
+                }
+                for(auto word:{L"Ñanaywan",L"wasikkuna",L"huasipi",L"QOCHA",L"wwasi",L"zzqqq"}){
+                    auto results=checker.suggestions(word);
+                    CHECK(results.size()<=quechua::Lexicon::suggestionLimit);
+                    for(auto& result:results){
+                        CHECK(result!=word && checker.correct(result));
+                        CHECK(std::count(results.begin(),results.end(),result)==1);
+                    }
+                }
                 if(!cusco){
                     CHECK(checker.load(model,data,true));
                     CHECK(checker.correct(L"qawana") && checker.correct(L"qichwa") && checker.correct(L"llamkay"));
                     CHECK(!checker.correct(L"qhawana") && !checker.correct(L"p'acha") && !checker.correct(L"zzqqq"));
+                    CHECK(first(L"p’acha",L"pacha") && first(L"qhatu",L"qatu"));
+                    CHECK(first(L"huasi",L"wasi") && first(L"wasmiann",L"wasiman"));
+                    CHECK(first(L"llamkasharanki",L"llamkachkarqanki"));
+                    for(auto& result:checker.suggestions(L"sach’a"))CHECK(checker.correct(result));
                 }
                 data[42]^=1;
                 CHECK(!checker.load(model,data,false) && checker.ready());

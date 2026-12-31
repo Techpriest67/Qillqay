@@ -65,7 +65,7 @@ inline void resize(const Span& span,int percent){
 }
 inline HMENU sizes(int percent){
     auto m=menu();
-    item(m,0,tx(L"Ancho de imagen",L"Image width",L"Rikch’aypa anchun"),false,false);
+    item(m,0,tx(L"Ancho de imagen",L"Image width",L"Siq’ipa kinraynin"),false,false);
     item(m,1,tx(L"Automático",L"Automatic",L"Kikillan"));
     for(int value:{25,50,75,100})item(m,1+value,(to_wstring(value)+L" %").c_str());
     if(percent && percent%25)item(m,1+percent,(to_wstring(percent)+L" %").c_str());

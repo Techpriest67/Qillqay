@@ -62,17 +62,17 @@ bool validate(HWND dlg,ScriptWords& result){
     case WordError::Invalid:
         hint=tx(L"Empieza con una letra. Máximo 32 caracteres sin espacios.",
                 L"Start with a letter. Use up to 32 characters without spaces.",
-                L"Sananawan qallariy. 32 sananakama, mana ch’usaqyuq.");break;
+                L"Qillqawan qallariy. 32 sananpakama, mana ch’usaqniyuq.");break;
     case WordError::Duplicate:
         hint=tx(L"Usa una palabra distinta para cada etiqueta.",L"Choose two different words.",L"Iskay hukniray simita akllay.");break;
     case WordError::Reserved:
         hint=tx(L"Etiqueta reservada. Elige otra palabra.",
                 L"Reserved tag. Choose another word.",
-                L"Huk simita akllay. Kay unanchataqa manam atikunchu.");break;
+                L"Kay unanchaqa akllasqañam. Huk simita akllay.");break;
     default:
         hint=tx(L"Se aplica a todos tus guiones en esta PC.",
                 L"Applies to all scripts on this PC.",
-                L"Kay PC nisqapi llapa guionkunapaqmi.");break;
+                L"Kay PC nisqapi llapan guionkunapaqmi.");break;
     }
     bool ok=problem==WordError::None;
     SetDlgItemTextW(dlg,111,ok?(L"// "+result.time+L" 15 s").c_str():L"");
@@ -89,7 +89,7 @@ INT_PTR CALLBACK proc(HWND dlg,UINT msg,WPARAM wp,LPARAM lp){
         SetWindowTextW(dlg,scriptTagsLabel());
         SetDlgItemTextW(dlg,100,tx(L"Escribe una palabra por campo, sin corchetes.",
             L"Enter one word per field without brackets.",
-            L"Sapa t’aqapi huk simita qillqay."));
+            L"Sapa t’aqapi huk simita qillqay. Ama [ ] nisqata churaychu."));
         SetDlgItemTextW(dlg,110,tx(L"Duración objetivo",L"Target duration",L"Akllasqa pacha"));
         SetDlgItemTextW(dlg,120,tx(L"Diálogo alternativo",L"Alternate dialogue",L"Huk rimay"));
         SetDlgItemTextW(dlg,103,tx(L"Restablecer",L"Restore defaults",L"Kutichiy"));
@@ -234,13 +234,13 @@ struct Narrator {
     ~Narrator(){stop();}
 };
 wstring report(const Plan& p){
-    wstring result=to_wstring(p.scenes.size())+tx(L" escenas",L" scenes",L" escenakuna")+L"   ·   "+
-        to_wstring(p.cast.size())+tx(L" personajes",L" characters",L" runakuna");
+    wstring result=to_wstring(p.scenes.size())+tx(L" escenas",L" scenes",L" escena")+L"   ·   "+
+        to_wstring(p.cast.size())+tx(L" personajes",L" characters",L" runa");
     if(p.secondsAV || p.goal){
         result+=L"   ·   "+to_wstring(p.secondsAV)+L" s";
         if(p.goal)result+=L" / "+to_wstring(p.goal)+L" s";
     }
-    if(p.spokenWords)result+=L"   ·   "+to_wstring(p.spokenWords)+tx(L" palabras de diálogo",L" spoken words",L" rimasqa simikuna")+
+    if(p.spokenWords)result+=L"   ·   "+to_wstring(p.spokenWords)+tx(L" palabras de diálogo",L" spoken words",L" rimasqa simi")+
         L"   ·   ≈ "+to_wstring((60LL*p.spokenWords+72)/145)+tx(L" s a 145 palabras/min",L" s at 145 words/min",L" s (145 simi/min)");
     return result;
 }
@@ -282,7 +282,7 @@ struct Board {
         SetWindowTextW(dlg,tx(L"Escenas",L"Scene cards",L"Escenakuna"));
         SetDlgItemTextW(dlg,100,report(plan).c_str());
         SetDlgItemTextW(dlg,IDOK,tx(L"Ir a escena",L"Go to scene",L"Riy"));
-        SetDlgItemTextW(dlg,IDCANCEL,tx(L"Cerrar",L"Close",L"Wichqay"));
+        SetDlgItemTextW(dlg,IDCANCEL,tx(L"Cerrar",L"Close",L"Wichq’ay"));
         SetDlgItemTextW(dlg,103,tx(L"↑ Subir",L"↑ Move up",L"↑ Wichay"));
         SetDlgItemTextW(dlg,104,tx(L"↓ Bajar",L"↓ Move down",L"↓ Uray"));
         SetDlgItemTextW(dlg,106,tx(L"Leer / Parar",L"Play / Stop",L"Uyariy / Sayay"));
@@ -313,7 +313,7 @@ INT_PTR CALLBACK boardProc(HWND dlg,UINT msg,WPARAM wp,LPARAM lp){
 }
 void showBoard(const Plan& p,int scene){
     Board b(p,scene);
-    if(p.scenes.empty()){alert(tx(L"Usa ## para marcar cada escena.",L"Start scenes with ##.",L"## nisqawan escenata qallariy."));return;}
+    if(p.scenes.empty()){alert(tx(L"Usa ## para marcar cada escena.",L"Start scenes with ##.",L"Escenata ## nisqawan qallariy."));return;}
     int result=int(DialogBoxParamW(instance,MAKEINTRESOURCEW(203),win,boardProc,LPARAM(&b)));
     int id=b.selected;
     if(result==IDOK)jump(p.scenes[id].start);
@@ -376,8 +376,8 @@ HMENU peopleMenu(const Plan& p,bool edit){
     for(auto& who:p.cast){
         if(i>=4000)break;
         HMENU person=menu();
-        auto info=to_wstring(who.words)+tx(L" palabras",L" words",L" simikuna")+L" · "+
-                  to_wstring(who.scenes.size())+tx(L" escenas",L" scenes",L" escenakuna");
+        auto info=to_wstring(who.words)+tx(L" palabras",L" words",L" simi")+L" · "+
+                  to_wstring(who.scenes.size())+tx(L" escenas",L" scenes",L" escena");
         item(person,1,info.c_str(),false,false);
         int id=100+3*i++;
         item(person,id,tx(L"PDF de sus escenas…",L"Export sides to PDF…",L"Escenankunata PDFman…"),false,who.speeches>0);
@@ -493,7 +493,7 @@ void tools(int choice){
     case 5:
         if(prompt(tx(L"Personaje",L"Character",L"Runa"),value)){
             value=upper(value);
-            if(speaker(value).empty()){alert(tx(L"Usa un nombre corto sin signos especiales.",L"Use a short name without special characters.",L"Huch’uy sutita churay."));return;}
+            if(speaker(value).empty()){alert(tx(L"Usa un nombre corto sin signos especiales.",L"Use a short name without special characters.",L"Pisi sutita churay, mana huk sananpayuq."));return;}
             insertBlock(row,L"### "+value+L"\n");
         }
         break;
@@ -501,7 +501,7 @@ void tools(int choice){
         if(prompt(tx(L"Acotación",L"Direction",L"Imayna"),value))insertBlock(row,L"("+value+L")\n",false);
         break;
     case 7:
-        value=tx(L"CORTE A:",L"CUT TO:",L"CORTE A:");
+        value=tx(L"CORTE A:",L"CUT TO:",L"TIKRAY:");
         if(prompt(tx(L"Transición",L"Transition",L"Tikray"),value)){
             if(value.back()!=L':')value+=L':';
             insertBlock(row,upper(value)+L"\n\n");

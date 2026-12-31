@@ -7,24 +7,24 @@ inline LPCWSTR captionFor(int i){
     const LPCWSTR names[]={
         tx(L"Fondo de página",L"Page",L"Raphi"),
         tx(L"Texto",L"Text",L"Qillqa"),
-        tx(L"Barras",L"Bars",L"Patakuna"),
+        tx(L"Barras",L"Bars",L"Ñit’inakuna"),
         tx(L"Texto secundario",L"Secondary text",L"Yanapaq qillqa"),
-        tx(L"Bordes",L"Borders",L"Kantukuna"),
+        tx(L"Bordes",L"Borders",L"Patakuna"),
         tx(L"Acento",L"Accent",L"Sumaq llimp’i"),
         tx(L"Control activo",L"Active control",L"Akllasqa"),
         tx(L"Al pasar el ratón",L"Hover",L"Ñit’ina patanpi"),
         tx(L"Títulos",L"Headings",L"Uma sutikuna"),
-        tx(L"Enlaces",L"Links",L"Tinkinakuna"),
-        tx(L"Citas",L"Quotes",L"Rimaykuna"),
-        tx(L"Viñetas y tareas",L"Bullets and tasks",L"Chikukuna"),
+        tx(L"Enlaces",L"Links",L"T’inkinakuna"),
+        tx(L"Citas",L"Quotes",L"Hukpa rimasqan"),
+        tx(L"Viñetas y tareas",L"Bullets and tasks",L"Ch’ikukuna, ruranakuna"),
         tx(L"Fondo de código",L"Code background",L"Código ukhun"),
         tx(L"Código",L"Code",L"Código"),
-        tx(L"Fondo resaltado",L"Highlight fill",L"K’anchaq ukhun"),
-        tx(L"Texto resaltado",L"Highlight text",L"K’anchaq qillqa"),
+        tx(L"Fondo resaltado",L"Highlight fill",L"K’anchachisqapa ukhun"),
+        tx(L"Texto resaltado",L"Highlight text",L"K’anchachisqa qillqa"),
         tx(L"Encabezado",L"Header fill",L"Uma ukhun"),
         tx(L"Texto de cabecera",L"Header text",L"Uma qillqa"),
         tx(L"Cuadrícula",L"Grid",L"Siq’ikuna"),
-        tx(L"Texto de celda",L"Cell text",L"Kuchu qillqa"),
+        tx(L"Texto de celda",L"Cell text",L"Tawak’uchupi qillqa"),
         tx(L"Filas impares",L"Odd rows",L"Ch’ulla wachukuna"),
         tx(L"Filas pares",L"Even rows",L"Masa wachukuna")
     };
@@ -171,7 +171,7 @@ struct Studio {
         for(auto ctl:{mode,options})SetWindowSubclass(ctl,combo,1,reinterpret_cast<DWORD_PTR>(this));
         button(tab,tx(L"Interfaz",L"Interface",L"Rikch’ay"),24,149,133);
         button(tab+1,tx(L"Texto",L"Text",L"Qillqa"),164,149,133);
-        button(tab+2,tx(L"Tablas",L"Tables",L"Tawa kuchu"),304,149,133);
+        button(tab+2,tx(L"Tablas",L"Tables",L"Llikachasqakuna"),304,149,133);
         for(int i=0;i<8;i++){
             int x=24+i%2*214,y=198+i/2*58;
             button(chip+i,L"",x,y+4,42,42);
@@ -196,7 +196,7 @@ struct Studio {
         rect(dc,box(464,106,394,44),p.chrome,9);
         rect(dc,box(475,113,113,30),p.soft,7);
         text(485,113,95,30,tx(L"Notas.md",L"Notes.md",L"Qillqa.md"),normal,p.accent);
-        text(608,113,135,30,tx(L"Borrador",L"Draft",L"Ñawpa"),normal,p.muted);
+        text(608,113,135,30,tx(L"Borrador",L"Draft",L"Qallariy qillqa"),normal,p.muted);
         rect(dc,box(815,113,30,30),p.hover,7);text(824,113,19,30,L"+",medium,p.fg);
         rect(dc,box(464,149,394,1),p.border);
         text(485,163,353,40,tx(L"Una mañana en Lima",L"A morning in Lima",L"Lima llaqtapi tutamanta"),heading,p.heading);
@@ -213,7 +213,7 @@ struct Studio {
             for(int k=0;k<2;++k){
                 int x=486+200*k,y=360+36*j;
                 rect(dc,box(x,y,k?148:199,35),j==0?p.headBg:j==1?p.cellBg:p.alternate);
-                text(x+10,y,k?128:170,35,j==0?(k?tx(L"Hora",L"Time",L"Pacha"):tx(L"Lugar",L"Place",L"Kiti")):
+                text(x+10,y,k?128:170,35,j==0?(k?tx(L"Hora",L"Time",L"Pacha"):tx(L"Lugar",L"Place",L"K’iti")):
                     j==1?(k?L"07:30":L"Miraflores"):(k?L"09:00":L"Barranco"),j?normal:medium,tone);
             }
         }
@@ -243,7 +243,7 @@ struct Studio {
             auto& p=draft.p;
             auto luma=[](COLORREF c){return int(GetRValue(c))*3+int(GetGValue(c))*6+int(GetBValue(c));};
             bool warn=abs(luma(p.fg)-luma(p.bg))<650 || abs(luma(p.headText)-luma(p.headBg))<480;
-            text(24,537,514,warn?tx(L"Contraste bajo. Revisa la vista previa.",L"Low contrast. Check the preview.",L"Aslla chikanchay. Ñawpaqta qhaway."):
+            text(24,537,514,warn?tx(L"Contraste bajo. Revisa la vista previa.",L"Low contrast. Check the preview.",L"Llimp’ikunaqa ancha rikch’akuqmi. Ñawpaqta qhaway."):
                 tx(L"Elige una muestra o escribe su color en hexadecimal.",L"Pick a swatch or enter a hex color.",L"Llimp’ita akllay utaq yupanta qillqay."));
         }
         sample(dc);
@@ -299,7 +299,7 @@ struct Studio {
         }
         CreateDirectoryW(files::dir(cfg.file).c_str(),nullptr);
         if(!candidate.saveThemes(cfg.file.c_str())){
-            MessageBoxW(dlg,tx(L"No se pudo guardar el tema.",L"Could not save the theme.",L"Manam waqaychakunchu."),L"Qillqay",MB_ICONERROR);return;
+            MessageBoxW(dlg,tx(L"No se pudo guardar el tema.",L"Could not save the theme.",L"Manam rikch’ayta waqaychayta atikunchu."),L"Qillqay",MB_ICONERROR);return;
         }
         static_cast<Preferences&>(cfg)=std::move(candidate);EndDialog(dlg,1);
     }
@@ -309,7 +309,7 @@ struct Studio {
         if(id==IDOK){commit();return;}
         if(id==pick && notification==CBN_SELCHANGE){
             int next=int(send(child(pick),CB_GETCURSEL));if(next<0)return;
-            if(unsaved() && MessageBoxW(dlg,tx(L"¿Descartar los cambios sin guardar?",L"Discard unsaved changes?",L"Mana waqaychasqata saqiychu?"),L"Qillqay",MB_YESNO|MB_DEFBUTTON2)!=IDYES)
+            if(unsaved() && MessageBoxW(dlg,tx(L"¿Descartar los cambios sin guardar?",L"Discard unsaved changes?",L"¿Mana waqaychasqata saqinkichu?"),L"Qillqay",MB_YESNO|MB_DEFBUTTON2)!=IDYES)
                 send(child(pick),CB_SETCURSEL,index);
             else choose(next);
         }else if(id==kind && notification==CBN_SELCHANGE){
@@ -318,7 +318,7 @@ struct Studio {
             draft=creating?start:cfg.entries[index].original;
             reload();
         }else if(id==removeTheme && index>=size && !creating){
-            if(MessageBoxW(dlg,tx(L"¿Eliminar este tema personal?",L"Delete this custom theme?",L"Kay rikch’ayta qichuychu?"),displayName(index),MB_YESNO|MB_DEFBUTTON2)!=IDYES)return;
+            if(MessageBoxW(dlg,tx(L"¿Eliminar este tema personal?",L"Delete this custom theme?",L"¿Kay rikch’ayta qichunkichu?"),displayName(index),MB_YESNO|MB_DEFBUTTON2)!=IDYES)return;
             if(!WritePrivateProfileStringW(L"Paletas1",cfg.entries[index].id.c_str(),nullptr,cfg.file.c_str())){
                 MessageBeep(MB_ICONERROR);return;
             }

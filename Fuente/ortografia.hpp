@@ -19,9 +19,9 @@ struct Option{int id;LPCWSTR key,es,en,qu;};
 constexpr Option options[]={
     {Spanish,L"es-ES",L"Español (España)",L"Spanish (Spain)",L"Kastilla simi (España)"},
     {English,L"en",L"Inglés",L"English",L"Inglés simi"},
-    {Chanka,L"quy",L"Quechua chanka (experimental)",L"Chanka Quechua (experimental)",L"Chanka qichwa (yachachkanraq)"},
+    {Chanka,L"quy",L"Quechua chanka (experimental)",L"Chanka Quechua (experimental)",L"Chanka qichwa (mallinapaq)"},
     {Collao,L"quz",L"Quechua Cusco-Collao",L"Cusco-Collao Quechua",L"Qusqu-Qullaw qhichwa"},
-    {Unified,L"qu-south",L"Quechua sureño unificado",L"Unified Southern Quechua",L"Urin qichwa, hukllachasqa"}
+    {Unified,L"qu-south",L"Quechua sureño unificado",L"Unified Southern Quechua",southernQuechuaName}
 };
 inline int selected=NoSpell;
 inline HANDLE pendingJob=nullptr;
@@ -54,7 +54,7 @@ inline bool choose(int id,bool persist){
         }
         speller.Reset();spanish.reset();
     }
-    selected=id;loadPersonal();
+    forgetSpelling();selected=id;loadPersonal();
 #ifndef QILLQAY_VALIDAR
     if(persist && !cfg.file.empty()){
         CreateDirectoryW(folder().c_str(),nullptr);
@@ -100,10 +100,10 @@ inline void failed(int id){
     alert(installingWindows(id)?
         tx(L"Windows no pudo activar el diccionario. Revisa Windows Update y la escritura básica en Configuración → Hora e idioma. Si ya está instalada, reinicia Qillqay.",
            L"Windows could not enable spelling. Check Windows Update and Basic typing in Settings → Time & language. If installed, restart Qillqay.",
-           L"Windows manam simi qullqata churayta atinchu. Windows Update nisqata qhaway. Qillqayta yapamanta kichay."):
+           L"Windows manam allin qillqayta hap’ichiyta atinchu. Windows Update nisqata, «Basic typing» nisqatapas qhaway. Churasqaña kaptinqa Qillqayta yapamanta kichay."):
         tx(L"No se pudo descargar, verificar o guardar el diccionario de SQUOIA. Comprueba la conexión y el espacio disponible y vuelve a elegir el idioma.",
            L"Could not download, verify or save the SQUOIA dictionary. Check your connection and available space, then select the language again.",
-           L"Manam SQUOIA simi qullqata churayta atikunchu. Internet nisqata qhaway, yapamanta akllay."));
+           L"Manam SQUOIA simi qullqata churayta atikunchu. Internetta, ch’usaq k’ititapas qhaway. Chaymanta simita yapamanta akllay."));
 }
 inline void start(int id){
     if(pendingJob || composing)return;
@@ -115,10 +115,10 @@ inline void start(int id){
     question+=windows?
         tx(L"¿Descargar la escritura básica desde Windows Update? Windows pedirá permiso de administrador. El idioma de la interfaz se mantendrá.",
            L"Download Basic typing from Windows Update? Windows will ask for administrator permission. Your display language stays the same.",
-           L"Windows Updatemanta simi qullqata uraykachiychu? Kamachiqpa saqiyninta mañakunqa."):
+           L"¿Windows Update nisqamanta «Basic typing» nisqata uraykachinkichu? Windows kamachiqpa saqiyninta mañakunqa. Akllasqayki simiqa kikinllam kanqa."):
         tx(L"¿Descargar el diccionario de SQUOIA desde GitHub? Ocupa menos de 400 kB y funciona sin conexión. No se enviará tu texto.",
            L"Download the SQUOIA dictionary from GitHub? Under 400 kB, usable offline. Your text stays on this PC.",
-           L"GitHubmanta SQUOIA simi qullqata uraykachiychu? 400 kB ukullan. Qillqayki kaypim qipan.");
+           L"¿GitHub nisqamanta SQUOIA simi qullqata uraykachinkichu? 400 kB nisqamanta aswan pisim. Internet mana kaptinpas llamk’anmi. Qillqasqaykiqa kay PC nisqallapim qhipan.");
     if(MessageBoxW(win,question.c_str(),L"Qillqay",MB_YESNO|MB_ICONQUESTION)!=IDYES)return;
     retryLocal=false;
     if(windows){
@@ -150,7 +150,7 @@ inline void poll(){
     if(choose(requested,true)){
         statusText=tx(L"Diccionario instalado",L"Dictionary installed",L"Simi qullqa churasqa");render(false);
     }else if(windows && code==ERROR_SUCCESS_REBOOT_REQUIRED){
-        alert(tx(L"Reinicia Windows para activar el diccionario.",L"Restart Windows to enable spelling.",L"Windowsta yapamanta kichay."));
+        alert(tx(L"Reinicia Windows para activar el diccionario.",L"Restart Windows to enable spelling.",L"Allin qillqayta hap’ichinapaq Windowsta yapamanta qallariy."));
     }else failed(requested);
     invalidate();
 }

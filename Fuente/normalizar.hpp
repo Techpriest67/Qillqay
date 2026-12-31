@@ -28,10 +28,10 @@ INT_PTR CALLBACK previewProc(HWND dlg,UINT msg,WPARAM wp,LPARAM lp){
         themes::frame(dlg,cfg.dark(),pal);
         SetWindowTextW(dlg,tx(L"Normalizar espaciado",L"Normalize spacing",L"Ch’usaq sinrikunata allichay"));
         SetDlgItemTextW(dlg,100,tx(L"Revisa las líneas en blanco antes de cada fragmento.",
-            L"Review the blank lines before each passage.",L"Sapa t’aqap ñawpaqninpi ch’usaq sinrikunata qhaway."));
+            L"Review the blank lines before each passage.",L"Sapa t’aqapa ñawpaqninpi ch’usaq sinrikunata qhaway."));
         SetDlgItemTextW(dlg,IDOK,tx(L"Aplicar",L"Apply",L"Churay"));
         SetDlgItemTextW(dlg,IDCANCEL,tx(L"Cancelar",L"Cancel",L"Saqiy"));
-        auto count=to_wstring(data->plan.edits.size())+tx(L" cambios",L" changes",L" tikraykuna");
+        auto count=to_wstring(data->plan.edits.size())+tx(L" cambios",L" changes",L" tikray");
         if(data->plan.edits.size()==1)count=tx(L"1 cambio",L"1 change",L"1 tikray");
         SetDlgItemTextW(dlg,102,count.c_str());
         HWND list=GetDlgItem(dlg,101);

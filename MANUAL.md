@@ -6,17 +6,17 @@ Qillqay edits Markdown files on Windows 10 and 11 x64. It works offline, stores 
 
 ## Install and start writing
 
-Download the Windows x64 ZIP and SHA256SUMS.txt from [Releases](https://github.com/Techpriest776/Qillqay/releases). Use PowerShell’s `Get-FileHash` on the ZIP and compare the result with its entry. This preview is experimental and unsigned. If Windows blocks the program, keep the warning and wait for the issue to be resolved.
+[Download the Windows x64 installer](https://techpriest776.github.io/Qillqay/) or get the ZIP from [Releases](https://github.com/Techpriest776/Qillqay/releases). This preview is unsigned. To verify the download, compare the SHA-256 from PowerShell’s `Get-FileHash` with the matching release’s `SHA256SUMS.txt`. The direct EXE matches the entry for `Instalar Qillqay.exe`. If Windows blocks the program, keep the warning and wait for the issue to be resolved.
 
-Extract the ZIP, open **Instalar Qillqay.exe** and choose a language. Installing for all users requires administrator rights. The desktop shortcut and launch options are optional. Run the installer again to repair or uninstall. Uninstalling leaves your documents, images and preferences intact. In Windows Settings, choose Qillqay as the default app for `.md` and `.markdown` if you prefer.
+If you chose the ZIP, extract it first. Run the installer and choose a language. Installing for all users requires administrator rights. The desktop shortcut and launch options are optional. Run the installer again to repair or uninstall. Uninstalling leaves your documents, images and preferences intact. In Windows Settings, choose Qillqay as the default app for `.md` and `.markdown` if you prefer.
 
-On first launch, press **Esc** to dismiss the quick guide and **Ctrl+N** to start writing. Choose **Language** (Idioma or Simi) in the top-left menu. **F1** opens the guide and shortcuts. **Ctrl+F1** shows examples for Markdown or script mode.
+On first launch, press **Esc** to dismiss the quick guide and **Ctrl+N** to start writing. Choose **Language** (Idioma or Simi) in the top-left menu. **Urin qichwa, hukllachasqa** selects Unified Southern Quechua for the interface. Set **Spelling** separately. **F1** opens the guide and shortcuts. **Ctrl+F1** shows examples for Markdown or script mode.
 
 ## Updates
 
-Use **Help → Check for updates on GitHub**. Numbered previews are included. Starting with 0.27.10, Qillqay follows the same repository by ID even if the owner's username changes. On 0.25.1 or earlier, or if an older build can no longer find releases after a rename, save your work, close Qillqay and run the installer manually once.
+Use **Help → Check for updates on GitHub**. Numbered previews are included. On 0.27.9 or earlier, save your work, close Qillqay and run the current installer manually once.
 
-Starting with 0.26.0, accept an update to download the installer directly. Qillqay checks the size, SHA-256 from GitHub and product version. Windows may ask for administrator permission. If you decline or verification fails, the editor stays open.
+Accept an update to download the installer directly. Qillqay checks the size, SHA-256 from GitHub and product version. Windows may ask for administrator permission. If you decline or verification fails, the editor stays open.
 
 After setup, Qillqay restores this window’s tabs in order, including split views, unsaved drafts, images and undo history. The session passes directly between editors in memory. Other windows stay open. If the new editor cannot restore the session, save your work in the original window before restarting manually. This handoff applies only to in-app updates.
 
@@ -89,7 +89,7 @@ Text is limited to 16 MiB, or 64 MiB for the full file with images. Documents ab
 
 ## Appearance, spelling and plugins
 
-Open **Appearance** to choose or customize a theme. You can save a copy, change the font, size and palette, or reset a preset.
+The default light and dark themes are Tawantinsuyu. Open **Appearance** to choose or customize a theme. You can save a copy, change the font, size and palette, or reset a preset.
 
 ### Spelling
 
@@ -101,6 +101,8 @@ Choose one language under **Spelling**. Qillqay remembers it and checks your wri
 - **English** uses an available Windows English dictionary. The status bar shows the actual locale. If needed, the Spanish and English options offer to install Basic typing (es-ES or en-GB) through Windows Update with administrator consent.
 - **Cusco-Collao** and **Unified Southern Quechua** download two separate spelling networks from [SQUOIA](https://github.com/a-rios/squoia/tree/3f3c3c253bdb2d891889e0427790e6c972870f08/morphology). Each download is under 400 kB. Qillqay checks the SHA-256 before saving and before loading the data. To remove either model, close the editor and delete collao.fst or unificado.fst from %LOCALAPPDATA%\Qillqay.
 - **Chanka (experimental)** reuses the Southern network. It tries plain consonants in place of aspirated and ejective stops and recognizes a limited glossary. Expect false positives and missed errors. See the [Southern Quechua writing manual](https://repositorio.minedu.gob.pe/handle/20.500.12799/7190).
+
+Right-click an underlined Quechua word to see up to five suggestions from the selected local dictionary. Try **huasimanta** → **wasimanta** or, in Unified Southern Quechua, **rimasharanki** → **rimachkarqanki**. Qillqay changes the text only when you choose a suggestion.
 
 The Chanka glossary includes individual words from Wilfredo Ardito Vega, *Manual para el empleo del Quechua Chanka en la administración de justicia*, Ministerio de Cultura del Perú, Lima, 2014, ISBN 978-612-4126-20-8, via the [transcribed glossary](https://huggingface.co/datasets/somosnlp-hackathon-2026/rosettia-chanka-data/tree/f8f40b82c0d552fb3e1a0d3972add8fbe0806c0e). Reproduction is permitted with attribution. SQUOIA data remains with its original providers. Qillqay uses Mark Adler’s [puff](https://github.com/madler/zlib/tree/v1.3.1/contrib/puff) decompressor under the terms in Fuente/puff.h.
 
@@ -122,7 +124,7 @@ Use the theme option to retain the page background and colors. Hyperlinks are en
 
 Press **Alt+G** or click **Script mode** beside Visual to toggle it for the current document. The guide opens automatically by default. Select **Prevent this window from appearing again** to skip it. **Ctrl+F1** always opens the guide, where you can clear the checkbox to restore automatic opening. **Ctrl+Z** undoes the toggle.
 
-Raw shows the editable HTML comment `<!-- qillqay:guion -->` at the start of the Markdown file or after YAML front matter. Removing the comment turns off script formatting. Earlier trial markers are also recognized. Visual, Read and PDF hide this marker. Raw shows embedded image definitions in a read-only pane. **Copy .md** includes the image data.
+Raw shows the editable HTML comment `<!-- qillqay:guion -->` at the start of the Markdown file or after YAML front matter. Removing the comment turns off script formatting. Visual, Read and PDF hide this marker. Raw shows embedded image definitions in a read-only pane. **Copy .md** includes the image data.
 
 ### Writing in Visual
 

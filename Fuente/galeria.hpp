@@ -44,7 +44,7 @@ struct Gallery {
         for(int j=0;j<2;j++){
             int y=j?177:5;
             symbols::draw(dc,{dp(19),dp(y),dp(40),dp(y+40)},j?symbols::Icon::Moon:symbols::Icon::Sun,dp(16),pal.accent,pal.bg);
-            auto name=j?tx(L"Oscuros",L"Dark",L"Tutayaq"):tx(L"Claros",L"Light",L"K’anchay");
+            auto name=j?tx(L"Oscuros",L"Dark",L"Tuta"):tx(L"Claros",L"Light",L"K’anchay");
             label(dc,{dp(48),dp(y),dp(230),dp(y+40)},name,title,pal.fg,DT_LEFT);
             if(!j){
                 auto hint=tx(L"Elige un tema  ·  Esc para cancelar",L"Choose a theme  ·  Esc to cancel",L"Rikch’ayta akllay  ·  Esc lluqsinapaq");

@@ -224,7 +224,7 @@ bool confirm(const vector<wstring>& paths){
     for(size_t i=0;i<paths.size();){
         wstring prompt=tx(L"¿Incluir estas imágenes y sus metadatos en el HTML?\n",
             L"Include these images and their metadata in the HTML file?\n",
-            L"¿Kay rikch’aykunata willayninkunawan HTML ukhupi yapankichu?\n");
+            L"¿Kay siq’ikunata willayninkunawan kuska HTML qillqaman yapankichu?\n");
         for(int n=0;n<8 && i<paths.size();++n,++i)prompt+=L"\n"+paths[i];
         if(MessageBoxW(win,prompt.c_str(),L"Qillqay",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)return false;
     }
@@ -244,7 +244,7 @@ void save(){
     if(result==Result::Ok){
         statusText=tx(L"HTML guardado",L"HTML saved",L"HTML waqaychasqa");invalidate();
     }else if(result==Result::Missing){
-        wstring msg=tx(L"No se pudo incluir la imagen",L"Could not embed the image",L"Manam rikch’ayta yapayta atikunchu");
+        wstring msg=tx(L"No se pudo incluir la imagen",L"Could not embed the image",L"Manam siq’ita yapayta atikunchu");
         alert((msg+L"\n"+copy.problem).c_str());
     }else if(result==Result::Limit)alert(tx(L"El HTML supera el límite de tamaño.",L"HTML size limit exceeded.",L"HTML ancha hatunmi."));
     else if(result!=Result::Cancelled)alert(tx(L"No se pudo guardar el HTML.",L"Could not save HTML.",L"Manam HTML waqaychayta atikunchu."));

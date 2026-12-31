@@ -160,9 +160,9 @@ inline bool transfer(int i,bool right,HWND target,POINT drop){
     file.mode=mode;file.sel=sel;file.scroll=scroll;
     if(result!=Accepted){
         if(result==Conflict)statusText=tx(L"Archivo ya abierto. Se conservan ambas pestañas.",
-            L"Already open. Both tabs were kept.",L"Huk qillqaña kichasqa. Iskayninmi kachkan.");
-        else if(result==Full)statusText=tx(L"La otra ventana ya tiene 200 documentos.",L"That window already has 200 documents.",L"Huk wintanapi 200 qillqakunaña.");
-        else statusText=tx(L"No se pudo mover la pestaña. Sigue aquí.",L"Could not move the tab. It is still here.",L"Raphita mana kuyuchiyta atikunchu.");
+            L"Already open. Both tabs were kept.",L"Kichasqañam. Iskaynin raphim qhipan.");
+        else if(result==Full)statusText=tx(L"La otra ventana ya tiene 200 documentos.",L"That window already has 200 documents.",L"Chay t’uqupi 200 qillqaña kachkan.");
+        else statusText=tx(L"No se pudo mover la pestaña. Sigue aquí.",L"Could not move the tab. It is still here.",L"Manam raphita kuyuchiyta atikunchu. Kaypiraqmi kachkan.");
         invalidateFooter();return false;
     }
     // Acknowledgement is the only path that releases the original. A shared
@@ -202,8 +202,8 @@ inline LRESULT CALLBACK previewProc(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR
             if(drag.file->dirty)name=L"● "+name;
             label(dc,{px(11),0,r.right-px(9),px(29)},name,regular,pal.fg,DT_LEFT);
             auto info=drag.target==win?tx(L"Mover aquí",L"Move here",L"Kayman kuyuchiy"):
-                drag.target?tx(L"Mover a esta ventana",L"Move to this window",L"Kay wintanaman kuyuchiy"):
-                            tx(L"Ventana independiente",L"Separate window",L"Sapaq wintana");
+                drag.target?tx(L"Mover a esta ventana",L"Move to this window",L"Kay t’uquman kuyuchiy"):
+                            tx(L"Ventana independiente",L"Separate window",L"Sapaq t’uqu");
             label(dc,{px(11),px(26),r.right-px(9),r.bottom-px(5)},info,smallFont,pal.accent,DT_LEFT);
         }
         EndPaint(w,&ps);return 0;

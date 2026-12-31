@@ -1,10 +1,8 @@
-Qillqay 0.28.11
+Qillqay 0.28.15
 Editor Markdown local para Windows 10 y 11 de 64 bits (x64)
 
 ACTUALIZACIONES
 Usa Ayuda > Buscar actualizaciones en GitHub. Incluye versiones preliminares.
-Desde la 0.27.10, Qillqay reconoce el repositorio por su identificador
-aunque cambie el nombre de usuario. No necesitas configurar nada.
 La consulta diaria en segundo plano está activada de forma predeterminada.
 Puedes desactivarla en Preferencias > Buscar actualizaciones a diario en GitHub.
 Si ya la desactivaste, la actualización respeta tu elección.
@@ -12,8 +10,8 @@ Al aceptar, Qillqay descarga y verifica el instalador. Confirma el permiso de
 Windows para reiniciar con las pestañas, paneles y borradores de esta ventana.
 Si cancelas o falla la verificación, la ventana sigue abierta. Las demás
 ventanas quedan abiertas. No se envían tus documentos ni sus rutas.
-Desde la 0.25.1 o anterior, guarda y cierra Qillqay e instala esta versión
-manualmente. Las siguientes actualizaciones se instalan desde Qillqay.
+Si usas la 0.27.9 o una versión anterior, guarda tu trabajo, cierra Qillqay
+e instala esta versión manualmente. Después podrás actualizar desde Ayuda.
 
 INICIO
 Ctrl+V pega contenido web en Markdown. Ctrl+Mayús+V pega solo texto.
@@ -54,10 +52,11 @@ pegar, seleccionar todo o buscar. En Lectura puedes copiar, seleccionar
 todo y buscar.
 
 IDIOMA
-☰ > Idioma > Español, English o Runasimi · Quechua.
+☰ > Idioma > Español, English o Urin qichwa, hukllachasqa.
 English    ☰ > Language > English. Press F1 for the complete guide.
-Runasimi   ☰ > Simi > Runasimi · Quechua. Yanapaypaq F1 ñit’iy.
-La versión en quechua sureño está en revisión. Los diálogos de archivos
+Qichwa     ☰ > Simi > Urin qichwa, hukllachasqa. Yanapaypaq F1 ñit’iy.
+La interfaz usa quechua sureño unificado. El corrector se elige por separado.
+La traducción está en revisión. Los diálogos de archivos
 y las confirmaciones del sistema usan el idioma de Windows.
 Las preferencias se guardan en %LOCALAPPDATA%\Qillqay\Qillqay.ini.
 
@@ -124,7 +123,7 @@ y Guardar. F1 muestra un ejemplo con tus etiquetas.
 
 Español     [ficha]       [nota]       [revisión]
 English     [profile]     [note]       [rev]
-Runasimi    [runamanta]   [yuyarina]   [qhawapay]
+Qichwa      [runamanta]   [yuyarina]   [qhawapay]
 
 Las etiquetas se muestran tal como las escribes, en cualquier idioma.
 Para exportar también los comentarios con //, marca «Incluir comentarios»
@@ -393,6 +392,9 @@ conexión y el texto de tus notas permanece en tu equipo.
 • Quechua Cusco-Collao y sureño unificado usan los diccionarios de SQUOIA.
   Chanka es experimental. Usa el modelo sureño con reglas adaptadas y un
   glosario parcial. Puede marcar palabras correctas o pasar por alto errores.
+  Haz clic derecho en una palabra subrayada para ver hasta cinco sugerencias
+  locales. En sureño unificado, prueba «rimasharanki» → «rimachkarqanki».
+  Solo se reemplaza el texto cuando eliges una.
 
 Los dos archivos de quechua se descargan desde GitHub solo al confirmarlo.
 Se verifica su SHA-256 y se guardan en %LOCALAPPDATA%\Qillqay. Para volver
@@ -412,7 +414,9 @@ Los iconos están integrados en Qillqay y funcionan sin fuentes de iconos.
 En Windows 10 la barra de título puede conservar los colores del sistema.
 En versiones antiguas se usa la escala de pantalla del sistema.
 Para exportar a PDF se necesita la impresora Microsoft Print to PDF.
-Abre Instalar Qillqay.exe y elige español, inglés o quechua. El idioma
+Descarga el instalador en https://techpriest776.github.io/Qillqay/
+Si elegiste el ZIP, extráelo primero. Esta versión preliminar no tiene firma digital.
+Abre el instalador y elige español, inglés o quechua. El idioma
 del instalador será el inicial de los usuarios sin preferencia propia.
 Instalar agrega Qillqay a Inicio para todos los usuarios. Las opciones
 de crear un acceso directo en el escritorio compartido y abrir Qillqay al

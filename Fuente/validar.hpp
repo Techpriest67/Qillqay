@@ -1463,9 +1463,35 @@ static int startupIcons(int& tests,bool capture){
     for(auto kind:{Source,Visual}){
         mode(kind);VERIFY(guide() && doc().raw==help && !doc().dirty);
     }
+    const int dictionary=spelling::selected;
     for(int language:{0,1,2}){
         changeLanguage(language,false);
         VERIFY(guide() && doc().pictures.size()==2 && doc().pictures[1].name==L"barra.png");
+        VERIFY(spelling::selected==dictionary);
+        HMENU root=menu();languageMenu(root);
+        auto languages=GetSubMenu(root,0);
+        wchar_t label[80]{};
+        VERIFY(GetMenuStringW(languages,LangQu,label,80,MF_BYCOMMAND)>0);
+        VERIFY(wstring(label)==L"Urin qichwa, hukllachasqa");
+        VERIFY(bool(GetMenuState(languages,LangQu,MF_BYCOMMAND)&MF_CHECKED)==(language==2));
+        DestroyMenu(root);
+        // Translated headings and their handwritten F1 links must stay in sync.
+        size_t linksFound=0;
+        for(size_t pos=0;(pos=doc().raw.find(L"](#",pos))!=wstring::npos;){
+            pos+=3;
+            auto end=doc().raw.find(L')',pos);
+            VERIFY(end!=wstring::npos && links::jumpToSlug(doc().raw.substr(pos,end-pos)));
+            ++linksFound;
+        }
+        VERIFY(linksFound>=8);
+        if(language==2){
+            VERIFY(doc().raw.find(southernQuechuaName)!=wstring::npos);
+            VERIFY(wstring(viewLabel(Reader))==L"Ñawinchay");
+            if(capture)VERIFY(previewPng(L"barra-qu.png",px(1100),px(90),[](HDC dc){
+                rect(dc,{0,0,px(1100),px(90)},pal.bg);drawChrome(dc,px(1100),px(640),true);
+            }));
+            if(capture)VERIFY(previewPng(L"guia-qu.png",quick::width,quick::height,[](HDC dc){quick::draw(dc,96);}));
+        }
         // The last F1 section is reachable from the index. Its visible text
         // should paste as a real scene, without the guide's Markdown escaping.
         const wstring section=tx(L"Modo guion",L"Script mode",L"Guion qillqay");
@@ -3362,7 +3388,11 @@ int validate(){
         // Check the displayed gap as well as the source, using the same
         // keyboard messages as the main loop after translation filtering.
         place(L"Primero");
+        // This standalone keydown must not inherit Shift from the desktop.
+        BYTE originalKeys[256]{},plainKeys[256]{};
+        VERIFY(GetKeyboardState(originalKeys) && SetKeyboardState(plainKeys));
         send(editor,WM_KEYDOWN,VK_RETURN,1);
+        VERIFY(SetKeyboardState(originalKeys));
         VERIFY(doc().raw==L"Primero\n\n");
         type(L"Segundo");finishTyping();
         VERIFY(enter(true));type(L"Tercero");finishTyping();
@@ -4122,8 +4152,13 @@ int validate(){
         VERIFY(selection(editor).a==2 && selection(editor).b==5 && doc().raw==original);
         selectRange(editor,{2,2});
         VERIFY(!deferredSpell);
+        SetCapture(editor);
         send(win,WM_TIMER,spellTimer);
-        VERIFY(!spellMarks.empty() && spellMarks.size()<15);
+        ReleaseCapture();
+        VERIFY(spellMarks.size()==15);
+        send(win,WM_TIMER,spellTimer);
+        VERIFY(spellMarks.size()<15);
+        spellMarks.push_back({0,1});
         send(win,WM_COMMAND,MAKEWPARAM(0,EN_VSCROLL),reinterpret_cast<LPARAM>(editor));
         VERIFY(spellMarks.empty());
         printf("Ingles de Windows: OK\n");
@@ -4150,6 +4185,74 @@ int validate(){
             CHARFORMAT2W cf{};cf.cbSize=sizeof cf;
             ptr(editor,EM_GETCHARFORMAT,SCF_SELECTION,&cf);
             VERIFY(cf.bUnderlineType==CFU_UNDERLINEWAVE);
+            action(SelectAll);insertPlain(editor,L"Huasi");afterEdit();
+            auto fix=spelling::atWord(editor,2);
+            VERIFY(fix.word==L"Huasi" && !fix.choices.empty() && fix.choices.front()==L"Wasi");
+            auto menu=textMenu::build(editor,fix);
+            VERIFY(GetMenuState(menu,spelling::firstSuggestion,MF_BYCOMMAND)==0);
+            DestroyMenu(menu);
+            VERIFY(doc().raw==L"Huasi" && fix.apply(spelling::firstSuggestion));
+            VERIFY(doc().raw==L"Wasi" && spelling::atWord(editor,2).word.empty());
+            action(Undo);VERIFY(doc().raw==L"Huasi");
+            if(option==Unified){
+                action(SelectAll);insertPlain(editor,L"«Rimasharankin».");afterEdit();
+                auto verb=spelling::atWord(editor,4);
+                VERIFY(verb.word==L"Rimasharankin" && !verb.choices.empty() && verb.choices.front()==L"Rimachkarqankim");
+                VERIFY(doc().raw==L"«Rimasharankin»." && verb.apply(spelling::firstSuggestion));
+                VERIFY(doc().raw==L"«Rimachkarqankim»." && spelling::atWord(editor,4).word.empty());
+                action(Undo);VERIFY(doc().raw==L"«Rimasharankin».");
+                // Inspect the native red waves immediately after Enter, before
+                // the next spelling timer. Exercise multiple lines and a scroll.
+                auto waves=[](View word=L"zzqqq"){
+                    HWND w=surface();
+                    auto saved=selection(w);POINT scroll{};ptr(w,EM_GETSCROLLPOS,0,&scroll);
+                    busy=true;send(w,WM_SETREDRAW,FALSE);
+                    int count=0;
+                    for(auto i=projection.text.find(word);i!=wstring::npos;i=projection.text.find(word,i+word.size())){
+                        selectRange(w,{int(i),int(i+word.size())});
+                        CHARFORMAT2W fmt{};fmt.cbSize=sizeof fmt;
+                        ptr(w,EM_GETCHARFORMAT,SCF_SELECTION,&fmt);
+                        if((fmt.dwEffects&CFE_UNDERLINE) && fmt.bUnderlineType==CFU_UNDERLINEWAVE && fmt.bUnderlineColor==6)++count;
+                    }
+                    selectRange(w,saved);ptr(w,EM_SETSCROLLPOS,0,&scroll);
+                    send(w,WM_SETREDRAW,TRUE);busy=false;return count;
+                };
+                wstring sample;
+                for(int i=0;i<60;++i)sample+=L"Wasi\n\n";
+                sample+=L"**zzqqq** zzqqq zzqqq zzqqq zzqqq zzqqq zzqqq zzqqq\n\n"
+                        L"zzqqq zzqqq zzqqq zzqqq zzqqq zzqqq zzqqq zzqqq.";
+                replaceRange({0,length(doc().raw)},sample);
+                spell();
+                for(int i=0;i<16 && !spellMarks.empty();++i)paintSpelling();
+                VERIFY(spellMarks.empty());
+                int before=waves();
+                VERIFY(before==16);
+                VERIFY(editorEnter(false) && doc().raw==sample+L"\n\n");
+                int after=waves();
+                printf("Spelling waves at Enter: %d -> %d\n",before,after);
+                VERIFY(after==before && selection(editor).a==length(projection.text));
+                send(win,WM_TIMER,spellTimer);
+                VERIFY(spellMarks.empty() && waves()==before && selection(editor).a==length(projection.text));
+                action(Undo);VERIFY(doc().raw==sample && waves()==before);
+                action(Redo);VERIFY(doc().raw==sample+L"\n\n" && waves()==before);
+                int word=int(sample.rfind(L"zzqqq"));
+                replaceRange({word,word+5},L"Wasi");
+                VERIFY(waves()==before-1 && doc().raw.substr(word,4)==L"Wasi" && waves(L"Wasi")==0);
+                send(editor,WM_CHAR,'!',1);finishTyping();
+                VERIFY(waves()==before-1 && waves(L"Wasi")==0);
+                selectRange(editor,{length(projection.text),length(projection.text)});
+                VERIFY(editorEnter(true) && waves()==before-1);
+                replaceRange({0,0},L"Wasi\n\n");
+                VERIFY(waves()==before-1);
+                mode(Reader);VERIFY(waves()==0);
+                mode(Visual);VERIFY(waves()==before-1);
+                VERIFY(spelling::choose(NoSpell,false));render(false);
+                VERIFY(waves()==0 && doc().waves.empty());
+                VERIFY(spelling::choose(Unified,false));
+                wstring dense;
+                for(int i=0;i<225;++i)dense+=L"zzqqq ";
+                VERIFY(spellingErrors(dense).size()==225);
+            }
         }
         VERIFY(spelling::choose(NoSpell,false) && !checking());
         cfg.file=previous;

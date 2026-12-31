@@ -4,7 +4,7 @@
 !include "nsDialogs.nsh"
 !include "FileFunc.nsh"
 !include "WordFunc.nsh"
-!define VER "0.28.11"
+!define VER "0.28.15"
 ; Stable across releases so pinned copies of our shortcuts keep working.
 !define APPICON "Qillqay-Tawantinsuyu.ico"
 Name "Qillqay"
@@ -201,7 +201,7 @@ Function options
     Pop $combo
     ${NSD_CB_AddString} $combo "Español"
     ${NSD_CB_AddString} $combo "English"
-    ${NSD_CB_AddString} $combo "Runasimi · Quechua"
+    ${NSD_CB_AddString} $combo "Urin qichwa, hukllachasqa"
     SendMessage $combo ${CB_SETCURSEL} $langID 0
     ${NSD_OnChange} $combo changed
     ${NSD_CreateLabel} 0 18u 100% 12u ""
@@ -262,16 +262,16 @@ FunctionEnd
 
 Function translate
     SendMessage $combo ${CB_GETCURSEL} 0 0 $langID
-    ${loc} $0 "Idioma del instalador y la app" "Setup and app language" "Churana, qallariy simi"
+    ${loc} $0 "Idioma del instalador y la app" "Setup and app language" "Churanapa, Qillqaypa simin"
     ${NSD_SetText} $label $0
-    ${loc} $0 "El idioma elegido en la aplicación tiene prioridad." "Existing users keep the language they chose in Qillqay." "Sapa runapa akllasqan simi kikinllanpi qhipan."
+    ${loc} $0 "El idioma elegido en la aplicación tiene prioridad." "Existing users keep the language they chose in Qillqay." "Qillqaypi akllasqayki simillam qhipan."
     ${NSD_SetText} $intro $0
     StrCpy $operation install
     ${If} $version == "${VER}"
         StrCpy $operation repair
         ${loc} $0 "Reparar" "Repair" "Allichay"
         ${loc} $1 "Reparar Qillqay ${VER}" "Repair Qillqay ${VER}" "Qillqay ${VER} allichay"
-        ${loc} $3 "Restaura el programa, el acceso de Inicio y «Abrir con»." "Restore the app, Start shortcut and Open with entries." "Qillqayta, Qallariyta, «Kaywan kichay» nisqatapas kutichiy."
+        ${loc} $3 "Restaura el programa, el acceso de Inicio y «Abrir con»." "Restore the app, Start shortcut and Open with entries." "Qillqayta, Qallariypi kichanata, «Kaywan kichay» nisqata kutichiy."
     ${ElseIf} $version != ""
         ${loc} $0 "Actualizar" "Update" "Musuqchay"
         ${loc} $1 "Instalar la actualización" "Install update" "Musuqta churay"
@@ -285,7 +285,7 @@ Function translate
     ${NSD_SetText} $primaryNote $3
     ${loc} $2 "Desinstalar" "Uninstall" "Qichuy"
     ${NSD_SetText} $removeAction $2
-    ${loc} $3 "Quita la aplicación y conserva tus documentos y preferencias." "Remove the app and keep your documents and preferences." "Qillqayta qichuy. Qillqaykikuna, akllasqaykikuna qhipanku."
+    ${loc} $3 "Quita la aplicación y conserva tus documentos y preferencias." "Remove the app and keep your documents and preferences." "Qillqayta qichuy. Qillqaykikuna, akllasqaykikuna qhipanqa."
     ${NSD_SetText} $removeNote $3
     ${NSD_GetState} $removeAction $3
     ${If} $3 == ${BST_CHECKED}
@@ -293,7 +293,7 @@ Function translate
         StrCpy $0 $2
     ${EndIf}
     ${NSD_SetText} $choice $0
-    ${loc} $0 "Crear un acceso directo en el escritorio" "Create a desktop shortcut" "Hamp’ara patapi utqay kichanata ruray"
+    ${loc} $0 "Crear un acceso directo en el escritorio" "Create a desktop shortcut" "Hamp’ara patapi utqhay kichanata ruray"
     ${NSD_SetText} $optDesktop $0
     ${loc} $0 "Abrir Qillqay al finalizar" "Open Qillqay when finished" "Tukuspa Qillqayta kichay"
     ${NSD_SetText} $optLaunch $0
@@ -309,7 +309,7 @@ Function translate
 FunctionEnd
 
 !macro confirmRemove
-    ${loc} $0 "¿Desinstalar Qillqay para todos los usuarios? Los documentos y las preferencias se conservarán." "Uninstall Qillqay for all users? Documents and preferences will be kept." "¿Llapa runakunapaq Qillqayta qichuychu? Qillqakuna, akllasqakuna qhipanku."
+    ${loc} $0 "¿Desinstalar Qillqay para todos los usuarios? Los documentos y las preferencias se conservarán." "Uninstall Qillqay for all users? Documents and preferences will be kept." "¿Llapa runakunapaq Qillqayta qichunkichu? Qillqakuna, akllasqakuna qhipanqa."
     IfSilent +3
     MessageBox MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION "$0" IDYES +2
     Abort
@@ -408,7 +408,7 @@ FunctionEnd
     SetErrorLevel 0
     Goto done
     failed:
-        ${loc} $0 "No se pudo completar la operación. Cierra Qillqay y vuelve a intentarlo." "The operation failed. Close Qillqay and try again." "Manam tukukunchu. Qillqayta wichq’aspa kaqmanta ruray."
+        ${loc} $0 "No se pudo completar la operación. Cierra Qillqay y vuelve a intentarlo." "The operation failed. Close Qillqay and try again." "Manam tukukunchu. Qillqayta wichq’aspa yapamanta ruray."
         MessageBox MB_ICONSTOP "$0" /SD IDOK
         SetErrorLevel 2
         Abort
@@ -469,7 +469,7 @@ Section
         WriteUninstaller "$INSTDIR\Desinstalar.exe"
         IfErrors failed
         ${loc} $5 "Documento Markdown" "Markdown document" "Markdown qillqa"
-        ${loc} $6 "Editor Markdown sin conexión" "Offline Markdown editor" "Markdown qillqana"
+        ${loc} $6 "Editor Markdown sin conexión" "Offline Markdown editor" "Internet mana kaptinpas Markdown qillqana"
         CreateShortCut "${LINK}" "$INSTDIR\Qillqay.exe" "" "$INSTDIR\${APPICON}" 0 SW_SHOWNORMAL "" "$6"
         IfErrors failed
         ; /NODESKTOP skips creation, but in-app upgrades still refresh our link.

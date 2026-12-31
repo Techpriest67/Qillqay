@@ -18,7 +18,7 @@ inline void external(const wstring& target){
 inline void openFailed(){
     alert(tx(L"Windows no pudo abrir este vínculo. Revisa la dirección y la aplicación predeterminada.",
                  L"Windows could not open the link. Check the address and default app.",
-                 L"Windows manam tinkinata kichayta atikunchu. Ñanninta qhaway."));
+                 L"Windows manam t’inkinata kichayta atinchu. Ñanninta, imawan kichanaykitapas qhaway."));
 }
 inline bool jumpToSlug(View key){
     auto& d=doc();View raw=d.raw;
@@ -67,16 +67,16 @@ inline void follow(wstring target){
             if(relative && doc().path.empty())
                 alert(tx(L"Guarda la nota para abrir enlaces relativos a su carpeta.",
                          L"Save the note first so Qillqay can resolve links relative to its folder.",
-                         L"Ñawpaqta qillqaykita waqaychay, chay wayaqapi t’inkikunata kichanaykipaq."));
+                         L"Ñawpaqta qillqaykita waqaychay, chay wayaqapi t’inkinakunata kichanaykipaq."));
             else
                 alert(tx(L"Enlace no válido o no compatible. Revisa la dirección HTTP o HTTPS o la ruta del archivo local.",
                          L"Invalid or unsupported link. Check the HTTP or HTTPS address or the local file path.",
-                         L"Mana allin t’inki. HTTP, HTTPS utaq kikin qillqapa ñanninta qhaway."));
+                         L"Mana allin t’inkina. HTTP, HTTPS utaq qillqapa ñanninta qhaway."));
             return;
         }
         if(kind==Type::Unsupported){
             alert(tx(L"Qillqay no abre este tipo de archivo.\n",L"Qillqay cannot open this file type.\n",
-                     L"Qillqayqa kay laya qillqata mana kichanchu.\n")+files::name(path));return;
+                     L"Qillqayqa manam kay rikch’aq qillqata kichayta atinchu.\n")+files::name(path));return;
         }
         auto attrs=GetFileAttributesW(path.c_str());
         if(attrs==INVALID_FILE_ATTRIBUTES || (attrs&FILE_ATTRIBUTE_DIRECTORY)){

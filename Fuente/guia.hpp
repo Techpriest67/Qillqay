@@ -6,12 +6,12 @@ struct Example {int command; LPCWSTR result; wstring source; LPCWSTR keys;};
 inline vector<Example> examples(){
     auto text=tx(L"texto",L"text",L"qillqa");
     auto title=tx(L"Título",L"Heading",L"Uma suti");
-    auto link=tx(L"Enlace",L"Link",L"Tinkina");
-    auto image=tx(L"Imagen",L"Image",L"Rikch’ay");
-    auto quote=tx(L"Cita",L"Quote",L"Rimay");
+    auto link=tx(L"Enlace",L"Link",L"T’inkina");
+    auto image=tx(L"Imagen",L"Image",L"Siq’i");
+    auto quote=tx(L"Cita",L"Quote",L"Hukpa rimasqan");
     auto list=tx(L"Elemento",L"Item",L"Raki");
     return {
-        {Strong,tx(L"Negrita",L"Bold",L"Raku"),L"**"+wstring(text)+L"**",L"Ctrl+B"},
+        {Strong,tx(L"Negrita",L"Bold",L"Rakhu"),L"**"+wstring(text)+L"**",L"Ctrl+B"},
         {Emphasis,tx(L"Cursiva",L"Italic",L"Kinrasqa"),L"*"+wstring(text)+L"*",L"Ctrl+I"},
         {Cross,tx(L"Tachado",L"Strikethrough",L"Chakasqa"),L"~~"+wstring(text)+L"~~",L"Ctrl+Alt+U"},
         {Hyperlink,link,L"["+wstring(link)+L"](https://…)",L"Ctrl+K"},
@@ -19,7 +19,7 @@ inline vector<Example> examples(){
         {Picture,image,L"!["+wstring(image)+L"](foto.jpg)",tx(L"Ctrl+Mayús+I",L"Ctrl+Shift+I",L"Ctrl+Shift+I")},
         {Unordered,list,L"* "+wstring(list),L"Ctrl+L"},
         {Blockquote,quote,L"> "+wstring(quote),L"Ctrl+Q"},
-        {HighlightText,tx(L"Resaltado",L"Highlight",L"K’anchaq"),L"=="+wstring(text)+L"==",tx(L"Ctrl+Mayús+H",L"Ctrl+Shift+H",L"Ctrl+Shift+H")},
+        {HighlightText,tx(L"Resaltado",L"Highlight",L"K’anchachiy"),L"=="+wstring(text)+L"==",tx(L"Ctrl+Mayús+H",L"Ctrl+Shift+H",L"Ctrl+Shift+H")},
         {H1,L"H1",L"# "+wstring(title),L"Ctrl+1"},
         {H2,L"H2",L"## "+wstring(title),L"Ctrl+2   /   Ctrl+H"},
         {H3,L"H3",L"### "+wstring(title),L"Ctrl+3   /   Ctrl+H ×2"}
@@ -41,7 +41,7 @@ inline void draw(HDC dc,int scale){
     };
     cell(24,190,0,43,tx(L"Resultado",L"Result",L"Lluqsiq"),semibold,pal.fg);
     cell(209,430,0,43,L"Markdown",semibold,pal.fg);
-    cell(446,626,0,43,tx(L"Atajo",L"Shortcut",L"Utqay ñan"),semibold,pal.fg);
+    cell(446,626,0,43,tx(L"Atajo",L"Shortcut",L"Utqhay ñan"),semibold,pal.fg);
     int y=43;
     for(auto& row:examples()){
         int id=row.command;
@@ -77,23 +77,23 @@ inline void draw(HDC dc,int scale){
         y+=35;
     }
     rect(dc,{0,u(y),u(width),u(y)+1},pal.border);
-    cell(24,620,y,height,tx(L"F1   Guía completa      ·      Esc   Cerrar",L"F1   Full guide      ·      Esc   Close",L"F1   Llapa yanapay      ·      Esc   Wichq’ay"),footFont,pal.muted);
+    cell(24,620,y,height,tx(L"F1   Guía completa      ·      Esc   Cerrar",L"F1   Full guide      ·      Esc   Close",L"F1   Llapan yanapay      ·      Esc   Wichq’ay"),footFont,pal.muted);
     for(auto f:{normal,semibold,mono,footFont})DeleteObject(f);
 }
 constexpr int scriptWidth=706,scriptRows=8,scriptFooter=41+32*scriptRows+4;
 constexpr int scriptHeight=scriptFooter+106,hideGuideId=101;
 inline LPCWSTR hideGuideText(){
-    return tx(L"No volver a mostrar esta ventana",L"Prevent this window from appearing again",L"Ama kay ventanata yapamanta rikuchiychu");
+    return tx(L"No volver a mostrar esta ventana",L"Prevent this window from appearing again",L"Ama kay t’uquta yapamanta rikuchiychu");
 }
 // The dropdown and quick reference share the same labels and syntax.
 struct ScriptFormat {int command; LPCWSTR name,example,mark;};
 inline std::array<ScriptFormat,5> scriptFormats(){
     return {{
         {15,tx(L"Título",L"Title",L"Suti"),tx(L"# El regreso",L"# The Return",L"# Kutiy"),L"#"},
-        {4,tx(L"Escena",L"Scene",L"Escena"),tx(L"## INT. ESTACIÓN - DÍA",L"## INT. STATION - DAY",L"## INT. ESTACIÓN - P’UNCHAW"),L"##"},
+        {4,tx(L"Escena",L"Scene",L"Escena"),tx(L"## INT. ESTACIÓN - DÍA",L"## INT. STATION - DAY",L"## INT. TREN SAYANA - P’UNCHAW"),L"##"},
         {5,tx(L"Personaje",L"Character",L"Runa"),L"### IRENE",L"###"},
-        {6,tx(L"Acotación",L"Direction",L"Imayna"),tx(L"(en voz baja)",L"(quietly)",L"(allillamanta)"),L"(…)"},
-        {7,tx(L"Transición",L"Transition",L"Tikray"),tx(L"CORTE A:",L"CUT TO:",L"CORTE A:"),tx(L"MAYÚS. + :",L"CAPS + :",L"ABC + :")}
+        {6,tx(L"Acotación",L"Direction",L"Imayna"),tx(L"(en voz baja)",L"(quietly)",L"(pisi kunkawan)"),L"(…)"},
+        {7,tx(L"Transición",L"Transition",L"Tikray"),tx(L"CORTE A:",L"CUT TO:",L"TIKRAY:"),tx(L"MAYÚS. + :",L"CAPS + :",L"ABC + :")}
     }};
 }
 inline void drawScript(HDC dc,int scale){
@@ -110,7 +110,7 @@ inline void drawScript(HDC dc,int scale){
     auto cell=[&](int a,int b,int top,int bottom,LPCWSTR value,HFONT f,COLORREF ink){
         label(dc,{u(a),u(top),u(b),u(bottom)},value,f,ink,DT_LEFT);
     };
-    cell(22,180,0,41,tx(L"Formato",L"Format",L"Qillqay"),bold,pal.fg);
+    cell(22,180,0,41,tx(L"Formato",L"Format",L"Sumaqchay"),bold,pal.fg);
     cell(186,570,0,41,tx(L"Ejemplo o función",L"Example or action",L"Kay hinata"),bold,pal.fg);
     cell(580,700,0,41,tx(L"Marca o tecla",L"Mark or key",L"Unancha"),bold,pal.fg);
     int y=41;
@@ -127,17 +127,17 @@ inline void drawScript(HDC dc,int scale){
         row(f.name,f.example,f.mark,font,ink);
     }
     rule();
-    row(tx(L"Diálogo",L"Dialogue",L"Rimay"),tx(L"Tras el nombre o la acotación",L"After a name or direction",L"Suti utaq imayna qhipanpi"),L"Enter",bodyFont,pal.fg);
-    row(tx(L"Completar",L"Complete",L"Tukuchiy"),tx(L"Personajes y lugares en Visual",L"Names and locations in Visual",L"Rikuypi runakunapa, llaqtakunapa sutinkuna"),L"Tab",bodyFont,pal.fg);
+    row(tx(L"Diálogo",L"Dialogue",L"Rimay"),tx(L"Tras el nombre o la acotación",L"After a name or direction",L"Sutipa utaq imayna nisqapa qhipanpi"),L"Enter",bodyFont,pal.fg);
+    row(tx(L"Completar",L"Complete",L"Hunt’achiy"),tx(L"Personajes y lugares en Visual",L"Names and locations in Visual",L"Rikuypi runakunapa, k’itikunapa sutin"),L"Tab",bodyFont,pal.fg);
     row(tx(L"Comentario",L"Comment",L"Yuyarina"),tx(L"// Pausa breve",L"// Short pause",L"// Pisi suyay"),L"//",mono,pal.quote);
     rect(dc,{0,u(y),u(scriptWidth),u(y)+1},pal.border);
     cell(22,690,y+3,y+33,tx(L"Editar en modo normal puede alterar el formato. Fuente muestra todas las marcas del .md.",
         L"Editing in normal mode can change formatting. Raw shows every marker in the .md file.",
-        L"Sapa kuti hina qillqaspaqa rikch’aynin tikrakunman. Kikin qillqapi llapa unanchakunata rikuy."),footerFont,pal.fg);
+        L"Guionmanta lluqsispaqa qillqapa rikch’aynin tikrakunman. Kikin qillqapi llapan unanchakunata qhaway."),footerFont,pal.fg);
     rect(dc,{0,u(y+69),u(scriptWidth),u(scriptHeight)},pal.chrome);
     cell(22,690,y+69,scriptHeight,tx(L"Alt+G   Modo guion      ·      Ctrl+F1   Esta guía      ·      F1   Ayuda      ·      Esc   Cerrar",
         L"Alt+G   Script mode      ·      Ctrl+F1   This guide      ·      F1   Help      ·      Esc   Close",
-        L"Alt+G   Guion      ·      Ctrl+F1   Kay yanapay      ·      F1   Yanapay      ·      Esc   Wichqay"),footerFont,pal.muted);
+        L"Alt+G   Guion      ·      Ctrl+F1   Kay yanapay      ·      F1   Yanapay      ·      Esc   Wichq’ay"),footerFont,pal.muted);
     for(auto f:{bodyFont,bold,mono,strong,italic,footerFont})DeleteObject(f);
 }
 #ifdef QILLQAY_VALIDAR
@@ -192,7 +192,7 @@ inline INT_PTR CALLBACK proc(HWND w,UINT msg,WPARAM key,LPARAM scriptGuide){
             if(!cfg.setHideScriptGuide(hide)){
                 CheckDlgButton(w,hideGuideId,cfg.hideScriptGuide()?BST_CHECKED:BST_UNCHECKED);
                 MessageBoxW(w,tx(L"No se pudo guardar la preferencia.",L"Could not save this preference.",
-                    L"Mana akllasqata waqaychiyta atikunchu."),L"Qillqay",MB_ICONWARNING);
+                    L"Manam akllasqaykita waqaychayta atikunchu."),L"Qillqay",MB_ICONWARNING);
             }
             return TRUE;
         }

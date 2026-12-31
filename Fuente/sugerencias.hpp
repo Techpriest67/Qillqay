@@ -1,6 +1,6 @@
 #pragma once
 namespace spelling {
-constexpr int addWord=400,firstSuggestion=401,maxSuggestions=5;
+constexpr int addWord=400,firstSuggestion=401,maxSuggestions=quechua::Lexicon::suggestionLimit;
 struct Correction {
     Range source;
     wstring word;
@@ -21,14 +21,17 @@ struct Correction {
             }
             return;
         }
-        // The local checkers only expose membership. Try nearby spellings
-        // on demand, with a bounded search even for untrusted documents.
-        if(word.size()>32 || (!spanish.dict && !lexicon.ready()))return;
+        if(lexicon.ready()){
+            choices=lexicon.suggestions(word);
+            return;
+        }
+        // Keep the local Spanish fallback independent of the Quechua search.
+        if(word.size()>32 || !spanish.dict)return;
         auto test=[&](const wstring& s){
-            if(!s.empty() && (lexicon.ready()?lexicon.correct(s):spanish.correct(s)))offer(s);
+            if(!s.empty() && spanish.correct(s))offer(s);
             return choices.size()>=maxSuggestions;
         };
-        View letters=lexicon.ready()?L"achiklmnpqrstuwyñ'":L"aeiouáéíóúübcdfghjklmnñpqrstvwxyz";
+        View letters=L"aeiouáéíóúübcdfghjklmnñpqrstvwxyz";
         for(int i=0;i<length(word);++i){
             auto s=word;
             if(i+1<length(word)){std::swap(s[i],s[i+1]);if(test(s))return;}
@@ -59,6 +62,12 @@ struct Correction {
                 return true;
             }
             // Clear all occurrences without changing Markdown or history.
+            for(auto& d:docs){
+                auto& marks=d->waves;
+                marks.erase(std::remove_if(marks.begin(),marks.end(),[](const Document::Wave& m){
+                    return personal.contains(m.word);
+                }),marks.end());
+            }
             remember();render(false);
         }else{
             remember();pending=0;replaceRange(source,choices[id-firstSuggestion]);

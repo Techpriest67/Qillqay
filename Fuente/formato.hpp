@@ -5,7 +5,7 @@
 namespace formato {
 using std::string;
 enum Color : unsigned char { Paper=1, Text, Muted, Accent, Background, Title, Literal, Mark, HighlightInk, HighlightPaper, Hypertext, Quotation, HeaderBg, HeaderFg, GridLine, CellInk, OddRow, EvenRow };
-enum Flags { Heavy=1, Slanted=2, Crossed=4, Under=8, MonoFont=16, Shaded=32, Highlighted=64 };
+enum Flags { Heavy=1, Slanted=2, Crossed=4, Under=8, MonoFont=16, Shaded=32, Highlighted=64, Wave=128 };
 struct Run {
     unsigned char color=Text,flags=0,paragraph=0;
     signed char points=0;
@@ -20,9 +20,11 @@ inline void escape(string& out,wchar_t c){
         out+="\\u";out+=std::to_string(static_cast<short>(c));out+='?';
     }
 }
-inline string rtf(const Projection& view,const Palette& p,View face,int size,int width,View raw={},const ScriptWords& words=defaultWords,int zoom=100){
+inline string rtf(const Projection& view,const Palette& p,View face,int size,int width,View raw={},const ScriptWords& words=defaultWords,int zoom=100,const vector<Range>& waves={}){
     const wstring& s=view.text;
     vector<Run> runs(s.size()+1);
+    // Import known spelling marks with the text, before RichEdit may paint it.
+    for(auto r:waves)for(int i=r.a;i<r.b;++i)runs[i].flags|=Wave;
     for(const auto& span:view.spans){
         auto r=span.show;
         if(!span.style || r.empty())continue;
@@ -91,6 +93,7 @@ inline string rtf(const Projection& view,const Palette& p,View face,int size,int
     for(auto c:{p.bg,p.fg,p.muted,p.accent,p.code,p.heading,p.syntax,p.mark,p.highlightInk(),p.highlightBg(),p.link,p.quote,p.headBg,p.headText,p.grid,p.cellText,p.cellBg,p.alternate}){
         out+="\\red";number(GetRValue(c));out+="\\green";number(GetGValue(c));out+="\\blue";number(GetBValue(c));out+=';';
     }
+    if(!waves.empty())out+="\\red255\\green0\\blue0;";
     out+="}";
     int n=length(s);
     for(int start=0;start<=n;){
@@ -135,7 +138,8 @@ inline string rtf(const Projection& view,const Palette& p,View face,int size,int
                 if(f.flags&Heavy)out+="\\b";
                 if(f.flags&Slanted)out+="\\i";
                 if(f.flags&Crossed)out+="\\strike";
-                if(f.flags&Under)out+="\\ul";
+                if(f.flags&Wave){out+="\\ulwave\\ulc";number(EvenRow+1);}
+                else if(f.flags&Under)out+="\\ul";
                 if(f.flags&MonoFont)out+="\\f1";
                 if((f.flags&Shaded) && !(f.flags&Highlighted)){
                     out+="\\highlight";number(Background);
@@ -155,8 +159,8 @@ inline string rtf(const Projection& view,const Palette& p,View face,int size,int
     out+="}";
     return out;
 }
-inline bool stream(HWND w,const Projection& view,const Palette& colors,View face,int size,int width,View raw={},const ScriptWords& words=defaultWords,int zoom=100){
-    string data=rtf(view,colors,face,size,width,raw,words,zoom);
+inline bool stream(HWND w,const Projection& view,const Palette& colors,View face,int size,int width,View raw={},const ScriptWords& words=defaultWords,int zoom=100,const vector<Range>& waves={}){
+    string data=rtf(view,colors,face,size,width,raw,words,zoom,waves);
     PlainInput input{reinterpret_cast<const BYTE*>(data.data()),data.size()};
     EDITSTREAM st{};st.dwCookie=reinterpret_cast<DWORD_PTR>(&input);st.pfnCallback=copyUnicode;
     send(w,EM_STREAMIN,SF_RTF,reinterpret_cast<LPARAM>(&st));

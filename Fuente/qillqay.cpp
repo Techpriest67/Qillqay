@@ -54,6 +54,10 @@ struct Attachment {
     mutable std::shared_ptr<const PicturePreview> preview{};
 };
 struct Document {
+    // Only the last checked viewport. Anchor marks to Markdown, since exposing
+    // a link or heading can move the displayed text without editing the file.
+    struct Wave {Range source;wstring word;};
+    vector<Wave> waves;
     vector<Attachment> pictures;
     wstring path,raw;
     std::string disk,footer;
@@ -385,8 +389,41 @@ void remember(){
     d.sel=visual()?projection.map(r):r;ptr(surface(),EM_GETSCROLLPOS,0,&d.scroll);
 }
 void arm(UINT_PTR id,UINT delay){SetTimer(win,id,delay,nullptr);}
-// Underline offsets are valid only for the current projection and viewport.
+// Pending work uses transient display offsets, unlike Document::waves.
 vector<Range> spellMarks;
+void forgetSpelling(){
+    spellMarks.clear();
+    for(auto& d:docs)d->waves.clear();
+}
+vector<Range> visibleWaves(const Document& file,const Projection& view,Range part={-1,-1}){
+    vector<Range> result;
+    if(!checking() || file.mode!=Visual || file.waves.empty())return result;
+    result.reserve(file.waves.size());
+    auto joined=[&](int i,int direction){
+        if(i<0 || i>=length(view.text))return false;
+        if(iswalpha(view.text[i]))return true;
+        int next=i+direction;
+        return lexicon.ready() && quechua::apostrophe(view.text[i]) &&
+            next>=0 && next<length(view.text) && iswalpha(view.text[next]);
+    };
+    for(const auto& mark:file.waves){
+        Range r{view.visible(mark.source.a),view.visible(mark.source.b)};
+        if(part.a>=0 && (r.a<part.a || r.b>part.b))continue;
+        // A boundary edit can join two words, or reveal markup inside one.
+        if(r.empty() || joined(r.a-1,-1) || joined(r.b,1) ||
+           view.text.compare(r.a,r.size(),mark.word)!=0)continue;
+        result.push_back(r);
+    }
+    return result;
+}
+void rememberWave(Range r){
+    doc().waves.push_back({projection.map(r),projection.text.substr(r.a,r.size())});
+}
+void underlineWord(HWND w){
+    CHARFORMAT2W cf{};cf.cbSize=sizeof(cf);cf.dwMask=CFM_UNDERLINETYPE|CFM_UNDERLINE;
+    cf.dwEffects=CFE_UNDERLINE;cf.bUnderlineType=CFU_UNDERLINEWAVE;cf.bUnderlineColor=6;
+    ptr(w,EM_SETCHARFORMAT,SCF_SELECTION,&cf);
+}
 void scheduleSpell(UINT delay){
     spellMarks.clear();deferredSpell=false;
     if(checking() && active>=0 && doc().mode!=Reader)arm(spellTimer,delay);
@@ -533,6 +570,10 @@ void formatControl(HWND w,bool formatted,Range part={-1,-1},const Projection& vi
             if(f.dwMask)ptr(w,EM_SETCHARFORMAT,SCF_SELECTION,&f);
         }
     }
+    // Local paragraph updates and the plain-text import fallback bypass RTF.
+    if(editable(w))for(auto r:visibleWaves(file,view,part)){
+        selectRange(w,r);underlineWord(w);
+    }
 }
 #include "iconos.hpp"
 #include "imagenes.hpp"
@@ -559,7 +600,8 @@ void fill(HWND w,const wstring& s,bool styled,bool refresh,Range sel,POINT scrol
     if(styled && !s.empty()){
         RECT area{};ptr(w,EM_GETRECT,0,&area);
         send(w,EM_SETBKGNDCOLOR,0,pal.bg);
-        streamed=formato::stream(w,view,pal,cfg.face,cfg.fontSize,MulDiv(max(150L,area.right-area.left),1440,dpi),file.raw,cfg.scriptWords,zoomPercent);
+        auto waves=!reading && editable(w)?visibleWaves(file,view):vector<Range>{};
+        streamed=formato::stream(w,view,pal,cfg.face,cfg.fontSize,MulDiv(max(150L,area.right-area.left),1440,dpi),file.raw,cfg.scriptWords,zoomPercent,waves);
         refresh=true;
     }
     if(!streamed){
@@ -586,7 +628,7 @@ void fill(HWND w,const wstring& s,bool styled,bool refresh,Range sel,POINT scrol
     send(w,EM_SHOWSCROLLBAR,SB_HORZ,FALSE);
     send(w,EM_SETEVENTMASK,0,events);
     send(w,WM_SETREDRAW,TRUE);
-    InvalidateRect(w,nullptr,TRUE);
+    InvalidateRect(w,nullptr,FALSE);
 }
 #include "fuente.hpp"
 void stats(){
@@ -699,7 +741,16 @@ void moveCaret(Range& sel,Range old,int inserted){
     sel.b=empty?sel.a:max(sel.a,move(sel.b,true));
 }
 void mirrorEdit(Range old,int inserted,bool local=false){
-    if(!sidePane.open() || active<0)return;
+    if(active<0)return;
+    // Called for normal edits and both directions of undo, even in one pane.
+    auto& waves=doc().waves;
+    waves.erase(std::remove_if(waves.begin(),waves.end(),[&](const Document::Wave& mark){
+        return mark.source.a<old.b && mark.source.b>old.a;
+    }),waves.end());
+    for(auto& mark:waves)if(mark.source.a>=old.b){
+        mark.source.a+=inserted-old.size();mark.source.b+=inserted-old.size();
+    }
+    if(!sidePane.open())return;
     if(sidePane.index!=active){
         auto& group=groups[!sidePane.right];
         int at=group.find(active);
@@ -1018,6 +1069,8 @@ void activatePane(bool right){
     auto oldMode=doc().mode;auto oldSel=doc().sel;auto oldScroll=doc().scroll;
     doc().history.grouping=false;
     std::swap(active,sidePane.index);std::swap(projection,sidePane.view);
+    // The newly focused control has its own independent formatting.
+    doc().waves.clear();
     doc().mode=sidePane.mode;doc().sel=sidePane.sel;doc().scroll=sidePane.scroll;
     sidePane.mode=oldMode;sidePane.sel=oldSel;sidePane.scroll=oldScroll;
     sidePane.right=right;pending=0;editedLine=-1;displayed={};statusText.clear();
@@ -1132,7 +1185,7 @@ void cycleTab(bool backwards){
 }
 void addDoc(std::unique_ptr<Document> d){
     if(composing)return;
-    if(docs.size()>=200){alert(tx(L"Ya hay 200 documentos abiertos.",L"200 documents are already open.",L"200 qillqakunaña kichasqa kachkan."));return;}
+    if(docs.size()>=200){alert(tx(L"Ya hay 200 documentos abiertos.",L"200 documents are already open.",L"200 qillqaña kichasqa kachkan."));return;}
     // Draft numbers belong to the document, including any second view.
     if(d->path.empty() && !d->guide && (!d->draft ||
        std::any_of(docs.begin(),docs.end(),[&](const auto& other){return other->draft==d->draft;}))){
@@ -1151,7 +1204,7 @@ bool openFile(const wstring& file){
     int n=openIndex(path);if(n>=0){switchTab(n);recent::update(path);return true;}
     auto d=std::make_unique<Document>();d->path=path;
     if(!files::read(path,d->disk,files::maxDocumentBytes)){alert(tx(L"No se pudo abrir el archivo. El límite es de 64 MiB.\n",L"Unable to open file. The limit is 64 MiB.\n",L"Manam kichayta atikunchu. 64 MiB kama.\n")+path);return false;}
-    if(!portable::decode(*d)){alert(tx(L"Se admite texto UTF-8 de hasta 16 MiB más imágenes integradas de Qillqay, hasta 64 MiB en total.\n",L"Up to 16 MiB of UTF-8 text plus embedded Qillqay images, 64 MiB total.\n",L"UTF-8 qillqa 16 MiB kama. Rikch’aykunawan 64 MiB kama.\n")+path);return false;}
+    if(!portable::decode(*d)){alert(tx(L"Se admite texto UTF-8 de hasta 16 MiB más imágenes integradas de Qillqay, hasta 64 MiB en total.\n",L"Up to 16 MiB of UTF-8 text plus embedded Qillqay images, 64 MiB total.\n",L"UTF-8 qillqa 16 MiB kama. Siq’ikunawan 64 MiB kama.\n")+path);return false;}
     if(d->raw.size()>visualLimit)d->mode=Source;
     if(!sidePane.open() && active>=0 && docs.size()==1 && doc().path.empty() && !doc().guide && !doc().dirty &&
        doc().raw.empty() && doc().history.undo.empty() && doc().history.redo.empty()){
@@ -1178,7 +1231,7 @@ bool confirmImages(const vector<wstring>& paths){
     for(size_t i=0;i<paths.size();){
         wstring prompt=tx(L"Estas imágenes y sus metadatos quedarán dentro del .md. ¿Incluirlas?\n",
             L"These images and their metadata will be stored inside the .md. Include them?\n",
-            L"Kay rikch’aykuna willayninkunawan .md ukhupi qhipanqa. ¿Yapankichu?\n");
+            L"Kay siq’ikuna willayninkunawan .md ukhupi qhipanqa. ¿Yapankichu?\n");
         for(int n=0;n<8 && i<paths.size();++n,++i)prompt+=L"\n"+paths[i];
         if(MessageBoxW(win,prompt.c_str(),L"Qillqay",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)return false;
     }
@@ -1206,27 +1259,27 @@ void portableCopy(){
         wstring suggested=d.path.empty()?d.title():d.path;
         auto dot=suggested.find_last_of(L'.');
         if(dot!=wstring::npos && dot>=files::dir(suggested).size())suggested.resize(dot);
-        suggested+=tx(L" - con imágenes.md",L" - with images.md",L" - rikch’aykunawan.md");
+        suggested+=tx(L" - con imágenes.md",L" - with images.md",L" - siq’ikunawan.md");
         auto path=dialog(true,L"Markdown (*.md)\0*.md\0",L"md",suggested);
         result=writeCopy(copy,path);
     }
     switch(result){
     case R::Ok:
-        statusText=tx(L"Copia con imágenes guardada",L"Copy with images saved",L"Rikch’aykunawan waqaychasqa");
+        statusText=tx(L"Copia con imágenes guardada",L"Copy with images saved",L"Siq’ikunawan waqaychasqa");
         invalidate();return;
     case R::Cancelled:return;
-    case R::InUse:alert(tx(L"Elige un nombre distinto de los documentos abiertos.",L"Choose a name different from the open documents.",L"Huk sutita akllay."));return;
+    case R::InUse:alert(tx(L"Elige un nombre distinto de los documentos abiertos.",L"Choose a name different from the open documents.",L"Kichasqa qillqakunamanta hukniray sutita akllay."));return;
     case R::Missing:
         alert(wstring(tx(L"No se creó la copia. Revisa esta imagen local (PNG, JPEG, GIF o BMP).\n",
             L"No copy created. Check this local image (PNG, JPEG, GIF or BMP).\n",
-            L"Manam waqaychasqachu. Kay rikch’ayta qhaway (PNG, JPEG, GIF, BMP).\n"))+copy.problem.substr(0,350));return;
-    case R::Empty:alert(tx(L"No hay imágenes para incluir.",L"There are no images to include.",L"Manam rikch’aykuna kanchu."));return;
+            L"Manam waqaychasqachu. Kay siq’ita qhaway (PNG, JPEG, GIF, BMP).\n"))+copy.problem.substr(0,350));return;
+    case R::Empty:alert(tx(L"No hay imágenes para incluir.",L"There are no images to include.",L"Manam siq’ikuna kanchu."));return;
     case R::Unsupported:alert(tx(L"Revisa las imágenes. Usa ![Ave](foto.jpg) fuera de tablas, en una línea corta.",
         L"Check the images. Use ![Bird](photo.jpg) outside tables on a short line.",
-        L"Rikch’aykunata qhaway. ![Pisqu](foto.jpg) huch’uy sinripi, tawa kuchumanta hawapi."));return;
+        L"Siq’ikunata qhaway. ![Pisqu](foto.jpg) nisqata pisi sinripi llikachasqapa hawanpi churay."));return;
     case R::Limit:alert(tx(L"La copia supera el límite de 64 MiB, 8 MiB por imagen o 128 imágenes. Reduce el tamaño o la cantidad.",
         L"Copy exceeds 64 MiB, 8 MiB per image or 128 images. Reduce image size or count.",
-        L"64 MiB qillqapaq, 8 MiB rikch’aypaq, 128 rikch’aykuna kama. Huch’uyyachiy."));return;
+        L"64 MiB qillqapaq, 8 MiB sapa siq’ipaq, 128 siq’ikama. Siq’ikunata huch’uyyachiy utaq pisiyachiy."));return;
     case R::Write:alert(tx(L"No se pudo guardar la copia. Prueba con otro nombre.",L"Could not save the copy. Try another name.",L"Manam waqaychayta atikunchu. Huk sutita akllay."));return;
     }
 }
@@ -1297,7 +1350,7 @@ void collectSave(bool wait){
         }
     }else{
         d.dirty=d.blocked=true;
-        if(active>=0 && &doc()==&d)statusText=tx(L"No guardado · Guardar como",L"Unsaved · Save as",L"Mana waqaychasqa · Huk sutiyuqta waqaychay");
+        if(active>=0 && &doc()==&d)statusText=tx(L"No guardado · Guardar como",L"Unsaved · Save as",L"Mana waqaychasqa · Huk sutiwan waqaychay");
     }
     if(active>=0)updateTitle();
     invalidate();
@@ -1330,11 +1383,11 @@ bool saveDoc(int i,bool as=false,bool automatic=false){
     auto result=portable::save(d,path,expected);
     if(result!=files::Ok){
         if(same)d.blocked=true;
-        if(i==active)statusText=result==files::Conflict?tx(L"Cambió en disco · Guardar como",L"Changed on disk · Save as",L"Tikrasqa · Huk sutiyuqta waqaychay"):tx(L"No guardado · Guardar como",L"Unsaved · Save as",L"Mana waqaychasqa · Huk sutiyuqta waqaychay");
+        if(i==active)statusText=result==files::Conflict?tx(L"Cambió en disco · Guardar como",L"Changed on disk · Save as",L"Tikrasqa · Huk sutiwan waqaychay"):tx(L"No guardado · Guardar como",L"Unsaved · Save as",L"Mana waqaychasqa · Huk sutiwan waqaychay");
         invalidate();
         if(!automatic){
-            if(result==files::Conflict)alert(tx(L"El archivo ha cambiado fuera de Qillqay. Se conserva tu edición. Usa Guardar como para crear una copia.",L"This file changed outside Qillqay. Your edits are still here. Choose Save as to make a copy.",L"Huk programapi qillqata tikrarqanku. Kaypi qillqasqayki kachkanraq. Huk sutiyuqta waqaychay."));
-            else alert(tx(L"No se pudo guardar. Comprueba el espacio, los permisos y los límites de 16 MiB de texto y 64 MiB en total. Prueba Guardar como.",L"Could not save. Check disk space, permissions, 16 MiB of text and 64 MiB overall. Try Save as.",L"Manam waqaychayta atikunchu. Kiti, saqiykunata, 64 MiB sayaytapas qhaway. Huk sutiyuqta waqaychay."));
+            if(result==files::Conflict)alert(tx(L"El archivo ha cambiado fuera de Qillqay. Se conserva tu edición. Usa Guardar como para crear una copia.",L"This file changed outside Qillqay. Your edits are still here. Choose Save as to make a copy.",L"Qillqaypa hawanpi kay qillqata tikrarqanku. Kaypi qillqasqayki kachkanraqmi. Huk sutiwan waqaychay."));
+            else alert(tx(L"No se pudo guardar. Comprueba el espacio, los permisos y los límites de 16 MiB de texto y 64 MiB en total. Prueba Guardar como.",L"Could not save. Check disk space, permissions, 16 MiB of text and 64 MiB overall. Try Save as.",L"Manam waqaychayta atikunchu. Ch’usaq k’itita, saqiykunata, sayaytapas qhaway. 16 MiB qillqapaq, 64 MiB llapapaq. Huk sutiwan waqaychay."));
         }
         return false;
     }
@@ -1486,7 +1539,7 @@ void mode(Mode m){
     if(m==Split){togglePanes();return;}
     if(doc().mode==m){SetFocus(surface());return;}
     if(doc().guide && m!=Reader)return;
-    if(m!=Source && doc().raw.size()>visualLimit){alert(tx(L"Para mantener una respuesta ágil, las vistas con formato se limitan a 1.048.576 caracteres UTF-16.",L"Formatted views support up to 1,048,576 UTF-16 units.",L"Sumachasqa qillqapaq 1 048 576 UTF-16 sananpakama."));return;}
+    if(m!=Source && doc().raw.size()>visualLimit){alert(tx(L"Para mantener una respuesta ágil, las vistas con formato se limitan a 1.048.576 caracteres UTF-16.",L"Formatted views support up to 1,048,576 UTF-16 units.",L"Sumaqchasqa qillqapaq 1 048 576 UTF-16 sananpakama."));return;}
     // Reuse only the panes known to contain the current document.
     remember();pending=0;doc().history.grouping=false;
     if(sidePane.open()){
@@ -1555,7 +1608,7 @@ bool attachPicture(Document& d,Range r,const wstring& markup,Attachment image){
     if(!image.mime.empty() && !portable::fits(d,r,markup,image)){
         alert(tx(L"La imagen no cabe en el .md. Máximo 64 MiB en total y 128 imágenes.",
             L"Image would exceed the 64 MiB or 128 image limit for this .md.",
-            L".md ukhupi 64 MiB, 128 rikch’aykuna kama."));
+            L".md ukhupi 64 MiB utaq 128 siq’ikama."));
         return false;
     }
     d.pictures.push_back(std::move(image));
@@ -1570,10 +1623,10 @@ bool pastePicture(HWND w){
     const bool jpg=images::jpeg(*imageData);
     auto link=embed?portable::newId():images::newName(jpg);
     if(format==images::Paste::Failed || link.empty()){
-        alert(tx(L"No se pudo pegar la imagen. Máximo 8 MiB y 12 megapíxeles.",L"Cannot paste image. Maximum 8 MiB and 12 megapixels.",L"Manam rikch’ayta k’askachiyta atikunchu. 8 MiB, 12 megapíxeles kama."));return true;
+        alert(tx(L"No se pudo pegar la imagen. Máximo 8 MiB y 12 megapíxeles.",L"Cannot paste image. Maximum 8 MiB and 12 megapixels.",L"Manam siq’ita k’askachiyta atikunchu. 8 MiB, 12 megapíxeles kama."));return true;
     }
     remember();auto& d=doc();auto r=d.sel;
-    auto label=tx(L"Imagen",L"Image",L"Rikch’ay");
+    auto label=tx(L"Imagen",L"Image",L"Siq’i");
     wstring markup=L"!["+wstring(label)+L"]"+(embed?L"["+link+L"]":L"("+link+L")");
     if(d.mode==Visual){
         Range line{lineStart(d.raw,r.a),lineEnd(d.raw,r.b)};
@@ -1598,7 +1651,7 @@ void insertMarkup(int id){
     if(id==Grid){tablas::show();return;}
     wstring label=d.raw.substr(r.a,r.size()),dest;
     if(id==Picture){
-        dest=dialog(false,tx(L"Imágenes\0*.png;*.jpg;*.jpeg;*.gif;*.bmp\0",L"Images\0*.png;*.jpg;*.jpeg;*.gif;*.bmp\0",L"Rikch’aykuna\0*.png;*.jpg;*.jpeg;*.gif;*.bmp\0"),nullptr);
+        dest=dialog(false,tx(L"Imágenes\0*.png;*.jpg;*.jpeg;*.gif;*.bmp\0",L"Images\0*.png;*.jpg;*.jpeg;*.gif;*.bmp\0",L"Siq’ikuna\0*.png;*.jpg;*.jpeg;*.gif;*.bmp\0"),nullptr);
         if(dest.empty())return;
         if(label.empty())label=files::name(dest);
         if(portable::hasImages(d)){
@@ -1606,7 +1659,7 @@ void insertMarkup(int id){
             auto data=std::make_shared<std::string>();
             std::string mime;
             if(imageId.empty() || images::pathFor(dest,L"").empty() || !files::read(dest,*data) || !portable::inspect(*data,mime)){
-                alert(tx(L"No se pudo incluir la imagen. Máximo 8 MiB y 12 megapíxeles.",L"Cannot embed image. Maximum 8 MiB and 12 megapixels.",L"Manam rikch’ayta yapayta atikunchu. 8 MiB, 12 megapíxeles kama."));return;
+                alert(tx(L"No se pudo incluir la imagen. Máximo 8 MiB y 12 megapíxeles.",L"Cannot embed image. Maximum 8 MiB and 12 megapixels.",L"Manam siq’ita yapayta atikunchu. 8 MiB, 12 megapíxeles kama."));return;
             }
             auto markup=L"!["+label+L"]["+imageId+L"]";
             if(attachPicture(d,r,markup,{imageId,data,{},mime}))replaceRange(r,markup);
@@ -1616,7 +1669,7 @@ void insertMarkup(int id){
         std::replace(dest.begin(),dest.end(),L'\\',L'/');
         replaceRange(r,L"!["+label+L"](<"+dest+L">)");return;
     }
-    if(label.empty())label=tx(L"Enlace",L"Link",L"Tinkina");
+    if(label.empty())label=tx(L"Enlace",L"Link",L"T’inkina");
     // The destination is editable directly on the active line.
     int a=r.a+length(label)+3;
     replaceRange(r,L"["+label+L"](https://)",a,a+8);
@@ -1714,7 +1767,7 @@ void findAction(int id){
             a+=length(key);
         }
         if(count){changedText+=d.raw.substr(previous);replaceRange({0,length(d.raw)},changedText,0,0);}
-        statusText=to_wstring(count)+tx(L" reemplazos",L" replacements",L" tikraykuna");invalidate();return;
+        statusText=to_wstring(count)+tx(L" reemplazos",L" replacements",L" tikray");invalidate();return;
     }
     int offset=-1;
     for(int i=0;i<length(s);i++){
@@ -1749,25 +1802,29 @@ void skipCommentTags(wstring& sample,int start,View raw,const Projection* view){
         a=b+1;
     }
 }
-// Changing hundreds of RichEdit selections in one pass can stall the
-// wheel. Give queued input priority between small batches of underlines.
+// Give new marks a short frame budget. Fast views can paint them together
+// without making long documents block mouse and keyboard input.
 void paintSpelling(){
     if(!checking() || doc().mode==Reader || spellMarks.empty())return;
     HWND w=surface();
-    if(GetCapture()==w){arm(spellTimer,100);return;}
+    if(GetCapture()==w || wheel::running()){arm(spellTimer,100);return;}
+    double deadline=wheel::milliseconds()+8;
     busy=true;
     auto sel=selection(w);POINT pos{};ptr(w,EM_GETSCROLLPOS,0,&pos);
     send(w,WM_SETREDRAW,FALSE);
-    CHARFORMAT2W cf{};cf.cbSize=sizeof(cf);cf.dwMask=CFM_UNDERLINETYPE|CFM_UNDERLINE;
-    cf.dwEffects=CFE_UNDERLINE;cf.bUnderlineType=CFU_UNDERLINEWAVE;cf.bUnderlineColor=6;
     bool painted=false;
-    for(int i=0;i<6 && !spellMarks.empty();++i){
-        selectRange(w,spellMarks.back());
+    while(!spellMarks.empty()){
+        auto r=spellMarks.back();
         spellMarks.pop_back();
+        if(r.a<0 || r.b<=r.a || r.b>length(visual()?projection.text:doc().raw))continue;
+        selectRange(w,r);
         CHARFORMAT2W current{};current.cbSize=sizeof current;
         ptr(w,EM_GETCHARFORMAT,SCF_SELECTION,&current);
-        if((current.dwMask&CFM_UNDERLINETYPE) && current.bUnderlineType==CFU_UNDERLINEWAVE)continue;
-        ptr(w,EM_SETCHARFORMAT,SCF_SELECTION,&cf);painted=true;
+        if(!(current.dwMask&CFM_UNDERLINETYPE) || !(current.dwEffects&CFE_UNDERLINE) || current.bUnderlineType!=CFU_UNDERLINEWAVE){
+            underlineWord(w);painted=true;
+        }
+        if(visual())rememberWave(r);
+        if(wheel::milliseconds()>=deadline)break;
     }
     selectRange(w,sel);ptr(w,EM_SETSCROLLPOS,0,&pos);
     send(w,WM_SETREDRAW,TRUE);
@@ -1778,7 +1835,9 @@ void paintSpelling(){
 vector<Range> spellingErrors(const wstring& sample){
     std::vector<Range> mistakes;
     if(spanish.dict || lexicon.ready()){
-        for(int i=0;i<length(sample) && mistakes.size()<200;){
+        // The viewport is already bounded to 6000 characters. A second cap
+        // on word count made the last lines change when the first scrolled out.
+        for(int i=0;i<length(sample);){
             if(!iswalpha(sample[i])){++i; continue;}
             int a=i++;
             while(i<length(sample) && (iswalpha(sample[i]) || (lexicon.ready() &&
@@ -1789,11 +1848,11 @@ vector<Range> spellingErrors(const wstring& sample){
     }else{
         ComPtr<IEnumSpellingError> errors;
         if(FAILED(speller->Check(sample.c_str(),&errors))||!errors)return {};
-        for(int n=0;n<200;++n){
+        for(int n=0;n<length(sample);++n){
             ComPtr<ISpellingError> e;
             if(errors->Next(&e)!=S_OK || !e)break;
             ULONG a=0,k=0;
-            if(FAILED(e->get_StartIndex(&a))||FAILED(e->get_Length(&k))||!k || a+k>sample.size())continue;
+            if(FAILED(e->get_StartIndex(&a))||FAILED(e->get_Length(&k))||!k || a>=sample.size() || k>sample.size()-a)continue;
             mistakes.push_back({int(a),int(a+k)});
         }
     }
@@ -1821,9 +1880,16 @@ void spell(){
     wstring sample=s.substr(atLine,end-atLine);
     skipCommentTags(sample,atLine,doc().raw,visual()?&projection:nullptr);
     auto mistakes=spellingErrors(sample);
+    // Don't even move the RichEdit selection for marks already in the frame.
+    auto previous=visibleWaves(doc(),projection);
+    doc().waves.clear();
+    std::sort(previous.begin(),previous.end(),[](Range a,Range b){return a.a<b.a;});
     for(auto it=mistakes.rbegin();it!=mistakes.rend();++it){
         if(it->b==length(sample) && end<length(s) && iswalpha(s[end]))continue;
-        spellMarks.push_back({atLine+it->a,atLine+it->b});
+        Range r{atLine+it->a,atLine+it->b};
+        while(!previous.empty() && previous.back().a>r.a)previous.pop_back();
+        if(!previous.empty() && previous.back().a==r.a && previous.back().b==r.b)rememberWave(r);
+        else spellMarks.push_back(r);
     }
     paintSpelling();
 }
@@ -1854,7 +1920,7 @@ void registerMD(){
        put(L"Software\\Classes\\Qillqay.Markdown",nullptr,L"Documento Markdown") &&
        put(L"Software\\Classes\\Qillqay.Markdown\\shell\\open\\command",nullptr,L"\""+wstring(path)+L"\" \"%1\"") &&
        RegSetKeyValueW(HKEY_CURRENT_USER,L"Software\\Classes\\.md\\OpenWithProgids",L"Qillqay.Markdown",REG_NONE,nullptr,0)==ERROR_SUCCESS)
-        MessageBoxW(win,tx(L"Qillqay se agregó a «Abrir con» para .md. Puedes elegir «Siempre» al abrir un archivo desde el Explorador.",L"Qillqay is now listed in Open with for .md files. Choose Always in Explorer to make it the default.",L".md qillqata kichanapaq Qillqayta yapasqa. Explorer nisqapi «Siempre» nisqata akllay."),L"Qillqay",MB_OK);
+        MessageBoxW(win,tx(L"Qillqay se agregó a «Abrir con» para .md. Puedes elegir «Siempre» al abrir un archivo desde el Explorador.",L"Qillqay is now listed in Open with for .md files. Choose Always in Explorer to make it the default.",L".md qillqakunapaq «Kaywan kichay» nisqapi Qillqayña kachkan. Sapa kuti Qillqaywan kichanapaq Explorer nisqapi «Siempre» nisqata akllay."),L"Qillqay",MB_OK);
     else alert(tx(L"No se pudo completar el registro para este usuario.",L"Could not register the app for this user.",L"Manam kay ruwaqpaq qillqachiyta atikunchu."));
 }
 HMENU menu(){return CreatePopupMenu();}
@@ -1864,27 +1930,27 @@ void item(HMENU m,int id,LPCWSTR label,bool checked=false,bool enabled=true){
 void divider(HMENU m){AppendMenuW(m,MF_SEPARATOR,0,nullptr);}
 void historyItems(HMENU m){
     item(m,Undo,tx(L"Deshacer\tCtrl+Z",L"Undo\tCtrl+Z",L"Kutichiy\tCtrl+Z"),false,!doc().history.undo.empty());
-    item(m,Redo,tx(L"Rehacer\tCtrl+Y",L"Redo\tCtrl+Y",L"Yapamuy\tCtrl+Y"),false,!doc().history.redo.empty());
+    item(m,Redo,tx(L"Rehacer\tCtrl+Y",L"Redo\tCtrl+Y",L"Rurapay\tCtrl+Y"),false,!doc().history.redo.empty());
 }
 void submenu(HMENU m,HMENU sub,LPCWSTR name){AppendMenuW(m,MF_POPUP,reinterpret_cast<UINT_PTR>(sub),name);}
 HMENU formats(){
     HMENU m=menu();
-    item(m,Paragraph,tx(L"Párrafo\tCtrl+0",L"Paragraph\tCtrl+0",L"Rimay qutu\tCtrl+0"));item(m,H1,tx(L"Título 1\tCtrl+1",L"Heading 1\tCtrl+1",L"Uma suti 1\tCtrl+1"));item(m,H2,tx(L"Título 2\tCtrl+2",L"Heading 2\tCtrl+2",L"Uma suti 2\tCtrl+2"));item(m,H3,tx(L"Título 3\tCtrl+3",L"Heading 3\tCtrl+3",L"Uma suti 3\tCtrl+3"));
+    item(m,Paragraph,tx(L"Párrafo\tCtrl+0",L"Paragraph\tCtrl+0",L"Qillqasqa t’aqa\tCtrl+0"));item(m,H1,tx(L"Título 1\tCtrl+1",L"Heading 1\tCtrl+1",L"Uma suti 1\tCtrl+1"));item(m,H2,tx(L"Título 2\tCtrl+2",L"Heading 2\tCtrl+2",L"Uma suti 2\tCtrl+2"));item(m,H3,tx(L"Título 3\tCtrl+3",L"Heading 3\tCtrl+3",L"Uma suti 3\tCtrl+3"));
     divider(m);
-    item(m,Strong,tx(L"Negrita\tCtrl+B",L"Bold\tCtrl+B",L"Raku\tCtrl+B"));
+    item(m,Strong,tx(L"Negrita\tCtrl+B",L"Bold\tCtrl+B",L"Rakhu\tCtrl+B"));
     item(m,Emphasis,tx(L"Cursiva\tCtrl+I",L"Italic\tCtrl+I",L"Kinrasqa\tCtrl+I"));
-    divider(m);item(m,Unordered,tx(L"Viñetas\tCtrl+L",L"Bullets\tCtrl+L",L"Chikukuna\tCtrl+L"));item(m,Ordered,tx(L"Lista numerada",L"Numbered list",L"Yupasqa sinri"));item(m,Todo,tx(L"Casillas de verificación",L"Checklist",L"Chikuna"));
-    item(m,Blockquote,tx(L"Cita\tCtrl+Q",L"Quote\tCtrl+Q",L"Hawasqa rimay\tCtrl+Q"));divider(m);item(m,Mono,tx(L"Código en línea\tCtrl+Mayús+K",L"Inline code\tCtrl+Shift+K",L"Wachu ukhupi código\tCtrl+Shift+K"));item(m,Cross,tx(L"Tachado\tCtrl+Alt+U",L"Strikethrough\tCtrl+Alt+U",L"Chakasqa\tCtrl+Alt+U"));
-    item(m,HighlightText,tx(L"Resaltar\tCtrl+Mayús+H",L"Highlight\tCtrl+Shift+H",L"K’anchay\tCtrl+Shift+H"));
+    divider(m);item(m,Unordered,tx(L"Viñetas\tCtrl+L",L"Bullets\tCtrl+L",L"Ch’ikukuna\tCtrl+L"));item(m,Ordered,tx(L"Lista numerada",L"Numbered list",L"Yupasqa sinri"));item(m,Todo,tx(L"Casillas de verificación",L"Checklist",L"Ch’ikunapaq sinri"));
+    item(m,Blockquote,tx(L"Cita\tCtrl+Q",L"Quote\tCtrl+Q",L"Hukpa rimasqan\tCtrl+Q"));divider(m);item(m,Mono,tx(L"Código en línea\tCtrl+Mayús+K",L"Inline code\tCtrl+Shift+K",L"Sinripi código\tCtrl+Shift+K"));item(m,Cross,tx(L"Tachado\tCtrl+Alt+U",L"Strikethrough\tCtrl+Alt+U",L"Chakasqa\tCtrl+Alt+U"));
+    item(m,HighlightText,tx(L"Resaltar\tCtrl+Mayús+H",L"Highlight\tCtrl+Shift+H",L"K’anchachiy\tCtrl+Shift+H"));
     item(m,NormalizeSpacing,tx(L"Normalizar espaciado…\tCtrl+Mayús+N",L"Normalize spacing…\tCtrl+Shift+N",L"Ch’usaq sinrikunata allichay…\tCtrl+Shift+N"),false,spacing::available());
-    item(m,Footnote,tx(L"Nota al pie\tCtrl+Mayús+F",L"Footnote\tCtrl+Shift+F",L"Chakipi qillqa\tCtrl+Shift+F"));
-    item(m,Hyperlink,tx(L"Enlace\tCtrl+K",L"Link\tCtrl+K",L"Tinkina\tCtrl+K"));item(m,Picture,tx(L"Imagen local…\tCtrl+Mayús+I",L"Local image…\tCtrl+Shift+I",L"Kaypi rikch’ay…\tCtrl+Shift+I"));item(m,Grid,tx(L"Insertar o editar tabla…\tCtrl+T",L"Insert or edit table…\tCtrl+T",L"Tawa kuchuta yapay utaq tikray…\tCtrl+T"));return m;
+    item(m,Footnote,tx(L"Nota al pie\tCtrl+Mayús+F",L"Footnote\tCtrl+Shift+F",L"Raphipa chakinpi qillqa\tCtrl+Shift+F"));
+    item(m,Hyperlink,tx(L"Enlace\tCtrl+K",L"Link\tCtrl+K",L"T’inkina\tCtrl+K"));item(m,Picture,tx(L"Imagen local…\tCtrl+Mayús+I",L"Local image…\tCtrl+Shift+I",L"Kaypi siq’i…\tCtrl+Shift+I"));item(m,Grid,tx(L"Insertar o editar tabla…\tCtrl+T",L"Insert or edit table…\tCtrl+T",L"Llikachasqata yapay utaq tikray…\tCtrl+T"));return m;
 }
 #include "plugins.hpp"
 void languageMenu(HMENU root){
     HMENU lang=menu();
     item(lang,LangEs,L"Español",uiLanguage==0);item(lang,LangEn,L"English",uiLanguage==1);
-    item(lang,LangQu,L"Runasimi · Quechua",uiLanguage==2);
+    item(lang,LangQu,southernQuechuaName,uiLanguage==2);
     submenu(root,lang,tx(L"Idioma",L"Language",L"Simi"));
 }
 void userGuide(bool plugin){
@@ -1952,7 +2018,7 @@ void applyScriptWords(const ScriptWords& words){
 }
 void changeLanguage(int lang,bool persist=true){
     remember();uiLanguage=clamp(lang,0,2);if(persist)cfg.write();
-    ptr(findBox,EM_SETCUEBANNER,TRUE,tx(L"Buscar",L"Find",L"Maskay"));
+    ptr(findBox,EM_SETCUEBANNER,TRUE,tx(L"Buscar",L"Find",L"Maskhay"));
     ptr(replaceBox,EM_SETCUEBANNER,TRUE,tx(L"Reemplazar por",L"Replace with",L"Kaywan tikray"));
     refreshLabels(true);plugins::notify(Q_LANGUAGE);
 }
@@ -1964,7 +2030,7 @@ LPCWSTR viewLabel(Mode m){
     switch(m){
     case Visual:return tx(L"Visual",L"Visual",L"Rikuy");
     case Source:return tx(L"Fuente",L"Raw",L"Kikin qillqa");
-    case Reader:return tx(L"Lectura",L"Read",L"Ñawiriy");
+    case Reader:return tx(L"Lectura",L"Read",L"Ñawinchay");
     default:return sidePane.open()?tx(L"Unir",L"Merge",L"Huñuy"):tx(L"Dividir",L"Split",L"Rakiy");
     }
 }
@@ -1972,7 +2038,7 @@ wstring viewHint(Mode m,bool menuText=false){
     auto name=viewLabel(m);
     if(m==Split && !menuText)
         name=sidePane.open()?tx(L"Reunir las pestañas",L"Merge tab bars",L"Raphikunata huñuy")
-                            :tx(L"Dividir pestaña",L"Split tab",L"Raphita iskaypi rakiy");
+                            :tx(L"Dividir pestaña",L"Split tab",L"Raphita iskayman rakiy");
     return wstring(name)+(menuText?L"\t":L" · ")+tx(L"Ctrl+Mayús+",L"Ctrl+Shift+",L"Ctrl+Shift+")+to_wstring(m+1);
 }
 void fillViews(HMENU m,Mode current){
@@ -2028,7 +2094,7 @@ void begin(bool byUser){
     }
     HANDLE job=CreateThread(nullptr,0,worker,win,0,nullptr);
     if(!job){
-        if(byUser)alert(tx(L"No se pudo iniciar la consulta.",L"Could not start the update check.",L"Manam maskayta qallariyta atikunchu."));
+        if(byUser)alert(tx(L"No se pudo iniciar la consulta.",L"Could not start the update check.",L"Manam maskhayta qallariyta atikunchu."));
         return;
     }
     CloseHandle(job);
@@ -2042,7 +2108,7 @@ void start(){
 void toggle(){
     bool enable=!cfg.autoUpdates();
     if(!cfg.setUpdates(enable)){
-        alert(tx(L"No se pudo guardar la preferencia.",L"Could not save this preference.",L"Manam akllanata waqaychayta atikunchu."));
+        alert(tx(L"No se pudo guardar la preferencia.",L"Could not save this preference.",L"Manam akllasqaykita waqaychayta atikunchu."));
         return;
     }
     if(enable)begin(true);
@@ -2055,7 +2121,7 @@ void show(){
     if(!manual && !cfg.autoUpdates())return;
     if(!result){
         if(manual)alert(tx(L"No se pudo consultar GitHub. Puedes seguir trabajando sin conexión y volver a intentarlo más tarde.",
-            L"Could not check GitHub. You can keep working offline and try again later.",L"Manam GitHub nisqaman yaykuyta atikunchu. Qhipaman yapamanta maskay."));
+            L"Could not check GitHub. You can keep working offline and try again later.",L"Manam GitHub nisqaman yaykuyta atikunchu. Internet mana kaptinpas llamk’ayta atinki. Qhipaman yapamanta maskhay."));
         return;
     }
     if(result.number<=rank(current)){
@@ -2064,14 +2130,14 @@ void show(){
     }
     auto target=result;
     wstring question=wstring(L"Qillqay ")+current+L"  →  "+version(target.number);
-    if(target.preview)question+=tx(L" (preliminar)",L" (preview)",L" (yachachkanraq)");
+    if(target.preview)question+=tx(L" (preliminar)",L" (preview)",L" (mallinapaq)");
     if(target.zip){
         alert(tx(L"Esta versión solo tiene un ZIP. Vuelve a intentarlo cuando se publique el instalador.",
-            L"This release only has a ZIP. Try again when the installer is published.",L"ZIP nisqalla kachkan. Churanaq rikuriptin yapamanta maskay."));return;
+            L"This release only has a ZIP. Try again when the installer is published.",L"ZIP nisqalla kachkan. Churana rikuriptin yapamanta maskhay."));return;
     }
     question+=tx(L"\n\n¿Descargar e instalar la actualización?\nWindows pedirá permiso. Qillqay se reiniciará con las pestañas y borradores de esta ventana.",
         L"\n\nDownload and install this update?\nWindows will ask for permission. Qillqay will restart with this window’s tabs and drafts.",
-        L"\n\n¿Musuq Qillqayta uraykachispa churaychu?\nWindows saqiyta mañakunqa. Qillqay yapamanta kichakunqa kay pestañakunawan, qillqasqaykikunawan.");
+        L"\n\n¿Musuq Qillqayta uraykachispa churankichu?\nWindows saqiyta mañakunqa. Qillqayqa kay t’uqupa raphinkunawan, qillqasqaykikunawan yapamanta kichakunqa.");
     if(MessageBoxW(win,question.c_str(),L"Qillqay",MB_YESNO|MB_ICONINFORMATION|MB_DEFBUTTON2)==IDYES)
         install(target);
 }
@@ -2085,16 +2151,16 @@ void finish(WPARAM options,LPARAM code){
 }
 HMENU preferencesMenu(){
     HMENU prefs=menu();
-    item(prefs,AutoUpdates,tx(L"Buscar actualizaciones a diario en GitHub",L"Check GitHub for updates daily",L"Sapa p’unchaw GitHubpi musuq Qillqayta maskay"),cfg.autoUpdates());
+    item(prefs,AutoUpdates,tx(L"Buscar actualizaciones a diario en GitHub",L"Check GitHub for updates daily",L"Sapa p’unchaw GitHubpi musuq Qillqayta maskhay"),cfg.autoUpdates());
     item(prefs,AutoSave,tx(L"Guardado automático",L"Autosave",L"Kikillan waqaychay"),cfg.autosave);
     item(prefs,ScriptTags,(wstring(scriptTagsLabel())+L"…").c_str());
     divider(prefs);
     item(prefs,0,tx(L"Abrir desde Windows",L"Open from Windows",L"Windowsmanta kichay"),false,false);
     item(prefs,OpenInTab,tx(L"En una pestaña nueva",L"In a new tab",L"Musuq raphipi"));
-    item(prefs,OpenInWindow,tx(L"En una ventana nueva",L"In a new window",L"Musuq wintanapi"));
+    item(prefs,OpenInWindow,tx(L"En una ventana nueva",L"In a new window",L"Musuq t’uqupi"));
     CheckMenuRadioItem(prefs,OpenInTab,OpenInWindow,cfg.openInTabs()?OpenInTab:OpenInWindow,MF_BYCOMMAND);
     divider(prefs);
-    item(prefs,0,tx(L"Imágenes pegadas",L"Pasted images",L"K’askachisqa rikch’aykuna"),false,false);
+    item(prefs,0,tx(L"Imágenes pegadas",L"Pasted images",L"K’askachisqa siq’ikuna"),false,false);
     item(prefs,PasteEmbedded,tx(L"Dentro del .md",L"Inside the .md file",L".md qillqa ukhupi"));
     item(prefs,PasteFolder,tx(L"En la carpeta «imagenes»",L"In the “imagenes” folder",L"«imagenes» wayaqapi"));
     CheckMenuRadioItem(prefs,PasteEmbedded,PasteFolder,cfg.embedOnPaste()?PasteEmbedded:PasteFolder,MF_BYCOMMAND);
@@ -2105,7 +2171,7 @@ HMENU preferencesMenu(){
     item(prefs,CompressCompact,tx(L"Compacta · hasta 1600 px",L"Compact · up to 1600 px",L"Huch’uy · 1600 px kama"));
     CheckMenuRadioItem(prefs,CompressOff,CompressCompact,CompressOff+int(cfg.compression()),MF_BYCOMMAND);
     divider(prefs);
-    item(prefs,0,tx(L"Tablas",L"Tables",L"Tawa kuchukuna"),false,false);
+    item(prefs,0,tx(L"Tablas",L"Tables",L"Llikachasqakuna"),false,false);
     item(prefs,WrapTables,tx(L"Ajustar texto",L"Wrap text",L"Qillqata sinrikunapi tupachiy"));
     item(prefs,SlideTables,tx(L"Desplazamiento horizontal",L"Scroll horizontally",L"Waqtaman kuyuchiy"));
     CheckMenuRadioItem(prefs,WrapTables,SlideTables,cfg.slideTables?SlideTables:WrapTables,MF_BYCOMMAND);
@@ -2122,23 +2188,23 @@ void showMenu(int id){
         else{
             for(int i=0;i<int(paths.size());++i)item(history,RecentStart+i,recent::label(paths[i]).c_str());
             divider(history);
-            item(history,ClearRecent,tx(L"Borrar historial",L"Clear history",L"Lista pichay"));
+            item(history,ClearRecent,tx(L"Borrar historial",L"Clear history",L"Sinrita pichay"));
         }
         submenu(m,history,tx(L"Abrir recientes",L"Open recent",L"Qhipa qillqakunata kichay"));
         item(m,Save,tx(L"Guardar\tCtrl+S",L"Save\tCtrl+S",L"Waqaychay\tCtrl+S"));
-        item(m,SaveAs,tx(L"Guardar como…\tCtrl+Mayús+S",L"Save as…\tCtrl+Shift+S",L"Huk sutiyuqta waqaychay…\tCtrl+Shift+S"));
-        item(m,SavePortable,tx(L"Guardar copia con imágenes…",L"Save a copy with images…",L"Rikch’aykunawan kikinchata waqaychay…"),false,!doc().guide);
+        item(m,SaveAs,tx(L"Guardar como…\tCtrl+Mayús+S",L"Save as…\tCtrl+Shift+S",L"Huk sutiwan waqaychay…\tCtrl+Shift+S"));
+        item(m,SavePortable,tx(L"Guardar copia con imágenes…",L"Save a copy with images…",L"Siq’ikunawan kikinchasqata waqaychay…"),false,!doc().guide);
         item(m,Print,tx(L"Exportar a PDF…\tCtrl+P",L"Export PDF…\tCtrl+P",L"PDF lluqsichiy…\tCtrl+P"));
         item(m,ExportHtml,tx(L"Exportar a HTML autónomo…",L"Export standalone HTML…",L"Sapallan HTML lluqsichiy…"));divider(m);
         historyItems(m);
-        item(m,Find,doc().mode==Reader?tx(L"Buscar\tCtrl+F",L"Find\tCtrl+F",L"Maskay\tCtrl+F"):tx(L"Buscar y reemplazar\tCtrl+F",L"Find and replace\tCtrl+F",L"Maskay, tikray\tCtrl+F"));
-        if(doc().mode!=Reader)submenu(m,formats(),tx(L"Formato e inserción",L"Format and insert",L"Sumachay, yapay"));
+        item(m,Find,doc().mode==Reader?tx(L"Buscar\tCtrl+F",L"Find\tCtrl+F",L"Maskhay\tCtrl+F"):tx(L"Buscar y reemplazar\tCtrl+F",L"Find and replace\tCtrl+F",L"Maskhay, tikray\tCtrl+F"));
+        if(doc().mode!=Reader)submenu(m,formats(),tx(L"Formato e inserción",L"Format and insert",L"Sumaqchay, yapay"));
         divider(m);
         HMENU views=menu();
         fillViews(views,doc().mode);divider(views);
         if(!doc().guide){
             bool enabled=scriptMark(doc().raw).present;
-            item(views,ScriptToggle,tx(L"Modo guion\tAlt+G",L"Script mode\tAlt+G",L"Guion hinata qillqay\tAlt+G"),enabled);
+            item(views,ScriptToggle,tx(L"Modo guion\tAlt+G",L"Script mode\tAlt+G",L"Guion qillqay\tAlt+G"),enabled);
             if(enabled)item(views,ScriptTools,tx(L"Herramientas de guion",L"Script tools",L"Guion yanapakuna"));
             divider(views);
         }
@@ -2147,17 +2213,17 @@ void showMenu(int id){
         item(views,ModeStart+Split,viewHint(Split,true).c_str());
         if(sidePane.open())item(views,PaneNext,tx(L"Cambiar panel\tF6",L"Switch pane\tF6",L"T’aqata tikray\tF6"));
         submenu(m,views,tx(L"Vista",L"View",L"Qhaway"));
-        item(m,Concentrate,tx(L"Concentración\tF11",L"Focus mode\tF11",L"Yuyay huñuy\tF11"),focusMode);item(m,Theme,tx(L"Modo oscuro",L"Dark mode",L"Tutayaq"),cfg.dark());
+        item(m,Concentrate,tx(L"Concentración\tF11",L"Focus mode\tF11",L"Yuyay huñuy\tF11"),focusMode);item(m,Theme,tx(L"Modo oscuro",L"Dark mode",L"Tuta"),cfg.dark());
         HMENU colors=menu();
         wstring gallery=wstring(tx(L"Temas",L"Themes",L"Rikch’aykuna"))+L" · "+themes::displayName(cfg.current)+tx(L"…\tCtrl+Mayús+T",L"…\tCtrl+Shift+T",L"…\tCtrl+Shift+T");
         item(colors,ThemeGallery,gallery.c_str());
         item(colors,EditTheme,tx(L"Personalizar tema…",L"Customize theme…",L"Rikch’ayta tikray…"));divider(colors);
-        item(colors,Font,tx(L"Fuente y tamaño…",L"Font and size…",L"Qillqa rikch’ay, sayay…"));item(colors,ZoomIn,tx(L"Aumentar\tCtrl++",L"Zoom in\tCtrl++",L"Hatunyachiy\tCtrl++"));item(colors,ZoomOut,tx(L"Reducir\tCtrl+-",L"Zoom out\tCtrl+-",L"Huch’uychay\tCtrl+-"));
+        item(colors,Font,tx(L"Fuente y tamaño…",L"Font and size…",L"Qillqa rikch’ay, sayay…"));item(colors,ZoomIn,tx(L"Aumentar\tCtrl++",L"Zoom in\tCtrl++",L"Hatunyachiy\tCtrl++"));item(colors,ZoomOut,tx(L"Reducir\tCtrl+-",L"Zoom out\tCtrl+-",L"Huch’uyyachiy\tCtrl+-"));
 
         submenu(m,colors,tx(L"Apariencia",L"Appearance",L"Rikch’ay"));
         submenu(m,preferencesMenu(),tx(L"Preferencias",L"Preferences",L"Akllanakuna"));
         HMENU spellingMenu=menu();
-        item(spellingMenu,NoSpell,tx(L"Desactivado",L"Off",L"Wañusqa"),!checking(),!spelling::pendingJob);
+        item(spellingMenu,NoSpell,tx(L"Desactivado",L"Off",L"Mana llamk’aq"),!checking(),!spelling::pendingJob);
         divider(spellingMenu);
         for(auto& o:spelling::options)
             item(spellingMenu,o.id,spelling::label(o),spelling::selected==o.id,!spelling::pendingJob);
@@ -2168,15 +2234,15 @@ void showMenu(int id){
         submenu(m,spellingMenu,tx(L"Ortografía",L"Spelling",L"Allin qillqay"));
         languageMenu(m);plugins::menus(m,LoadPlugin,PluginGuide);
         HMENU help=menu();
-        item(help,Guide,tx(L"Guía y atajos\tF1",L"Guide and shortcuts\tF1",L"Yanapay, utqay ñankuna\tF1"));
+        item(help,Guide,tx(L"Guía y atajos\tF1",L"Guide and shortcuts\tF1",L"Yanapay, utqhay ñankuna\tF1"));
         item(help,QuickGuide,scriptMark(doc().raw).present?
             tx(L"Guía rápida de guion\tCtrl+F1",L"Script quick reference\tCtrl+F1",L"Guion yanapay\tCtrl+F1"):tx(L"Guía rápida de Markdown\tCtrl+F1",L"Markdown quick reference\tCtrl+F1",L"Markdown yanapay\tCtrl+F1"));
         item(help,PluginGuide,tx(L"Guía de plugins",L"Plugin guide",L"Yapakunamanta"));
         divider(help);
-        item(help,CheckUpdates,tx(L"Buscar actualizaciones en GitHub…",L"Check for updates on GitHub…",L"GitHubpi musuq Qillqayta maskay…"),false,!updates::running);
+        item(help,CheckUpdates,tx(L"Buscar actualizaciones en GitHub…",L"Check for updates on GitHub…",L"GitHubpi musuq Qillqayta maskhay…"),false,!updates::running);
         item(help,About,tx(L"Acerca de Qillqay",L"About Qillqay",L"Qillqaymanta"));
         submenu(m,help,tx(L"Ayuda",L"Help",L"Yanapay"));
-        divider(m);item(m,RegisterMD,tx(L"Agregar a «Abrir con» para .md",L"Add to Open with for .md",L".md kichanapaq yapay"));item(m,Close,tx(L"Cerrar pestaña\tCtrl+W",L"Close tab\tCtrl+W",L"Raphi wichq’ay\tCtrl+W"));item(m,Exit,tx(L"Salir\tAlt+F4",L"Exit\tAlt+F4",L"Lluqsiy\tAlt+F4"));
+        divider(m);item(m,RegisterMD,tx(L"Agregar a «Abrir con» para .md",L"Add to Open with for .md",L".md kichanapaq yapay"));item(m,Close,tx(L"Cerrar pestaña\tCtrl+W",L"Close tab\tCtrl+W",L"Raphita wichq’ay\tCtrl+W"));item(m,Exit,tx(L"Salir\tAlt+F4",L"Exit\tAlt+F4",L"Lluqsiy\tAlt+F4"));
     }
     POINT pos{px(8),px(41)};for(auto &h:hits)if(h.id==id)pos={h.r.left,h.r.bottom};
     ClientToScreen(win,&pos);
@@ -2316,7 +2382,7 @@ void action(int id){
         if(!cfg.file.empty()){
             CreateDirectoryW(files::dir(cfg.file).c_str(),nullptr);
             if(!WritePrivateProfileStringW(L"Qillqay",L"SlideTables",slide?L"1":L"0",cfg.file.c_str()))
-                alert(tx(L"No se pudo guardar la preferencia de tablas.",L"Could not save the table preference.",L"Manam tawa kuchupa akllanata waqaychayta atikunchu."));
+                alert(tx(L"No se pudo guardar la preferencia de tablas.",L"Could not save the table preference.",L"Manam llikachasqapa akllanata waqaychayta atikunchu."));
         }
         render(false);break;
     }
@@ -2392,7 +2458,7 @@ void action(int id){
     case Spanish:case English:case NoSpell:case Chanka:case Collao:case Unified:
         spelling::start(id);break;
     case About:
-        MessageBoxW(win,(wstring(L"Qillqay ")+updates::current+L" · Windows x64\n\n"+tx(L"Editor Markdown local. Pulsa F1 para abrir la guía.\nVersión experimental.",L"Local Markdown editor. Press F1 for help.\nExperimental release.",L"Markdown qillqana. Yanapaypaq F1 ñit’iy.\nYachachkanraqmi.")).c_str(),L"Qillqay",MB_OK);break;
+        MessageBoxW(win,(wstring(L"Qillqay ")+updates::current+L" · Windows x64\n\n"+tx(L"Editor Markdown local. Pulsa F1 para abrir la guía.\nVersión experimental.",L"Local Markdown editor. Press F1 for help.\nExperimental release.",L"Markdown qillqana. Yanapaypaq F1 ñit’iy.\nMallinapaqraqmi.")).c_str(),L"Qillqay",MB_OK);break;
     }
 }
 HFONT font(int size,LPCWSTR name,int weight=400,bool italic=false){
@@ -2470,17 +2536,17 @@ void pollPdf(){
     if(result==pdf::Success)statusText=tx(L"PDF exportado",L"PDF exported",L"PDF lluqsichisqa");
     else{
         statusText=tx(L"Error al exportar PDF",L"PDF export failed",L"PDF pantasqa");
-        if(result==pdf::NoPrinter)alert(tx(L"Activa Microsoft Print to PDF de Windows.",L"Enable Microsoft Print to PDF in Windows.",L"Windows nisqapi Microsoft Print to PDF nisqata kawsarichiy."));
-        else if(result==pdf::LinkError)alert(tx(L"No se pudieron incluir los vínculos. Puedes exportar con «Conservar hipervínculos» desactivado.",L"Could not add links. Try exporting with Keep hyperlinks unchecked.",L"Manam tinkinakuna yapayta atikunchu. Mana tinkinakunawan lluqsichiy."));
+        if(result==pdf::NoPrinter)alert(tx(L"Activa Microsoft Print to PDF de Windows.",L"Enable Microsoft Print to PDF in Windows.",L"Windows nisqapi Microsoft Print to PDF nisqata hap’ichiy."));
+        else if(result==pdf::LinkError)alert(tx(L"No se pudieron incluir los vínculos. Puedes exportar con «Conservar hipervínculos» desactivado.",L"Could not add links. Try exporting with Keep hyperlinks unchecked.",L"Manam t’inkinakunata yapayta atikunchu. «T’inkinakunata waqaychay» nisqata ama akllaychu, yapamanta lluqsichiy."));
         else if(result==pdf::Conflict)alert(tx(L"El destino cambió durante la exportación. Elige otro archivo.",L"The destination changed during export. Choose a different file.",L"PDF tikrasqa. Huk qillqata akllay."));
-        else alert(tx(L"No se pudo crear el PDF. Comprueba el destino y vuelve a intentarlo.",L"Could not create PDF. Check the destination and retry.",L"Manam PDFta rurayta atikunchu."));
+        else alert(tx(L"No se pudo crear el PDF. Comprueba el destino y vuelve a intentarlo.",L"Could not create PDF. Check the destination and retry.",L"Manam PDFta rurayta atikunchu. Ñanninta qhawaspa yapamanta ruray."));
     }
     invalidate();
 }
 void exportPdf(const wstring& output,bool themed,bool keepLinks,bool numbers,const wstring* scriptCopy){
     if(pdf::thread){MessageBeep(MB_ICONINFORMATION);return;}
     auto& d=doc();
-    if(d.raw.size()>visualLimit){alert(tx(L"La exportación con formato requiere un documento de hasta 1.048.576 caracteres.",L"Formatted export is limited to 1,048,576 UTF-16 units.",L"PDF lluqsichinapaq 1 048 576 sananpakama."));return;}
+    if(d.raw.size()>visualLimit){alert(tx(L"La exportación con formato requiere un documento de hasta 1.048.576 caracteres.",L"Formatted export is limited to 1,048,576 UTF-16 units.",L"PDF lluqsichinapaq 1 048 576 UTF-16 sananpakama."));return;}
     if(exportBody(scriptCopy?*scriptCopy:d.raw).empty())return;
     wstring title=d.title();auto dot=title.rfind('.');if(dot!=wstring::npos)title.resize(dot);
     auto job=std::make_unique<pdf::Job>();
@@ -2586,9 +2652,9 @@ void drawChrome(HDC dc,int w,int h,bool top){
             tabStrip(true,w/2+px(7),w-px(158));
         }else tabStrip(false,px(49),w-px(158));
         rect(dc,{w-px(158),px(11),w-px(158)+1,px(31)},pal.border);
-        iconButton(w-px(155),px(5),px(34),px(32),Find,Icon::Search,doc().mode==Reader?tx(L"Buscar · Ctrl+F",L"Find · Ctrl+F",L"Maskay · Ctrl+F"):tx(L"Buscar y reemplazar · Ctrl+F",L"Find and replace · Ctrl+F",L"Maskay, tikray · Ctrl+F"));
+        iconButton(w-px(155),px(5),px(34),px(32),Find,Icon::Search,doc().mode==Reader?tx(L"Buscar · Ctrl+F",L"Find · Ctrl+F",L"Maskhay · Ctrl+F"):tx(L"Buscar y reemplazar · Ctrl+F",L"Find and replace · Ctrl+F",L"Maskhay, tikray · Ctrl+F"));
         iconButton(w-px(118),px(5),px(34),px(32),ThemeGallery,Icon::Palette,tx(L"Temas · Ctrl+Mayús+T",L"Themes · Ctrl+Shift+T",L"Rikch’aykuna · Ctrl+Shift+T"));
-        iconButton(w-px(81),px(5),px(34),px(32),Theme,cfg.dark()?Icon::Sun:Icon::Moon,tx(L"Alternar claro y oscuro",L"Toggle light and dark",L"K’anchay tutayaq tikray"));
+        iconButton(w-px(81),px(5),px(34),px(32),Theme,cfg.dark()?Icon::Sun:Icon::Moon,tx(L"Alternar claro y oscuro",L"Toggle light and dark",L"K’anchaymanta tutaman, tutamanta k’anchayman tikray"));
         iconButton(w-px(44),px(5),px(34),px(32),Concentrate,Icon::Expand,tx(L"Concentración · F11",L"Focus mode · F11",L"Yuyay huñuy · F11"));
         line(px(90)-1);
         const bool split=sidePane.open();
@@ -2604,7 +2670,7 @@ void drawChrome(HDC dc,int w,int h,bool top){
             int start=limit-width-arrow;
             auto name=tx(L"Modo guion",L"Script mode",L"Guion qillqay");
             btn(start,px(50),width,px(31),ScriptToggle,shortName?tx(L"Guion",L"Script",L"Guion"):name,
-                on?tx(L"Desactivar modo guion · Alt+G",L"Turn off script mode · Alt+G",L"Guionta wañuchiy · Alt+G"):
+                on?tx(L"Desactivar modo guion · Alt+G",L"Turn off script mode · Alt+G",L"Guionmanta lluqsiy · Alt+G"):
                    tx(L"Modo guion · Alt+G",L"Script mode · Alt+G",L"Guion qillqay · Alt+G"),regular,on);
             if(on)btn(start+width,px(50),arrow,px(31),ScriptTools,L"▾",tx(L"Herramientas de guion",L"Script tools",L"Guion yanapakuna"),regular,true);
             limit=start-px(6);
@@ -2623,20 +2689,20 @@ void drawChrome(HDC dc,int w,int h,bool top){
             sep();
             if(limit>=px(316)){
                 tool(Undo,Icon::Undo,tx(L"Deshacer · Ctrl+Z",L"Undo · Ctrl+Z",L"Kutichiy · Ctrl+Z"));
-                tool(Redo,Icon::Redo,tx(L"Rehacer · Ctrl+Y",L"Redo · Ctrl+Y",L"Yapamuy · Ctrl+Y"));sep();
+                tool(Redo,Icon::Redo,tx(L"Rehacer · Ctrl+Y",L"Redo · Ctrl+Y",L"Rurapay · Ctrl+Y"));sep();
             }
-            textTool(FormatMenu,L"Aa  ▾",tx(L"Formato e inserción",L"Format and insert",L"Sumachay, yapay"),regular,53);
+            textTool(FormatMenu,L"Aa  ▾",tx(L"Formato e inserción",L"Format and insert",L"Sumaqchay, yapay"),regular,53);
             if(x+px(72)<=limit){
-                textTool(Strong,L"B",tx(L"Negrita · Ctrl+B",L"Bold · Ctrl+B",L"Raku · Ctrl+B"),heavy);
+                textTool(Strong,L"B",tx(L"Negrita · Ctrl+B",L"Bold · Ctrl+B",L"Rakhu · Ctrl+B"),heavy);
                 textTool(Emphasis,L"I",tx(L"Cursiva · Ctrl+I",L"Italic · Ctrl+I",L"Kinrasqa · Ctrl+I"),slant);
             }
             if(x+px(72)<=limit){
-                tool(Unordered,Icon::Bullets,tx(L"Viñetas",L"Bullets",L"Chikukuna"));
-                tool(Todo,Icon::Todo,tx(L"Casilla de verificación",L"Checkbox",L"Chikuna"));
+                tool(Unordered,Icon::Bullets,tx(L"Viñetas",L"Bullets",L"Ch’ikukuna"));
+                tool(Todo,Icon::Todo,tx(L"Casilla de verificación",L"Checkbox",L"Ch’ikuy"));
             }
-            if(x+px(37)<=limit)tool(Hyperlink,Icon::Link,tx(L"Enlace · Ctrl+K",L"Link · Ctrl+K",L"Tinkina · Ctrl+K"));
-            if(x+px(37)<=limit)tool(Picture,Icon::Image,tx(L"Imagen local",L"Local image",L"Kaypi rikch’ay"));
-            if(x+px(37)<=limit)tool(Grid,Icon::Grid,tx(L"Insertar o editar tabla · Ctrl+T",L"Insert or edit table · Ctrl+T",L"Tawa kuchuta yapay utaq tikray · Ctrl+T"));
+            if(x+px(37)<=limit)tool(Hyperlink,Icon::Link,tx(L"Enlace · Ctrl+K",L"Link · Ctrl+K",L"T’inkina · Ctrl+K"));
+            if(x+px(37)<=limit)tool(Picture,Icon::Image,tx(L"Imagen local",L"Local image",L"Kaypi siq’i"));
+            if(x+px(37)<=limit)tool(Grid,Icon::Grid,tx(L"Insertar o editar tabla · Ctrl+T",L"Insert or edit table · Ctrl+T",L"Llikachasqata yapay utaq tikray · Ctrl+T"));
         }
         // Outline actions separately from the mutually exclusive view buttons.
         auto outline=[&](int left,int right,int id){
@@ -2658,8 +2724,11 @@ void drawChrome(HDC dc,int w,int h,bool top){
             }
             outline(left,end,-2);
             int start=left;
+            // Give Ñawinchay room within the same three-button group.
+            const int visualEnd=left+px(uiLanguage==2?58:64);
+            const int sourceEnd=left+px(uiLanguage==2?144:156);
             for(auto v:{Visual,Source,Reader}){
-                int stop=v==Reader?end:left+px(v==Visual?64:156);
+                int stop=v==Reader?end:v==Visual?visualEnd:sourceEnd;
                 int id=split?PaneView+4*side+v:ModeStart+v;
                 RECT r{start,px(49),stop,px(82)};
                 bool activeView=v==kind;
@@ -2732,18 +2801,18 @@ void drawChrome(HDC dc,int w,int h,bool top){
             if(id==ResetZoom)label(dc,box,to_wstring(zoomPercent)+L"%",smallFont,ink);
             else symbols::draw(dc,box,icon,px(16),ink,hot?pal.hover:pal.bg);
         };
-        zoomButton(ZoomOut,0,29,Icon::ZoomOut,tx(L"Reducir · Ctrl+-",L"Zoom out · Ctrl+-",L"Huch’uychay · Ctrl+-"));
+        zoomButton(ZoomOut,0,29,Icon::ZoomOut,tx(L"Reducir · Ctrl+-",L"Zoom out · Ctrl+-",L"Huch’uyyachiy · Ctrl+-"));
         zoomButton(ResetZoom,29,79,Icon::Count,tx(L"Restablecer al 100 %",L"Reset to 100%",L"100 % kaqman kutichiy"));
         zoomButton(ZoomIn,79,108,Icon::ZoomIn,tx(L"Aumentar · Ctrl++",L"Zoom in · Ctrl++",L"Hatunyachiy · Ctrl++"));
     }
     if(!top && !focusMode){
         int splitAt=min(w/2,zoomLeft-px(278));
-        wstring summary=to_wstring(doc().words)+(doc().words==1?tx(L" palabra",L" word",L" simi"):tx(L" palabras",L" words",L" simikuna"))+L"     ·     "+to_wstring(doc().raw.size())+(doc().raw.size()==1?tx(L" carácter",L" character",L" sananpa"):tx(L" caracteres",L" characters",L" sananpakuna"));
+        wstring summary=to_wstring(doc().words)+(doc().words==1?tx(L" palabra",L" word",L" simi"):tx(L" palabras",L" words",L" simi"))+L"     ·     "+to_wstring(doc().raw.size())+(doc().raw.size()==1?tx(L" carácter",L" character",L" sananpa"):tx(L" caracteres",L" characters",L" sananpa"));
         label(dc,{px(18),h-px(30),splitAt,h},summary,smallFont,pal.muted,DT_LEFT);
         auto state=doc().blocked?tx(L"Guardado bloqueado",L"Save blocked",L"Waqaychay hark’asqa"):!statusText.empty()?statusText:doc().dirty?tx(L"Sin guardar",L"Unsaved",L"Mana waqaychasqa"):doc().path.empty()?L"":tx(L"Guardado",L"Saved",L"Waqaychasqa");
         wstring right=pdf::thread?pdfProgress():state;
         if(!right.empty())right+=L"     ·     ";
-        if(updates::running && updates::manual)right+=tx(L"Buscando actualizaciones… · ",L"Checking for updates… · ",L"Maskachkan… · ");
+        if(updates::running && updates::manual)right+=tx(L"Buscando actualizaciones… · ",L"Checking for updates… · ",L"Maskhachkan… · ");
         if(spelling::pendingJob)right+=tx(L"Instalando diccionario…     ·     ",L"Installing dictionary…     ·     ",L"Churachkan…     ·     ");
         else if(!spellLang.empty())right+=spellLang+L"     ·     ";
         right+=L"UTF-8     ·     "+to_wstring(cfg.fontSize)+L" pt";
@@ -2823,8 +2892,8 @@ void tabMenu(POINT p){
     int index=id%1000;
     HMENU m=menu();
     item(m,1,sidePane.open()?tx(L"Mostrar en el otro panel",L"Show in other pane",L"Huk t’aqapi rikuchiy")
-                             :tx(L"Dividir pestaña",L"Split tab",L"Raphita iskaypi rakiy"));
-    item(m,3,tx(L"Mover a una ventana nueva",L"Move to a new window",L"Musuq wintanaman kuyuchiy"));
+                             :tx(L"Dividir pestaña",L"Split tab",L"Raphita iskayman rakiy"));
+    item(m,3,tx(L"Mover a una ventana nueva",L"Move to a new window",L"Musuq t’uquman kuyuchiy"));
     item(m,2,tx(L"Cerrar pestaña",L"Close tab",L"Raphita wichq’ay"));
     ClientToScreen(win,&p);
     int choice=TrackPopupMenu(m,TPM_RETURNCMD|TPM_RIGHTBUTTON,p.x,p.y,0,win,nullptr);
@@ -2974,7 +3043,7 @@ HMENU build(HWND w,const spelling::Correction& correction={}){
     if(edit)item(m,WM_PASTE,tx(L"Pegar\tCtrl+V",L"Paste\tCtrl+V",L"K’askachiy\tCtrl+V"),false,images::canPaste());
     divider(m);
     item(m,SelectAll,tx(L"Seleccionar todo\tCtrl+A",L"Select all\tCtrl+A",L"Llapanta akllay\tCtrl+A"),false,total>0);
-    item(m,Find,tx(L"Buscar\tCtrl+F",L"Find\tCtrl+F",L"Maskay\tCtrl+F"));
+    item(m,Find,tx(L"Buscar\tCtrl+F",L"Find\tCtrl+F",L"Maskhay\tCtrl+F"));
     return m;
 }
 void run(HWND w,int id){
@@ -2989,7 +3058,7 @@ void popup(HWND w,POINT point,const spelling::Correction& correction,bool table=
     doc().history.grouping=false;
     ClientToScreen(w,&point);
     auto m=build(w,correction);
-    if(table){divider(m);item(m,Grid,tx(L"Editar tabla…",L"Edit table…",L"Tawa kuchuta tikray…"));}
+    if(table){divider(m);item(m,Grid,tx(L"Editar tabla…",L"Edit table…",L"Llikachasqata tikray…"));}
     int id=TrackPopupMenu(m,TPM_RETURNCMD|TPM_RIGHTBUTTON,point.x,point.y,0,win,nullptr);
     DestroyMenu(m);
     if(table && id==Grid)tablas::show();
@@ -3265,7 +3334,7 @@ LRESULT CALLBACK windowProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
             HWND field=CreateWindowExW(0,L"EDIT",L"",WS_CHILD|ES_AUTOHSCROLL,0,0,1,1,w,nullptr,instance,nullptr);
             ptr(field,EM_SETCUEBANNER,TRUE,hint);return field;
         };
-        findBox=searchField(tx(L"Buscar",L"Find",L"Maskay"));replaceBox=searchField(tx(L"Reemplazar por",L"Replace with",L"Kaywan tikray"));
+        findBox=searchField(tx(L"Buscar",L"Find",L"Maskhay"));replaceBox=searchField(tx(L"Reemplazar por",L"Replace with",L"Kaywan tikray"));
         tip=CreateWindowExW(WS_EX_TOPMOST,TOOLTIPS_CLASSW,nullptr,WS_POPUP|TTS_ALWAYSTIP|TTS_NOPREFIX,0,0,0,0,w,nullptr,instance,nullptr);
         TOOLINFOW tool{};tool.cbSize=sizeof tool;tool.uFlags=TTF_IDISHWND|TTF_SUBCLASS;tool.hwnd=w;
         tool.uId=reinterpret_cast<UINT_PTR>(w);tool.lpszText=LPSTR_TEXTCALLBACKW;

@@ -3,6 +3,7 @@
 #include "chanka.hpp"
 #include "integridad.hpp"
 #include <winhttp.h>
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <cwctype>
@@ -39,13 +40,18 @@ inline bool verified(const Model& model,const string& data){
     return integrity::matches(data,model.sha256);
 }
 inline bool apostrophe(wchar_t c){return c==L'\'' || c==L'’' || c==L'ʼ' || c==L'‘';}
+inline bool stop(wchar_t c,wchar_t previous){
+    return c=='k'||c=='p'||c=='q'||c=='t'||(c=='h' && previous=='c');
+}
+inline bool vowel(wchar_t c){return c=='a'||c=='i'||c=='u';}
 
 class Lexicon {
+    struct Search;
     struct State{unsigned start;bool final;};
     struct Arc{wchar_t letter;unsigned short target;};
     vector<State> states;
     vector<Arc> arcs;
-    bool chanka=false;
+    bool chanka=false,collao=false;
 
     // Both files are deterministic, single-tape networks. A 4-field record
     // starts a state. Subsequent 2-field records add arcs to that state.
@@ -111,9 +117,9 @@ class Lexicon {
         size_t count=1;
         for(size_t i=0;i<word.size();++i){
             auto c=word[i],after=i+1<word.size()?word[i+1]:L'\0';
-            bool stop=c=='k'||c=='p'||c=='q'||c=='t'||(c=='h' && i && word[i-1]=='c');
-            if(c=='\'' || (stop && after=='h'))return false;
-            bool vary=stop && (after=='a'||after=='i'||after=='u');
+            bool plain=stop(c,i?word[i-1]:0);
+            if(c=='\'' || (plain && after=='h'))return false;
+            bool vary=plain && vowel(after);
             size_t size=0;
             auto add=[&](int state){
                 if(state<0 || size==next.size())return;
@@ -132,6 +138,8 @@ class Lexicon {
         return false;
     }
 public:
+    static constexpr int suggestionLimit=5;
+    vector<wstring> suggestions(wstring_view word)const;
     bool ready()const{return !states.empty();}
     bool load(const Model& model,const string& data,bool useChanka){
         // Check the digest before decompressing, including on every local load.
@@ -145,6 +153,7 @@ public:
         Lexicon candidate;
         if(!candidate.parse(text))return false;
         candidate.chanka=useChanka;
+        candidate.collao=model.bytes==cusco.bytes;
         *this=std::move(candidate);
         return true;
     }
@@ -199,3 +208,4 @@ inline bool install(const Model& model,const wstring& folder){
     return files::save(path,data,nullptr)==files::Ok;
 }
 }
+#include "quechua_sugerencias.hpp"

@@ -319,22 +319,22 @@ inline void guideLegend(Document& d){
         {Icon::Plus,tx(L"Nueva pestaña",L"New tab",L"Musuq raphi")},
         {Icon::Count,tx(L"Cerrar pestaña",L"Close tab",L"Raphita wichq’ay"),L"×"},
         {Icon::Split,tx(L"Dividir vista",L"Split view",L"Rakiy")},
-        {Icon::Search,tx(L"Buscar",L"Find",L"Maskay")},
-        {Icon::Palette,tx(L"Elegir tema",L"Choose theme",L"Rikch’ay akllay")},
+        {Icon::Search,tx(L"Buscar",L"Find",L"Maskhay")},
+        {Icon::Palette,tx(L"Elegir tema",L"Choose theme",L"Rikch’ayta akllay")},
         {cfg.dark()?Icon::Sun:Icon::Moon,tx(L"Claro / oscuro",L"Light / dark",L"K’anchay / tuta")},
         {Icon::Expand,tx(L"Concentración",L"Focus mode",L"Yuyay huñuy")},
         {Icon::Open,tx(L"Abrir",L"Open",L"Kichay")},
         {Icon::Save,tx(L"Guardar",L"Save",L"Waqaychay")},
         {Icon::Undo,tx(L"Deshacer",L"Undo",L"Kutichiy")},
-        {Icon::Redo,tx(L"Rehacer",L"Redo",L"Yapamuy")},
-        {Icon::Count,tx(L"Formato",L"Formatting",L"Sumachay"),L"Aa"},
-        {Icon::Count,tx(L"Negrita",L"Bold",L"Raku"),L"B"},
+        {Icon::Redo,tx(L"Rehacer",L"Redo",L"Rurapay")},
+        {Icon::Count,tx(L"Formato",L"Formatting",L"Sumaqchay"),L"Aa"},
+        {Icon::Count,tx(L"Negrita",L"Bold",L"Rakhu"),L"B"},
         {Icon::Count,tx(L"Cursiva",L"Italic",L"Kinrasqa"),L"I"},
-        {Icon::Bullets,tx(L"Viñetas",L"Bullets",L"Chikukuna")},
-        {Icon::Todo,tx(L"Casilla de tarea",L"Task checkbox",L"Chikuna")},
-        {Icon::Link,tx(L"Insertar enlace",L"Insert link",L"Tinkina yapay")},
-        {Icon::Image,tx(L"Insertar imagen",L"Insert image",L"Rikch’ay yapay")},
-        {Icon::Grid,tx(L"Crear o editar tabla",L"Create or edit table",L"Tawa kuchu")}
+        {Icon::Bullets,tx(L"Viñetas",L"Bullets",L"Ch’ikukuna")},
+        {Icon::Todo,tx(L"Casilla de tarea",L"Task checkbox",L"Ch’ikuy")},
+        {Icon::Link,tx(L"Insertar enlace",L"Insert link",L"T’inkinata yapay")},
+        {Icon::Image,tx(L"Insertar imagen",L"Insert image",L"Siq’ita yapay")},
+        {Icon::Grid,tx(L"Crear o editar tabla",L"Create or edit table",L"Llikachasqa")}
     };
     constexpr int cols=4,cell=175,row=32,w=cell*cols,h=12+row*(_countof(entries)/cols);
     auto dc=CreateCompatibleDC(nullptr);

@@ -77,10 +77,10 @@ inline void choose(){
     msg+=L"\n\n"+filename+L"\n\n";
     msg+=tx(L"Podrá modificar Qillqay, leer y escribir tus archivos y ejecutar código con tus permisos. Cárgalo solo si confías en su autor.",
         L"It can modify Qillqay, read and write your files and run code with your permissions. Load only if you trust the author.",
-        L"Qillqayta tikrayta, qillqaykikunata ñawiriyta, qillqayta, kamachiykunata rurayta atin. Ruraqninta riqsispaña kichay.");
+        L"Qillqayta tikrayta, qillqaykikunata ñawinchayta, qillqayta, saqiyniykiwan kamachiykunata rurayta atin. Ruraqninta iñispalla kichay.");
     if(MessageBoxW(win,msg.c_str(),L"Qillqay · Plugins",MB_YESNO|MB_DEFBUTTON2|MB_ICONWARNING)!=IDYES)return;
     if(!loadApproved(filename))alert(tx(L"No se pudo cargar. Comprueba si está activo o si admite la API 1 de Qillqay x64.",L"Load failed. Check if it is already active or supports Qillqay x64 API 1.",L"Mana kichasqachu. Qillqay x64 API 1 nisqata qhaway."));
-    else{statusText=tx(L"Plugin activo",L"Plugin active",L"Yapa kawsachkan");invalidate();}
+    else{statusText=tx(L"Plugin activo",L"Plugin active",L"Yapa llamk’achkan");invalidate();}
 }
 inline void menus(HMENU root,int loadId,int helpId){
     auto m=menu();
