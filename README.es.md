@@ -1,6 +1,6 @@
 # Qillqay
 
-[English](README.md) · **Español** · [Manual](LEEME.txt) · [Licencia MIT](LICENSE)
+[English](README.md) · **Español** · [Manual](LEEME.txt) · [Tutoriales en vídeo (inglés)](https://www.youtube.com/playlist?list=PLGM4uYAyryCE) · [Licencia MIT](LICENSE)
 
 Qillqay es un editor Markdown para Windows 10 y 11 x64. Escribe notas, organiza tablas y prepara guiones en archivos `.md` locales. Funciona sin conexión, sin cuenta y sin telemetría.
 
