@@ -39,7 +39,7 @@ Qillqay starts maximized. **Open recent** sits directly below **Open** and remem
 | Themes / Focus mode | Ctrl+Shift+T / F11 |
 | Export PDF | Ctrl+P |
 
-**Tawantinsuyu Light** and **Tawantinsuyu Dark** are the defaults. Use the sun or moon to switch between your last light and dark themes.
+Qillqay opens in **Tawantinsuyu Dark** on first launch. Updates keep your saved theme. Use the sun or moon to switch between your last light and dark themes.
 
 A new tab starts in Visual. Click formatted text to reveal its Markdown. Raw shows the source, including HTML comments and embedded image definitions. Read prevents edits and provides search without replacement. Choose the default behavior for files opened from Windows under Preferences. Drag tabs to reorder them, move them to another window or panel, or drop them outside the tab strip to open a window. Press Esc to cancel a drag.
 

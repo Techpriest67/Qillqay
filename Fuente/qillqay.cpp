@@ -182,15 +182,12 @@ struct Config : themes::Preferences{
 #endif
         }else file=profile;
         auto get=[&](LPCWSTR k,int def){return int(GetPrivateProfileIntW(L"Qillqay",k,def,file.c_str()));};
-        DWORD light=1,bytes=sizeof light;
-        RegGetValueW(HKEY_CURRENT_USER,L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",L"AppsUseLightTheme",RRF_RT_REG_DWORD,nullptr,&light,&bytes);
         // Setup supplies the default for new profiles. A user's choice wins.
-        DWORD initial=0;
-        bytes=sizeof(initial);
+        DWORD initial=0,bytes=sizeof(initial);
         if(profile.empty())RegGetValueW(HKEY_LOCAL_MACHINE,L"Software\\Qillqay",L"DefaultLanguage",
             RRF_RT_REG_DWORD,nullptr,&initial,&bytes);
         uiLanguage=clamp(get(L"Idioma",initial<=2?int(initial):0),0,2);
-        loadThemes(file.c_str(),get(L"Oscuro",light==0)!=0);
+        loadThemes(file.c_str());
         // Pre-0.5 used localized INI keys. Preserve the active language's value
         // until the first write of the language-independent setting.
         autosave=get(L"AutoSaveEnabled",get(tx(L"Autoguardado",L"Autosaved",L"Kikillan waqaychasqa"),get(L"Autoguardado",1)))!=0;

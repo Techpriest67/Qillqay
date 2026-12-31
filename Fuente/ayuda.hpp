@@ -67,7 +67,7 @@ inline std::wstring manual(const md::ScriptWords& words=md::defaultWords){
     row(L"F11 / Esc",L"Ocultar o mostrar las barras.",L"Hide or show toolbars.",L"Sananpakunata pakay utaq rikuchiy.");
     row(L"Base64",L"Fuente muestra las imágenes incrustadas al pie. **Copiar .md** incluye sus datos.",L"Raw shows embedded image data below the text. **Copy .md** includes it.",L"Kikin qillqapi siq’ikunapa willaynin qillqapa uranpi rikukun. **.md kikinchay** nisqawan chaypas kikinchakun.");
     title(L"Temas",L"Themes",L"Rikch’aykuna");
-    row(L"Ctrl+Shift+T",L"Elegir tema. **Tawantinsuyu** es el predeterminado.",L"Choose a theme. **Tawantinsuyu** is the default.",L"Rikch’ayta akllay. **Tawantinsuyu** ñawpaqmanta akllasqam.");
+    row(L"Ctrl+Shift+T",L"Elegir tema. **Tawantinsuyu Oscuro** es el predeterminado.",L"Choose a theme. **Tawantinsuyu Dark** is the default.",L"Rikch’ayta akllay. **Tawantinsuyu Tuta** ñawpaqmanta akllasqam.");
     row(L"",L"El sol y la luna alternan tus últimos temas claro y oscuro.",L"The sun and moon switch between your last light and dark themes.",L"Intiwan killawan k’anchaymanta tutaman, tutamanta k’anchayman tikray.");
     row(L"☰",L"**Apariencia → Personalizar tema** para crear, editar o restablecer.",L"**Appearance → Customize theme** to create, edit or reset.",L"**Rikch’ay → Rikch’ayta tikray** Ruray, tikray, kutichiy.");
     row(L"Ctrl++ / Ctrl+-",L"Zoom con **Ctrl + rueda** o las lupas. Clic en el porcentaje para volver al 100 %.",L"Zoom with **Ctrl + wheel** or the magnifiers. Click the percentage for 100%.",L"**Ctrl + rueda** Hatunyachiy utaq huch’uyyachiy. 100 % kaqman kutinapaq yupayta ñit’iy.");

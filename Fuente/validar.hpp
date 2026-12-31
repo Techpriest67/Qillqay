@@ -1408,7 +1408,8 @@ static int startupIcons(int& tests,bool capture){
     auto ini=files::full(L"arranque-"+to_wstring(GetCurrentProcessId())+L".ini");
     VERIFY(GetFileAttributesW(ini.c_str())==INVALID_FILE_ATTRIBUTES);
     cfg=Config{};cfg.read(ini);uiLanguage=0;
-    cfg.select(themes::classicDark);appearance();render();
+    VERIFY(cfg.current==themes::classicDark);
+    appearance();render();
     auto draft=[](){return !doc().guide && doc().mode==Visual && editable(surface()) &&
         doc().raw.empty() && !doc().dirty && !(GetWindowLongW(surface(),GWL_STYLE)&ES_READONLY);};
     auto guide=[](){return doc().guide && doc().mode==Reader && !editable(surface()) &&
@@ -1440,6 +1441,7 @@ static int startupIcons(int& tests,bool capture){
     VERIFY(!initialTab(L"001") && draft() && welcomeDue(cfg.file,L"001"));
     resetTestTabs();
     VERIFY(initialTab(L"001") && docs.size()==1 && guide());
+    VERIFY(pal.bg==themes::catalog[themes::classicDark].colors.bg);
     VERIFY(finishWelcome(L"001") && docs.size()==1 && guide());
     VERIFY(!welcomeDue(cfg.file,L"001"));
     resetTestTabs();
@@ -2988,11 +2990,21 @@ int validate(){
     }
     {
         Config real=cfg;auto tmp=files::full(L"perfil-temas-"+to_wstring(GetCurrentProcessId())+L".ini");
+        {
+            Config fresh;fresh.read(tmp);
+            VERIFY(fresh.current==themes::classicDark && fresh.dark());
+            VERIFY(fresh.colors().bg==themes::hex(0x211B18));
+            fresh.toggle();fresh.write();
+            Config reopened;reopened.read(tmp);
+            VERIFY(reopened.current==themes::classicLight && !reopened.dark());
+            VERIFY(reopened.colors().bg==themes::hex(0xFFF9EC));
+            VERIFY(DeleteFileW(tmp.c_str()));
+        }
         for(bool dark:{false,true}){
-            Config fresh;fresh.loadThemes(tmp.c_str(),dark);
-            VERIFY(fresh.current==(dark?themes::classicDark:themes::classicLight));
-            VERIFY(fresh.colors().bg==themes::hex(dark?0x211B18:0xFFF9EC));
-            fresh.toggle();VERIFY(fresh.dark()!=dark);
+            VERIFY(WritePrivateProfileStringW(L"Qillqay",L"Oscuro",dark?L"1":L"0",tmp.c_str()));
+            Config legacyTheme;legacyTheme.read(tmp);
+            VERIFY(legacyTheme.current==(dark?themes::classicDark:themes::classicLight));
+            VERIFY(DeleteFileW(tmp.c_str()));
         }
         auto oldPath=tmp+L".prev",newPath=tmp+L".next";
         auto oldIni=std::string(legacy::section)+"\r\nIdioma=1\r\nPasteCompression=2\r\nTema="+legacy::dark+

@@ -144,11 +144,11 @@ int wmain(){
     printf("Temas claros %d, oscuros %d, contraste minimo %.3f:1\n",light,dark,minimum);
     themes::Preferences pref;
     CHECK(!pref.select(-1) && !pref.select(themes::size));
-    CHECK(pref.current==themes::classicLight && !pref.dark());
-    CHECK(std::wstring_view(themes::catalog[pref.current].name)==L"Tawantinsuyu Claro");
-    pref.toggle();CHECK(pref.current==themes::classicDark && pref.dark());
+    CHECK(pref.current==themes::classicDark && pref.dark());
     CHECK(std::wstring_view(themes::catalog[pref.current].name)==L"Tawantinsuyu Oscuro");
-    pref.toggle();CHECK(pref.current==themes::classicLight);
+    pref.toggle();CHECK(pref.current==themes::classicLight && !pref.dark());
+    CHECK(std::wstring_view(themes::catalog[pref.current].name)==L"Tawantinsuyu Claro");
+    pref.toggle();CHECK(pref.current==themes::classicDark);
     CHECK(pref.select(1));pref.entries[pref.current].value.p.fg=RGB(1,2,3);
     constexpr int monokai=themes::preset(L"monokai");
     CHECK(pref.select(monokai) && pref.dark());

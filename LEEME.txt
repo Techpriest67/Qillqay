@@ -1,4 +1,4 @@
-Qillqay 0.28.15
+Qillqay 0.28.16
 Editor Markdown local para Windows 10 y 11 de 64 bits (x64)
 
 ACTUALIZACIONES
@@ -224,7 +224,8 @@ Restablecer recupera el diseño de fábrica o el que guardaste al crear tu
 tema personal. Pulsa Guardar y usar para confirmar. Tus temas aparecen
 en Mis temas dentro de la galería. Cada usuario tiene su propia colección.
 
-Tawantinsuyu Claro y Oscuro son los temas predeterminados.
+Qillqay se abre por primera vez con Tawantinsuyu Oscuro.
+Las actualizaciones conservan el tema que hayas elegido.
 Claros    Tawantinsuyu Claro, Solarized Light, Catppuccin Latte y
           Rosé Pine Dawn.
 Oscuros   Tawantinsuyu Oscuro, Monokai, Solarized Dark, Dracula, Nord,

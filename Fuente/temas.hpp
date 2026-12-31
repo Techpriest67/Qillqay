@@ -151,7 +151,7 @@ struct Entry {
 };
 struct Preferences{
     std::vector<Entry> entries;
-    int current=classicLight,lastLight=classicLight,lastDark=classicDark;
+    int current=classicDark,lastLight=classicLight,lastDark=classicDark;
     std::wstring face=L"Segoe UI",baseFace=face;
     int fontSize=13,baseSize=13;
     Preferences(){
@@ -200,8 +200,10 @@ struct Preferences{
         if(lastLight>index)--lastLight;
         select(next>index?next-1:next);
     }
-    void loadThemes(LPCWSTR path,bool oldDark){
+    void loadThemes(LPCWSTR path){
         *this=Preferences{};
+        // Older profiles stored only the light/dark choice. New profiles use the preset above.
+        const bool oldDark=GetPrivateProfileIntW(L"Qillqay",L"Oscuro",dark(),path)!=0;
         wchar_t font[LF_FACESIZE]{};
         GetPrivateProfileStringW(L"Qillqay",L"Fuente",L"Segoe UI",font,LF_FACESIZE,path);
         baseFace=font;baseSize=std::clamp(int(GetPrivateProfileIntW(L"Qillqay",L"Puntos",13,path)),8,36);

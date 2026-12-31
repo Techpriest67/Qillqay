@@ -4,13 +4,17 @@
 
 Qillqay is a lightweight Markdown editor for Windows 10 and 11 x64. Write notes, edit tables and draft scripts in local `.md` files. It works offline with no account or telemetry.
 
-**[Download for Windows x64](https://techpriest776.github.io/Qillqay/)** · [ZIP and SHA-256 checksums](https://github.com/Techpriest776/Qillqay/releases/tag/v0.28.15) · [All releases](https://github.com/Techpriest776/Qillqay/releases)
+**[Download for Windows x64](https://techpriest776.github.io/Qillqay/)** · [ZIP and SHA-256 checksums](https://github.com/Techpriest776/Qillqay/releases/tag/v0.28.16) · [All releases](https://github.com/Techpriest776/Qillqay/releases)
 
-**0.28.15** preview · [Unsigned installer](SIGNING.md)
+**0.28.16** preview · [Unsigned installer](SIGNING.md)
 
-![The travel journal “Lima by the Sea” with a route table and checklist in Qillqay’s light Tawantinsuyu theme](docs/visual-en.png)
+![The travel journal “Lima by the Sea” with a route table and checklist in Tawantinsuyu Dark](docs/visual-en.png)
 
-## What's new in 0.28.15
+## What's new in 0.28.16
+
+Qillqay opens in **Tawantinsuyu Dark** on first launch, even when Windows uses light mode. Updates keep your saved theme. Press **Ctrl+Shift+T** to choose another.
+
+## Spelling and languages
 
 - **Steady spelling underlines.** Pressing Enter keeps the marks on unchanged words in place. The checker now covers the last lines even when more than 200 words on screen are underlined.
 - **Quechua suggestions.** Right-click an underlined word to see up to five options. In Unified Southern Quechua, try `rimasharanki` → `rimachkarqanki`. You choose whether to replace it.

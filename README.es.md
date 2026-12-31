@@ -4,13 +4,17 @@
 
 Qillqay es un editor Markdown para Windows 10 y 11 x64. Escribe notas, organiza tablas y prepara guiones en archivos `.md` locales. Funciona sin conexión, sin cuenta y sin telemetría.
 
-**[Descargar para Windows x64](https://techpriest776.github.io/Qillqay/)** · [ZIP y sumas SHA-256](https://github.com/Techpriest776/Qillqay/releases/tag/v0.28.15) · [Todas las versiones](https://github.com/Techpriest776/Qillqay/releases)
+**[Descargar para Windows x64](https://techpriest776.github.io/Qillqay/)** · [ZIP y sumas SHA-256](https://github.com/Techpriest776/Qillqay/releases/tag/v0.28.16) · [Todas las versiones](https://github.com/Techpriest776/Qillqay/releases)
 
-Versión preliminar **0.28.15** · [Instalador sin firma digital](SIGNING.md#política-de-firma)
+Versión preliminar **0.28.16** · [Instalador sin firma digital](SIGNING.md#política-de-firma)
 
-![Cuaderno «Lima frente al mar» en Qillqay con una tabla de ruta y dos tareas en el tema Tawantinsuyu Claro](docs/visual-es.png)
+![Cuaderno «Lima frente al mar» en Qillqay con una tabla de ruta y dos tareas en el tema Tawantinsuyu Oscuro](docs/visual-es.png)
 
-## Novedades de la 0.28.15
+## Novedades de la 0.28.16
+
+Qillqay se abre por primera vez con **Tawantinsuyu Oscuro**, incluso si Windows usa el modo claro. Al actualizar, se conserva el tema que elegiste. Pulsa **Ctrl+Mayús+T** para elegir otro.
+
+## Ortografía e idiomas
 
 - **Subrayado estable.** Al pulsar Enter, las palabras que siguen iguales conservan su subrayado. La revisión cubre también las líneas finales cuando hay más de 200 marcas en pantalla.
 - **Sugerencias en quechua.** Haz clic derecho en una palabra subrayada para ver hasta cinco opciones. En quechua sureño unificado, prueba `rimasharanki` → `rimachkarqanki`. Tú eliges si se reemplaza.

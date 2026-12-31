@@ -40,21 +40,19 @@ async function download() {
             summary: "Escribe notas y guiones en Markdown sin conexión. Para Windows 10 y 11 x64.",
             download: "Descargar desde GitHub",
             notice: "Versión preliminar sin firma digital. Requiere permiso de administrador.",
-            news: "Novedades de la 0.28.15",
-            marks: "Al pulsar Enter, las palabras que siguen iguales conservan su subrayado sin parpadear.",
-            suggest: "Haz clic derecho en una palabra subrayada en quechua para ver hasta cinco sugerencias. Tras descargar el diccionario, la revisión funciona sin conexión.",
+            news: "Novedades de la 0.28.16",
+            theme: "Qillqay se abre por primera vez con Tawantinsuyu Oscuro, incluso si Windows usa el modo claro.",
+            saved: "Al actualizar, se conserva el tema que elegiste.",
+            gallery: "Pulsa Ctrl+Mayús+T para elegir otro tema.",
             release: "ZIP y sumas SHA-256",
             guide: "Manual",
             fallback: "Todas las versiones"
         };
         for (const [id, text] of Object.entries(labels)) document.getElementById(id).textContent = text;
-        const language = document.getElementById("language");
-        language.replaceChildren("Elige ", language.querySelector("strong"),
-            " para la interfaz y configura el idioma del corrector por separado.");
         document.getElementById("guide").href = "https://github.com/Techpriest776/Qillqay/blob/main/LEEME.txt";
         const screen = document.getElementById("screen");
-        screen.href = screen.firstElementChild.src = "visual-es.png?v=lima";
-        screen.firstElementChild.alt = "Ampliar el cuaderno de viaje por Lima en Qillqay con el tema Tawantinsuyu Claro";
+        screen.href = screen.firstElementChild.src = "visual-es.png?v=0.28.16";
+        screen.firstElementChild.alt = "Ampliar el cuaderno de viaje por Lima en Tawantinsuyu Oscuro";
     }
     status.textContent = es ? "Buscando el instalador…" : "Finding the Windows installer…";
     const cancel = new AbortController();
