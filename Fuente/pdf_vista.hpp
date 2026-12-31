@@ -2,7 +2,7 @@
 namespace pdf {
 constexpr int themeCheck=181,linkCheck=182,numberCheck=183,canvas=184,
     paperList=187,orientationList=188,firstMargin=189,resetMargins=193,
-    previous=194,next=195,counter=196,zoomList=197,status=198;
+    previous=194,next=195,counter=196,zoomList=197,status=198,commentCheck=199;
 constexpr UINT previewTick=WM_APP+53;
 #ifdef QILLQAY_VALIDAR
 inline void (*checkOptions)(HWND)=nullptr;
@@ -100,6 +100,7 @@ struct Dialog {
     ImagePage image;
     int page=1,zoom=0,shown=0;
     bool visible=false;
+    bool scriptOptions=false;
     bool closing=false,initializing=true,pending=false,ready=false;
     ULONGLONG requested=0;
     POINT pan{},cursor{};
@@ -131,7 +132,7 @@ struct Dialog {
         place(next,mid+scale(51),b-scale(41),scale(37),scale(28));
         place(zoomList,left-scale(114),b-scale(39),scale(98),scale(144));
         // Use the extra height as breathing room, keeping controls grouped.
-        int gap=clamp((b-scale(494))/7,-scale(8),scale(16));
+        int gap=clamp((b-scale(scriptOptions?523:494))/7,-scale(8),scale(16));
         int y=scale(12)+gap;
         place(185,x,y,c,scale(26));y+=scale(34)+gap;
         for(int i=0;i<2;++i){
@@ -149,8 +150,10 @@ struct Dialog {
         }
         y+=scale(112)+gap;
         place(108,x,y,c,2);y+=scale(12)+gap;
-        for(int i=0;i<3;++i){
-            place(themeCheck+i,x,y,c,scale(28));y+=scale(29);
+        int row=scale(scriptOptions && b<scale(500)?24:29);
+        for(int id:{themeCheck,linkCheck,numberCheck,commentCheck}){
+            if(id==commentCheck && !scriptOptions)continue;
+            place(id,x,y,c,row-1);y+=row;
         }
         y+=scale(4);
         place(status,x,y,c,max(scale(32),b-bar-y));
@@ -160,6 +163,13 @@ struct Dialog {
     }
     void init(HWND window){
         h=window;
+        scriptOptions=scriptMark(job.copy.raw).present;
+        ShowWindow(item(commentCheck),scriptOptions?SW_SHOWNA:SW_HIDE);
+        text(commentCheck,tx(L"Incluir comentarios",L"Include comments",L"Yuyarinakunata yapay"));
+        // This opt-in belongs to this export only.
+        if(job.includeComments)job.proof.reset();
+        job.includeComments=false;
+        CheckDlgButton(h,commentCheck,BST_UNCHECKED);
         SetWindowTextW(h,tx(L"Exportar a PDF",L"Export PDF",L"PDF lluqsichiy"));
         text(185,job.title+L".pdf");
         text(101,tx(L"Tamaño de página",L"Page size",L"Raphi sayay"));
@@ -297,7 +307,9 @@ struct Dialog {
         if(!read(v)){schedule();return;}
         if(job.proof && (job.layout.paper!=v.paper || job.layout.landscape!=v.landscape ||
             !std::equal(v.margin,v.margin+4,job.layout.margin) ||
-            job.themed!=checked(themeCheck) || job.numbers!=checked(numberCheck)))job.proof.reset();
+            job.themed!=checked(themeCheck) || job.numbers!=checked(numberCheck) ||
+            job.includeComments!=(scriptOptions && checked(commentCheck))))job.proof.reset();
+        job.includeComments=scriptOptions && checked(commentCheck);
         job.layout=v;job.themed=checked(themeCheck);job.numbers=checked(numberCheck);
         // Collect regions even if the user toggles links after viewing a page.
         job.keepLinks=true;
@@ -353,7 +365,7 @@ struct Dialog {
         if(id==resetMargins){margins(Layout{});schedule();return true;}
         if((id==paperList || id==orientationList) && event==CBN_SELCHANGE){schedule();return true;}
         if(id>=firstMargin && id<firstMargin+4 && event==EN_CHANGE){schedule();return true;}
-        if((id==themeCheck || id==numberCheck) && event==BN_CLICKED){schedule();return true;}
+        if((id==themeCheck || id==numberCheck || id==commentCheck) && event==BN_CLICKED){schedule();return true;}
         return false;
     }
     ~Dialog(){

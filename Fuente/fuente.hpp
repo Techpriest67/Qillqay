@@ -1,4 +1,17 @@
 #pragma once
+inline bool copyTextToClipboard(const wstring& data){
+    auto size=(data.size()+1)*sizeof(wchar_t);
+    HGLOBAL block=GlobalAlloc(GMEM_MOVEABLE,size);
+    if(auto ptr=GlobalLock(block)){
+        memcpy(ptr,data.c_str(),size);GlobalUnlock(block);
+        if(OpenClipboard(win)){
+            bool ok=EmptyClipboard() && SetClipboardData(CF_UNICODETEXT,block);
+            CloseClipboard();if(ok)return true;
+        }
+    }
+    GlobalFree(block);MessageBeep(MB_ICONWARNING);return false;
+}
+
 // A generated image block is part of the saved Markdown, but replacing it in
 // the editable RichEdit buffer would duplicate it on save and change every
 // caret and undo offset. Page through the actual bytes in a read-only pane.
@@ -90,16 +103,7 @@ struct Panel {
         data.reserve(file->raw.size()+tail.size());
         if(!files::expandLines(file->raw,data,file->format)){MessageBeep(MB_ICONWARNING);return true;}
         data.append(tail.begin(),tail.end());
-        auto size=(data.size()+1)*sizeof(wchar_t);
-        HGLOBAL block=GlobalAlloc(GMEM_MOVEABLE,size);
-        if(auto ptr=GlobalLock(block)){
-            memcpy(ptr,data.c_str(),size);GlobalUnlock(block);
-            if(OpenClipboard(win)){
-                bool ok=EmptyClipboard() && SetClipboardData(CF_UNICODETEXT,block);
-                CloseClipboard();if(ok)return true;
-            }
-        }
-        GlobalFree(block);MessageBeep(MB_ICONWARNING);return true;
+        copyTextToClipboard(data);return true;
     }
 } panels[2];
 const Document* source(int index){

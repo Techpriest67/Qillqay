@@ -1,4 +1,4 @@
-Qillqay 0.27.12
+Qillqay 0.28.11
 Editor Markdown local para Windows 10 y 11 de 64 bits (x64)
 
 ACTUALIZACIONES
@@ -16,6 +16,12 @@ Desde la 0.25.1 o anterior, guarda y cierra Qillqay e instala esta versión
 manualmente. Las siguientes actualizaciones se instalan desde Qillqay.
 
 INICIO
+Ctrl+V pega contenido web en Markdown. Ctrl+Mayús+V pega solo texto.
+Ctrl+Mayús+F inserta una nota al pie numerada. Repítelo para volver.
+F11 oculta las barras. Esc para volver.
+En Visual, escribe --- en una línea propia para insertar un separador.
+En Visual, las flechas saltan el separador entre párrafos.
+Menú > Exportar a HTML autónomo guarda el tema y las imágenes en un archivo.
 Qillqay se abre maximizado. En ☰ > Abrir recientes, justo debajo de Abrir,
 verás los diez últimos archivos abiertos o guardados manualmente. Borrar
 historial quita las rutas de la lista local y conserva los documentos.
@@ -25,16 +31,24 @@ La guía rápida no vuelve a mostrarse al reparar o actualizar.
 El botón + y Ctrl+N crean un borrador en Visual, también en vista dividida.
 En Visual, Enter separa los párrafos con una línea en blanco. Shift+Enter
 baja una línea sin espacio adicional. En Fuente, Enter sigue bajando una línea.
+Pulsa Enter dos veces para salir de una lista. Puedes desplazarte más allá
+del final sin añadir líneas. Ctrl+Mayús+8 muestra u oculta ¶ y ↵ en Visual.
+Ctrl+Mayús+N permite revisar y normalizar el espaciado en Visual fuera
+del modo guion. Ctrl+Z deshace todos los cambios de una vez.
 Si abres un documento directamente, la guía espera al siguiente inicio sin
 archivo. Usa Ctrl+N para empezar a escribir y Ctrl+O para abrir tus notas.
 
 Abre Qillqay desde Inicio o abre un archivo .md con Qillqay. El menú ☰
-está en la esquina superior izquierda. F1 abre la guía de funciones y
-atajos, que puedes explorar con Ctrl+F. Ctrl+W cierra la pestaña.
-Ctrl+F1 abre la guía rápida con ejemplos de formato y atajos.
+está en la esquina superior izquierda. F1 abre Guía y atajos. Usa Ctrl+F
+para buscar y Ctrl+W para cerrar la pestaña.
+Ctrl+F1 muestra ejemplos de Markdown o guion según el modo activo.
 Ctrl+H aplica título 2, luego título 3 y finalmente párrafo. Para
 buscar y reemplazar usa Ctrl+F. Ctrl+Mayús+H aplica ==resaltado==.
 Otros editores Markdown pueden mostrar los signos de esta extensión.
+Usa las lupas de abajo a la derecha o Ctrl + rueda para cambiar el zoom.
+Pulsa el porcentaje para volver al 100 %. El PDF conserva el tamaño de letra
+del tema.
+
 Haz clic derecho en el texto para deshacer, rehacer, cortar, copiar,
 pegar, seleccionar todo o buscar. En Lectura puedes copiar, seleccionar
 todo y buscar.
@@ -113,7 +127,8 @@ English     [profile]     [note]       [rev]
 Runasimi    [runamanta]   [yuyarina]   [qhawapay]
 
 Las etiquetas se muestran tal como las escribes, en cualquier idioma.
-Los comentarios con // quedan en el .md y se omiten del PDF.
+Para exportar también los comentarios con //, marca «Incluir comentarios»
+en la vista previa del PDF. La casilla empieza desmarcada.
 La flecha de Modo guion muestra las escenas, los personajes y los tiempos.
 
 ABRIR VÍNCULOS
@@ -210,8 +225,10 @@ Restablecer recupera el diseño de fábrica o el que guardaste al crear tu
 tema personal. Pulsa Guardar y usar para confirmar. Tus temas aparecen
 en Mis temas dentro de la galería. Cada usuario tiene su propia colección.
 
-Claros    Qillqay Claro, Solarized Light, Catppuccin Latte y Rosé Pine Dawn.
-Oscuros   Qillqay Oscuro, Monokai, Solarized Dark, Dracula, Nord,
+Tawantinsuyu Claro y Oscuro son los temas predeterminados.
+Claros    Tawantinsuyu Claro, Solarized Light, Catppuccin Latte y
+          Rosé Pine Dawn.
+Oscuros   Tawantinsuyu Oscuro, Monokai, Solarized Dark, Dracula, Nord,
           Tokyo Night, Catppuccin Mocha y Gruvbox Dark.
 
 TABLAS
@@ -228,7 +245,9 @@ Markdown conserva su contenido.
 
 Pulsa Ctrl+T o usa el icono de tabla. Elige las dimensiones en Tamaño.
 Haz clic junto a una letra o un número para editarlo. Las flechas recorren
-las celdas. Para abrir la cuadrícula, haz doble clic o pulsa Ctrl+T.
+las celdas. Arrastra para seleccionar texto o haz doble clic en una palabra.
+Ctrl+A selecciona la celda y, al pulsarlo otra vez, todo el documento.
+Para abrir la cuadrícula, haz clic derecho en la tabla o pulsa Ctrl+T.
 Escribe en una celda. Tab avanza y Mayús+Tab retrocede. Para seleccionar
 varias filas o columnas, arrastra los números o las letras o usa Mayús+clic.
 Los botones de posición insertan a cada lado de la selección. Usa Cantidad
@@ -360,6 +379,10 @@ El documento original no se modifica. DOCX no está implementado.
 
 ORTOGRAFÍA
 Elige un idioma en ☰ > Ortografía. Qillqay lo recordará al volver a abrir.
+Haz clic derecho en una palabra subrayada para elegir una sugerencia o
+agregarla al diccionario personal. Ctrl+Z deshace la corrección.
+Las palabras se guardan por idioma en %LOCALAPPDATA%\Qillqay\personal-*.txt.
+Para quitar una, cierra Qillqay y borra esa línea.
 Si falta el diccionario, confirma su descarga. La revisión funciona sin
 conexión y el texto de tus notas permanece en tu equipo.
 
@@ -395,7 +418,10 @@ Instalar agrega Qillqay a Inicio para todos los usuarios. Las opciones
 de crear un acceso directo en el escritorio compartido y abrir Qillqay al
 finalizar vienen marcadas. Puedes desmarcar cualquiera antes de continuar.
 La instalación silenciosa (/S) omite la apertura. Añade /NODESKTOP para
-omitir también la creación del acceso directo.
+omitir también la creación del acceso directo. Si el acceso ya existe, se
+actualiza su ícono salvo que lo hayas personalizado.
+También se actualiza el ícono de Qillqay si ya está anclado a la barra de tareas.
+Si Windows aún muestra el anterior, se renovará al volver a iniciar sesión.
 Si ya está instalado, abre el mismo instalador y usa Reparar para restaurar el
 programa, el acceso de Inicio y las entradas de Abrir con. Desinstalar
 pide confirmación y conserva documentos, imágenes y preferencias.

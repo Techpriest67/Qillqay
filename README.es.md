@@ -24,7 +24,7 @@ Guarda tu trabajo, cierra Qillqay y ejecuta una vez el [instalador de Windows](h
 Pulsa **Alt+G** para escribir un guion en un archivo `.md`. Usa `#` para el título, `##` para una escena y `###` para un personaje. Pulsa **Enter** después del nombre para escribir el diálogo. **Ctrl+F1** abre la guía rápida.
 
 - Pulsa **Alt+5** en un diálogo y escribe la variante en la línea de abajo, después de `//[alt]`. **Alt+6** recorre las variantes consecutivas en orden y vuelve a la frase original.
-- Usa **Alt+9** para reordenar escenas o **Alt+0** para exportar las de un personaje. Las notas y variantes se conservan en el archivo Markdown y se omiten del PDF.
+- Usa **Alt+9** para reordenar escenas o **Alt+0** para exportar las de un personaje. Marca **Incluir comentarios** para añadir las notas y variantes al PDF.
 
 ## Actualizaciones
 
@@ -43,10 +43,11 @@ Al aceptar una actualización, Qillqay descarga el instalador y verifica su tama
 ## Para escribir y revisar
 
 - En Visual, pulsa **Enter** para empezar otro párrafo o **Shift+Enter** para bajar una línea. En Fuente, **Enter** inserta un solo salto de línea.
+- **Ctrl+Mayús+8** muestra las marcas de formato en Visual. **Ctrl+Mayús+N** permite revisar los cambios de espaciado antes de aplicarlos.
 - Al editar un fragmento, aparecen sus marcas de formato. Los archivos siguen siendo texto Markdown.
 - Arrastra pestañas entre ventanas y combina Visual, Fuente y Lectura en cada panel.
 - Edita tablas, pega imágenes dentro del documento o guárdalas como archivos aparte. Otros lectores pueden interpretar las imágenes incrustadas de manera distinta.
-- Personaliza los temas, busca y reemplaza texto o activa el modo de concentración con **F11**.
+- Personaliza los temas, busca y reemplaza texto o pulsa **F11** para ocultar las barras.
 - Previsualiza y exporta PDF con márgenes, orientación, enlaces y colores opcionales. Requiere Microsoft Print to PDF.
 
 Qillqay está en desarrollo. Conserva una copia de los documentos importantes y revisa las [precauciones de seguridad](SECURITY.md) antes de cargar extensiones.

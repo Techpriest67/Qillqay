@@ -9,8 +9,8 @@ constexpr int dialogId=201,buttonBase=3200;
 inline void (*checkDialog)(HWND)=nullptr;
 #endif
 inline LPCWSTR displayName(int i){
-    if(i==classicLight)return tx(L"Qillqay Claro",L"Qillqay Light",L"Qillqay K’anchay");
-    if(i==classicDark)return tx(L"Qillqay Oscuro",L"Qillqay Dark",L"Qillqay Tuta");
+    if(i==classicLight)return tx(L"Tawantinsuyu Claro",L"Tawantinsuyu Light",L"Tawantinsuyu K’anchay");
+    if(i==classicDark)return tx(L"Tawantinsuyu Oscuro",L"Tawantinsuyu Dark",L"Tawantinsuyu Tuta");
     return i<size?catalog[i].name:cfg.entries[i].name.c_str();
 }
 struct Gallery {
@@ -22,7 +22,7 @@ struct Gallery {
     HBRUSH background=nullptr;
     int dp(int n)const{return MulDiv(n,unit,96);}
     RECT bounds(int i)const{
-        int x=20+(i%columns)*178,y=i<4?47:220+(i/columns-1)*108;
+        int x=20+(i%columns)*178,y=i<columns?47:220+(i/columns-1)*108;
         return {dp(x),dp(y),dp(x+168),dp(y+98)};
     }
     HFONT makeFont(int h,int weight,LPCWSTR face)const{
@@ -81,8 +81,13 @@ struct Gallery {
         rect(dc,box(14,51,67,54),p.muted,3);
         rect(dc,box(72,51,115,54),p.muted,3);
         rect(dc,box(5,63,163,93),p.chrome,6);
-        label(dc,box(13,61,chosen?139:159,94),wstring(displayName(i))+(cfg.entries[i].edited()?L" ·":L""),caption,p.fg,DT_LEFT);
-        if(chosen)symbols::draw(dc,box(139,62,160,94),symbols::Icon::Check,dp(16),p.accent,p.chrome);
+        auto name=wstring(displayName(i))+(cfg.entries[i].edited()?L" ·":L"");
+        auto line=box(12,61,160,94);
+        SIZE text{};auto prev=SelectObject(dc,caption);
+        GetTextExtentPoint32W(dc,name.c_str(),length(name),&text);
+        SelectObject(dc,prev);
+        label(dc,line,name,text.cx>line.right-line.left?tag:caption,p.fg,DT_LEFT);
+        if(chosen)symbols::draw(dc,box(65,6,90,40),symbols::Icon::Check,dp(16),p.accent,p.bg);
         if(focused){auto ring=inner;InflateRect(&ring,-dp(3),-dp(3));DrawFocusRect(dc,&ring);}
     }
     void hover(int next){

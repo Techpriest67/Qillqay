@@ -155,13 +155,13 @@ struct Plan {
         }
     }
     // Keep the complete scenes for a character PDF.
-    wstring sides(int who)const{
+    wstring sides(int who,bool withComments=false)const{
         if(who<0 || who>=int(cast.size()))return {};
         auto mark=scriptMark(text);
         wstring out(text.substr(mark.start,mark.end-mark.start));
         out+=L"# "+cast[who].name+L"\n\n";
         for(const auto& r:rows){
-            if(internal(r.role) || r.role==Title || (!scenes.empty() && !cast[who].scenes.count(r.scene)))continue;
+            if((!withComments && internal(r.role)) || r.role==Title || (!scenes.empty() && !cast[who].scenes.count(r.scene)))continue;
             if(r.actor==who && r.role==Speaker){
                 auto line=trim(value(r));
                 if(at(line,0,L"### ")){out+=L"### ";line.remove_prefix(4);}

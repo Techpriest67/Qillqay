@@ -155,7 +155,7 @@ inline Range hit(HWND w,POINT pt,bool click){
     if(i>0 && (i==size || a.x>pt.x || a.y>pt.y))a=position(--i);
     if(i>=size || pt.x<a.x || pt.y<a.y)return {};
     auto b=position(i+1);
-    int em=MulDiv(cfg.fontSize,dpi,72);
+    int em=MulDiv(viewPoints(),dpi,72);
     int width=b.y==a.y && b.x>a.x?int(b.x-a.x):em;
     if(pt.x>=a.x+width || pt.y>=a.y+em*2)return {};
     return locate(file,mode,view,i,click);

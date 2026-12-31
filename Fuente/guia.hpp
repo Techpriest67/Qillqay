@@ -129,7 +129,7 @@ inline void drawScript(HDC dc,int scale){
     rule();
     row(tx(L"Diálogo",L"Dialogue",L"Rimay"),tx(L"Tras el nombre o la acotación",L"After a name or direction",L"Suti utaq imayna qhipanpi"),L"Enter",bodyFont,pal.fg);
     row(tx(L"Completar",L"Complete",L"Tukuchiy"),tx(L"Personajes y lugares en Visual",L"Names and locations in Visual",L"Rikuypi runakunapa, llaqtakunapa sutinkuna"),L"Tab",bodyFont,pal.fg);
-    row(tx(L"Comentario",L"Comment",L"Yuyarina"),tx(L"// No imprimir",L"// Do not print",L"// Ama imprimiychu"),L"//",mono,pal.quote);
+    row(tx(L"Comentario",L"Comment",L"Yuyarina"),tx(L"// Pausa breve",L"// Short pause",L"// Pisi suyay"),L"//",mono,pal.quote);
     rect(dc,{0,u(y),u(scriptWidth),u(y)+1},pal.border);
     cell(22,690,y+3,y+33,tx(L"Editar en modo normal puede alterar el formato. Fuente muestra todas las marcas del .md.",
         L"Editing in normal mode can change formatting. Raw shows every marker in the .md file.",

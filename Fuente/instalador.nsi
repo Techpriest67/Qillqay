@@ -4,7 +4,9 @@
 !include "nsDialogs.nsh"
 !include "FileFunc.nsh"
 !include "WordFunc.nsh"
-!define VER "0.27.12"
+!define VER "0.28.11"
+; Stable across releases so pinned copies of our shortcuts keep working.
+!define APPICON "Qillqay-Tawantinsuyu.ico"
 Name "Qillqay"
 Caption "Qillqay ${VER}"
 UninstallCaption "Qillqay ${VER}"
@@ -68,6 +70,7 @@ Var intro
 Var optDesktop
 Var optLaunch
 Var createDesktop
+Var ownedDesktop
 Var launch
 Var label
 Var okText
@@ -324,21 +327,34 @@ Function un.onInit
     !insertmacro confirmRemove
 FunctionEnd
 
+; Refresh or remove only an unchanged shortcut made by setup.
+!macro checkDesktop
+    StrCpy $ownedDesktop 0
+    ClearErrors
+    ReadRegStr $1 ${ROOT} "${PREF}" "DesktopStamp"
+    ${If} $1 != ""
+    ${AndIf} ${FileExists} "${DESKLINK}"
+        GetFileTime "${DESKLINK}" $2 $3
+        ${IfNot} ${Errors}
+        ${AndIf} $1 == "$2-$3"
+            StrCpy $ownedDesktop 1
+        ${EndIf}
+    ${EndIf}
+    ClearErrors
+!macroend
+
 ; Delete only the files and registrations created by this package.
 !macro removeFiles
     ClearErrors
     Delete "$INSTDIR\Qillqay.exe"
     IfFileExists "$INSTDIR\Qillqay.exe" failed
+    Delete "$INSTDIR\${APPICON}"
+    IfFileExists "$INSTDIR\${APPICON}" failed
     Delete "${LINK}"
-    ; Remove only the unchanged desktop link created by our installer.
-    ReadRegStr $1 ${ROOT} "${PREF}" "DesktopStamp"
-    ${If} $1 != ""
-    ${AndIf} ${FileExists} "${DESKLINK}"
-        GetFileTime "${DESKLINK}" $2 $3
-        ${If} $1 == "$2-$3"
-            Delete "${DESKLINK}"
-            IfFileExists "${DESKLINK}" failed
-        ${EndIf}
+    !insertmacro checkDesktop
+    ${If} $ownedDesktop == 1
+        Delete "${DESKLINK}"
+        IfFileExists "${DESKLINK}" failed
     ${EndIf}
     DeleteRegValue ${ROOT} "${PREF}" "DesktopStamp"
     Delete "$INSTDIR\LEEME.txt"
@@ -371,7 +387,21 @@ FunctionEnd
 
 !macro result
     !ifndef QILLQAY_TEST
+        ; Refresh file types, then invalidate individual cached icons, including
+        ; pins from older versions that still use the embedded executable icon.
         System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+        ${If} ${FileExists} "$INSTDIR\Qillqay.exe"
+            System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x2005, w "$INSTDIR\${APPICON}", p 0)'
+            System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x2005, w "$INSTDIR\Qillqay.exe", p 0)'
+            System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x2005, w "${LINK}", p 0)'
+            ${If} ${FileExists} "${DESKLINK}"
+                System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x2005, w "${DESKLINK}", p 0)'
+            ${EndIf}
+        ${EndIf}
+        System::Call 'shell32::SHChangeNotify(i 0x1000, i 0x2005, w "$DESKTOP", p 0)'
+        SetShellVarContext current
+        System::Call 'shell32::SHChangeNotify(i 0x1000, i 0x2005, w "$DESKTOP", p 0)'
+        SetShellVarContext all
     !endif
     IfSilent +2
     MessageBox MB_ICONINFORMATION "$okText"
@@ -432,6 +462,7 @@ Section
             Delete "$9"
             Goto failed
         stageOK:
+        File /oname=${APPICON} "qillqay.ico"
         File "..\LEEME.txt"
         File "..\MANUAL.md"
         File "..\LICENSE"
@@ -439,15 +470,20 @@ Section
         IfErrors failed
         ${loc} $5 "Documento Markdown" "Markdown document" "Markdown qillqa"
         ${loc} $6 "Editor Markdown sin conexión" "Offline Markdown editor" "Markdown qillqana"
-        CreateShortCut "${LINK}" "$INSTDIR\Qillqay.exe" "" "$INSTDIR\Qillqay.exe" 0 SW_SHOWNORMAL "" "$6"
+        CreateShortCut "${LINK}" "$INSTDIR\Qillqay.exe" "" "$INSTDIR\${APPICON}" 0 SW_SHOWNORMAL "" "$6"
         IfErrors failed
+        ; /NODESKTOP skips creation, but in-app upgrades still refresh our link.
+        !insertmacro checkDesktop
+        ${If} ${FileExists} "${DESKLINK}"
+            StrCpy $createDesktop $ownedDesktop
+        ${EndIf}
         ${If} $createDesktop == 1
-        ${AndIfNot} ${FileExists} "${DESKLINK}"
-            CreateShortCut "${DESKLINK}" "$INSTDIR\Qillqay.exe" "" "$INSTDIR\Qillqay.exe" 0 SW_SHOWNORMAL "" "$6"
+            CreateShortCut "${DESKLINK}" "$INSTDIR\Qillqay.exe" "" "$INSTDIR\${APPICON}" 0 SW_SHOWNORMAL "" "$6"
             IfErrors failed
             GetFileTime "${DESKLINK}" $2 $3
             IfErrors failed
             WriteRegStr ${ROOT} "${PREF}" "DesktopStamp" "$2-$3"
+            IfErrors failed
         ${EndIf}
         WriteRegDWORD ${ROOT} "${PREF}" "DefaultLanguage" $langID
         ; Keep the per-user first-run marker through upgrades and repairs.
@@ -462,7 +498,7 @@ Section
     WriteRegStr ${ROOT} "${UNKEY}" "DisplayVersion" "${VER}"
     WriteRegStr ${ROOT} "${UNKEY}" "Publisher" "Qillqay"
     WriteRegStr ${ROOT} "${UNKEY}" "InstallLocation" "$INSTDIR"
-    WriteRegStr ${ROOT} "${UNKEY}" "DisplayIcon" "$INSTDIR\Qillqay.exe,0"
+    WriteRegStr ${ROOT} "${UNKEY}" "DisplayIcon" "$INSTDIR\${APPICON},0"
     WriteRegStr ${ROOT} "${UNKEY}" "UninstallString" '"$INSTDIR\Desinstalar.exe"'
     WriteRegStr ${ROOT} "${UNKEY}" "QuietUninstallString" '"$INSTDIR\Desinstalar.exe" /S'
     WriteRegDWORD ${ROOT} "${UNKEY}" "NoModify" 1
@@ -470,7 +506,8 @@ Section
     WriteRegDWORD ${ROOT} "${UNKEY}" "EstimatedSize" 530
     WriteRegStr ${ROOT} "${CLASSES}\Qillqay.Markdown" "" "$5"
     WriteRegStr ${ROOT} "${CLASSES}\Qillqay.Markdown" "FriendlyTypeName" "$5"
-    WriteRegStr ${ROOT} "${CLASSES}\Qillqay.Markdown\DefaultIcon" "" '"$INSTDIR\Qillqay.exe",0'
+    WriteRegStr ${ROOT} "${CLASSES}\Qillqay.Markdown\DefaultIcon" "" '"$INSTDIR\${APPICON}",0'
+    WriteRegStr ${ROOT} "${APPKEY}\DefaultIcon" "" '"$INSTDIR\${APPICON}",0'
     WriteRegStr ${ROOT} "${CLASSES}\Qillqay.Markdown\shell\open\command" "" '"$INSTDIR\Qillqay.exe" "%1"'
     WriteRegStr ${ROOT} "${APPKEY}" "FriendlyAppName" "Qillqay"
     WriteRegStr ${ROOT} "${APPKEY}\shell\open\command" "" '"$INSTDIR\Qillqay.exe" "%1"'
@@ -480,12 +517,19 @@ Section
     WriteRegStr ${ROOT} "${CLASSES}\.markdown\OpenWithProgids" "Qillqay.Markdown" ""
     WriteRegStr ${ROOT} "${CAPS}" "ApplicationName" "Qillqay"
     WriteRegStr ${ROOT} "${CAPS}" "ApplicationDescription" "$6"
-    WriteRegStr ${ROOT} "${CAPS}" "ApplicationIcon" "$INSTDIR\Qillqay.exe,0"
+    WriteRegStr ${ROOT} "${CAPS}" "ApplicationIcon" "$INSTDIR\${APPICON},0"
     WriteRegStr ${ROOT} "${CAPS}\FileAssociations" ".md" "Qillqay.Markdown"
     WriteRegStr ${ROOT} "${CAPS}\FileAssociations" ".markdown" "Qillqay.Markdown"
     WriteRegStr ${ROOT} "${BASE}\RegisteredApplications" "Qillqay" "${CAPS}"
     WriteRegStr ${ROOT} "${BASE}\Microsoft\Windows\CurrentVersion\App Paths\Qillqay.exe" "" "$INSTDIR\Qillqay.exe"
         IfErrors failed
+        ; Request per-user icon migration even on silent, in-app and repair installs.
+        ; The installed editor delegates to the interactive shell without opening a tab.
+        ; A missing desktop (e.g. unattended setup) is handled on first normal launch.
+        !ifndef QILLQAY_TEST
+            ExecWait '"$INSTDIR\Qillqay.exe" --refresh-taskbar-icon' $0
+            ClearErrors
+        !endif
         ${If} $operation == repair
             ${loc} $okText "Qillqay se reparó correctamente." "Qillqay was repaired." "Qillqay allichasqaña."
         ${Else}

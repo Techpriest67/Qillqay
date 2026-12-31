@@ -5,7 +5,7 @@
 namespace symbols {
 enum class Icon {
     Menu, Plus, Down, Search, Palette, Sun, Moon, Expand, Open, Save, Undo, Redo,
-    Bullets, Todo, Link, Image, Grid, Check, Split, Count
+    Bullets, Todo, Link, Image, Grid, Check, Split, ZoomIn, ZoomOut, Count
 };
 inline void trace(HDC dc,Icon id,int size,COLORREF ink){
     auto u=[&](int v){return MulDiv(v,size,32);};
@@ -39,8 +39,11 @@ inline void trace(HDC dc,Icon id,int size,COLORREF ink){
         line(3,15,27,15);line(15,3,15,27);break;
     case Icon::Down:
         line(5,11,16,22);to(27,11);break;
-    case Icon::Search:
-        ring(13,13,10);line(20,20,29,29);break;
+    case Icon::Search:case Icon::ZoomOut:case Icon::ZoomIn:
+        ring(13,13,10);line(20,20,29,29);
+        if(id!=Icon::Search)line(8,13,19,13);
+        if(id==Icon::ZoomIn)line(13,8,13,19);
+        break;
     case Icon::Palette:
         move(16,29);curve(8,29,3,23,3,16);curve(3,8,9,3,16,3);
         curve(24,3,29,8,29,15);curve(29,20,26,21,22,21);

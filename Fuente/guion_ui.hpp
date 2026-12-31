@@ -461,7 +461,7 @@ void tools(int choice){
         if(actor>=int(p.cast.size()))return;
         auto& who=p.cast[actor];
         switch((choice-100)%3){
-        case 0:{auto copy=p.sides(actor);exportPdf({},false,true,true,&copy);return;}
+        case 0:{auto copy=p.sides(actor,true);exportPdf({},false,true,true,&copy);return;}
         case 1:{
             if(d.mode==Reader)return;
             wstring label=wstring(L"// ")+commentLabel(CommentType::Profile,uiLanguage)+L" "+who.name+L" · ",value;

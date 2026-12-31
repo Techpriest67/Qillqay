@@ -24,7 +24,7 @@ Save your work, close Qillqay and run the [Windows installer](https://techpriest
 Press **Alt+G** to write a script in a regular `.md` file. Use `#` for the title, `##` for a scene and `###` for a character. Press **Enter** after a character name to write dialogue. **Ctrl+F1** opens the [script reference](MANUAL.md#script-mode) in the editor.
 
 - Press **Alt+5** on a line of dialogue to type an alternative directly below it after `//[alt]`. **Alt+6** cycles through consecutive alternatives in order and returns to the original line.
-- Use **Alt+9** to reorder scenes or **Alt+0** to export a character’s scenes. Notes and alternate lines stay in the Markdown file and are omitted from the PDF.
+- Use **Alt+9** to reorder scenes or **Alt+0** to export a character’s scenes. Select **Include comments** to add notes and alternate lines to the PDF.
 
 ## Updates
 
@@ -43,10 +43,11 @@ When you accept an update, Qillqay downloads the installer, checks its size, SHA
 ## Write and review
 
 - In Visual, press **Enter** for a new paragraph or **Shift+Enter** for a single line break. In Raw, **Enter** inserts a single line break.
+- **Ctrl+Shift+8** shows formatting marks in Visual. **Ctrl+Shift+N** previews spacing changes before you apply them.
 - Place the caret inside formatted text to reveal its Markdown markers.
 - Drag tabs between windows. Combine Visual, Raw and Read in independently scrollable panes.
 - Edit tables visually. Paste images directly into a note or keep them in a separate folder. Support for embedded images varies across Markdown readers.
-- Customize themes, find and replace text, or press **F11** to focus on writing.
+- Customize themes, find and replace text, or press **F11** to hide the toolbars.
 - Preview PDFs with adjustable margins, page orientation, hyperlinks and optional theme colors. Requires Microsoft Print to PDF.
 
 This is experimental software. Back up important documents and read the [security notes](SECURITY.md) before loading native plugins.

@@ -20,7 +20,7 @@ inline void escape(string& out,wchar_t c){
         out+="\\u";out+=std::to_string(static_cast<short>(c));out+='?';
     }
 }
-inline string rtf(const Projection& view,const Palette& p,View face,int size,int width,View raw={},const ScriptWords& words=defaultWords){
+inline string rtf(const Projection& view,const Palette& p,View face,int size,int width,View raw={},const ScriptWords& words=defaultWords,int zoom=100){
     const wstring& s=view.text;
     vector<Run> runs(s.size()+1);
     for(const auto& span:view.spans){
@@ -40,6 +40,7 @@ inline string rtf(const Projection& view,const Palette& p,View face,int size,int
         case Highlight:flags=Highlighted;break;
         case Quote:flags=Slanted;color=Quotation;break;
         case Syntax:case Divider:color=Muted;break;
+        case FootRef:flags=Heavy;color=Hypertext;break;
         case Link:flags=Under;color=Hypertext;break;
         case Image:color=Muted;break;
         case Code:case CodeBlock:case Fence:
@@ -95,7 +96,7 @@ inline string rtf(const Projection& view,const Palette& p,View face,int size,int
     for(int start=0;start<=n;){
         int end=lineEnd(s,start);
         auto kind=runs[start].paragraph;
-        out+="\\pard\\plain\\f0\\cf2\\fs";number(size*2);
+        out+="\\pard\\plain\\f0\\cf2\\fs";number(MulDiv(size*2,zoom,100));
         // Proportional line spacing would add 15% of a large picture's
         // height to the following gap. Use a constant margin instead.
         bool picture=end==start+1 && s[start]==L'▧';
@@ -109,6 +110,12 @@ inline string rtf(const Projection& view,const Palette& p,View face,int size,int
             if(inset){out+="\\li";number(inset);out+="\\ri";number(inset);}
             if(role==script::Scene || role==script::Act)out+="\\sb100\\sa75";
             else if(role==script::Pause && !(view.focus.a>=0 && view.visible(view.focus.a)==start))out+="\\fs12\\sl-135\\slmult0";
+        }
+        else if(!plan.enabled && kind<2){
+            int em=10*MulDiv(size*2,zoom,100);
+            auto m=spacing::metrics(raw,view,start,em);
+            if(m.exact){out+="\\sl-";number(m.exact);out+="\\slmult0";}
+            out+="\\sb";number(m.before);out+="\\sa";number(m.after);
         }
         else if(kind==1)out+=start?"\\sb45\\sa40":"\\sa40";
         else if(kind>=2){
@@ -133,7 +140,7 @@ inline string rtf(const Projection& view,const Palette& p,View face,int size,int
                 if((f.flags&Shaded) && !(f.flags&Highlighted)){
                     out+="\\highlight";number(Background);
                 }
-                if(f.points){out+="\\fs";number((size+f.points)*2);}
+                if(f.points){out+="\\fs";number(MulDiv((size+f.points)*2,zoom,100));}
                 out+=' ';
             }
             do{escape(out,s[i++]);}while(i<end && runs[i].same(f));
@@ -148,8 +155,8 @@ inline string rtf(const Projection& view,const Palette& p,View face,int size,int
     out+="}";
     return out;
 }
-inline bool stream(HWND w,const Projection& view,const Palette& colors,View face,int size,int width,View raw={},const ScriptWords& words=defaultWords){
-    string data=rtf(view,colors,face,size,width,raw,words);
+inline bool stream(HWND w,const Projection& view,const Palette& colors,View face,int size,int width,View raw={},const ScriptWords& words=defaultWords,int zoom=100){
+    string data=rtf(view,colors,face,size,width,raw,words,zoom);
     PlainInput input{reinterpret_cast<const BYTE*>(data.data()),data.size()};
     EDITSTREAM st{};st.dwCookie=reinterpret_cast<DWORD_PTR>(&input);st.pfnCallback=copyUnicode;
     send(w,EM_STREAMIN,SF_RTF,reinterpret_cast<LPARAM>(&st));

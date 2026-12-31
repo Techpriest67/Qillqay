@@ -77,21 +77,72 @@ void advance(double now){
     for(auto& m:panes)if(m.pane)frame(m,now);
     if(!running() && timer)CancelWaitableTimer(timer);
 }
+// RichEdit can scroll by pixels beyond the scrollbar's usual bottom.
+// Extend only the wheel's range. Paragraph spacing is part of the native
+// selection rectangle and must never be used to create scrolling room.
+struct Limits {
+    int page=0,normal=0,bottom=0;
+};
+int lineStep(){return MulDiv(viewPoints()*4,dpi,72*3);}
+Limits limits(HWND w,bool jumpToEnd=false){
+    if(busy || !ready || active<0)return {};
+    bool other=sidePane.open() && w==sidePane.window();
+    bool room=(other?sidePane.mode!=Source:visual()) &&
+              !scriptMark(other?sidePane.file().raw:doc().raw).present;
+    // A fresh stream may have only an estimated range. Resolve the last
+    // line for an explicit bottom jump, never for each animated frame.
+    POINTL last{};
+    bool hasBar=(GetWindowLongW(w,GWL_STYLE)&WS_VSCROLL)!=0;
+    if(room && (jumpToEnd || !hasBar))
+        send(w,EM_POSFROMCHAR,WPARAM(&last),length(other?sidePane.view.text:projection.text));
+    int page=0,height=0;
+    SCROLLINFO info{sizeof info,SIF_RANGE|SIF_PAGE};
+    if(hasBar && GetScrollInfo(w,SB_VERT,&info) && info.nPage){
+        page=int(info.nPage);height=info.nMax;
+    }else{
+        if(!room)return {};
+        // A hidden scrollbar retains the previous tab's range. Use the
+        // last line's document position instead. EM_REQUESTRESIZE would
+        // reset the scroll offset for documents shorter than one page.
+        RECT r{};ptr(w,EM_GETRECT,0,&r);
+        page=r.bottom-r.top;
+        POINT pos{};ptr(w,EM_GETSCROLLPOS,0,&pos);
+        height=min(page,int(last.y+pos.y-r.top)+lineStep());
+    }
+    if(page<=0)return {};
+    return {page,max(0,height-page),max(0,height-(room?page/2:page))};
+}
+// Native steps clamp to the scrollbar thumb, which would jump back half
+// a page on the first upward notch. Use pixels only in the extra range.
+bool endScroll(HWND w,int code,int count=1){
+    if(code!=SB_BOTTOM && code!=SB_LINEUP && code!=SB_LINEDOWN &&
+       code!=SB_PAGEUP && code!=SB_PAGEDOWN)return false;
+    auto limit=limits(w,code==SB_BOTTOM);
+    if(limit.bottom==limit.normal)return false;
+    POINT pos{};ptr(w,EM_GETSCROLLPOS,0,&pos);
+    int y=limit.bottom;
+    if(code!=SB_BOTTOM){
+        int step=code==SB_PAGEUP || code==SB_PAGEDOWN?limit.page:lineStep();
+        int delta=(code==SB_LINEUP || code==SB_PAGEUP?-count:count)*step;
+        if(pos.y<=limit.normal && pos.y+delta<=limit.normal)return false;
+        y=clamp(int(pos.y)+delta,0,limit.bottom);
+    }
+    if(pos.y!=y){
+        pos.y=y;ptr(w,EM_SETSCROLLPOS,0,&pos);
+        if(editable(w) && checking())scheduleSpell(400);
+    }
+    return true;
+}
 bool scroll(HWND w,int delta,UINT lines){
     BOOL animate=FALSE;
     if(!SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&animate,0) || !animate)return false;
-    // RichEdit retains old scrollbar limits if a short tab hides the bar.
-    if(!(GetWindowLongW(w,GWL_STYLE)&WS_VSCROLL))return false;
-    SCROLLINFO info{sizeof info,SIF_RANGE|SIF_PAGE};
-    if(!GetScrollInfo(w,SB_VERT,&info) || !info.nPage)return false;
-    int bottom=info.nMax-int(info.nPage);
+    int bottom=limits(w).bottom;
     if(bottom<=0)return false;
     POINT pos{};ptr(w,EM_GETSCROLLPOS,0,&pos);
     auto& m=panes[w==preview];
     // Use body text metrics so headings, blank lines and tall table rows
     // don't change wheel speed. Retain fractional high-resolution deltas.
-    const int lineHeight=MulDiv(cfg.fontSize*4,dpi,72*3); // 4/3 em in pixels
-    double pixels=-double(delta)*min(lines,100u)*lineHeight/WHEEL_DELTA;
+    double pixels=-double(delta)*min(lines,100u)*lineStep()/WHEEL_DELTA;
     bool restart=m.steps.empty() || m.pane!=w || m.last!=pos.y || m.steps.back().pixels*pixels<0;
     double from=restart?pos.y:m.target;
     double target=clamp(from+pixels,0.0,double(bottom));

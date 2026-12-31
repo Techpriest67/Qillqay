@@ -30,6 +30,7 @@ inline bool installingWindows(int id){return id==Spanish || id==English;}
 inline const quechua::Model& model(int id){return id==Collao?quechua::cusco:quechua::southern;}
 inline wstring folder(){return cfg.file.empty()?wstring{}:files::dir(cfg.file);}
 inline LPCWSTR label(const Option& option){return tx(option.es,option.en,option.qu);}
+inline void loadPersonal();
 inline bool choose(int id,bool persist){
     LPCWSTR key=L"off";
     for(auto& o:options)if(o.id==id)key=o.key;
@@ -53,7 +54,7 @@ inline bool choose(int id,bool persist){
         }
         speller.Reset();spanish.reset();
     }
-    selected=id;
+    selected=id;loadPersonal();
 #ifndef QILLQAY_VALIDAR
     if(persist && !cfg.file.empty()){
         CreateDirectoryW(folder().c_str(),nullptr);

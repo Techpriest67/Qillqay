@@ -410,8 +410,11 @@ inline void guideSample(Document& d){
     guideLegend(d);
 }
 inline SIZE extent(UINT width,UINT height,int percent,int available,int resolution,bool paper=false){
+    // Authored percentages remain relative to the column. Automatic sizes
+    // follow the on-screen zoom up to the available width.
+    double density=double(resolution)/96*(paper?1.0:zoomPercent/100.0);
     double scale=percent?double(available)*percent/(100.*width):
-        min(double(resolution)/96,min(double(available)/width,620.*resolution/(96.*height)));
+        min(density,min(double(available)/width,620.*density/height));
     scale=min(scale,(paper?700.:1500.)*resolution/(96.*height));
     return {max(1L,LONG(width*scale+0.5)),max(1L,LONG(height*scale+0.5))};
 }

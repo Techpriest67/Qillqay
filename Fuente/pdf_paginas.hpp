@@ -116,18 +116,18 @@ class Pages {
     wstring lastSpeaker;
     bool scriptLine(View text,const Projection& data,int a,size_t first,script::Role role){
         using namespace script;
-        if(internal(role))return true;
+        const bool comment=internal(role);
         if(role==Pause){
             if(open && y>top)y+=u(10);
             return true;
         }
         bool head=script::heading(role),cue=role==Speaker;
         if(cue)lastSpeaker=text;
-        else if(!spoken(role))lastSpeaker.clear();
+        else if(!comment && !spoken(role))lastSpeaker.clear();
         int em=MulDiv(job.size+(role==script::Title?5:0),dy,72);
         auto& fonts=fontsFor(em);
         int step=fonts.choose(head || cue);
-        if(role==Direction)fonts.base=formato::Slanted;
+        if(role==Direction || comment)fonts.base=formato::Slanted;
         int inset=width()*indent(role)/100;
         tablas::CellText content(text,data,first,a);
         vector<View> lines;
@@ -139,6 +139,7 @@ class Pages {
         if(cue){
             for(auto next=cache.roles.upper_bound(a);next!=cache.roles.end();++next){
                 auto r=next->second;
+                if(internal(r) && !job.includeComments)continue;
                 if(r!=Direction && r!=Speech)break;
                 int pos=next->first,end=lineEnd(data.text,pos);
                 auto part=View(data.text).substr(pos,end-pos);
@@ -158,7 +159,7 @@ class Pages {
             auto slug=links::slug(text);
             if(!slug.empty())marks.headings.emplace(slug,Marks::Anchor{marks.page,y});
         }
-        auto color=head?p.heading:cue?p.accent:role==Direction?p.quote:p.fg;
+        auto color=head?p.heading:cue?p.accent:(role==Direction || comment)?p.quote:p.fg;
         for(size_t i=0;i<lines.size();++i){
             if(role==Speech && i && !lastSpeaker.empty() && y+step>bottom){
                 if(!space(2*step))return false;
@@ -179,6 +180,13 @@ class Pages {
         return true;
     }
     bool paragraph(View text,const Projection& data,int a,size_t first,int style){
+        if(style==Divider){
+            int step=u(18);
+            if(!space(step))return false;
+            int middle=y+step/2;
+            proof.fill({left,middle,right,middle+line},p.quote);
+            y+=step;return true;
+        }
         if(cache.scriptMode && &data==&cache.data){
             auto found=cache.roles.find(a);
             if(found!=cache.roles.end() && found->second!=script::Plain && found->second!=script::Shot)
@@ -193,7 +201,7 @@ class Pages {
         int normal=fonts.choose(heading);
         if(quote)fonts.base=formato::Slanted;
         int step=MulDiv(normal,115,100);
-        auto color=heading?p.heading:quote || style==Done || style==Divider?p.quote:p.fg;
+        auto color=heading?p.heading:quote || style==Done?p.quote:p.fg;
         tablas::CellText content(text,data,first,a);
         vector<View> lines;
         content.lines(fonts,width(),&lines);
@@ -347,7 +355,7 @@ public:
         if(stopped() || !cache.prepare(job.copy,job.scriptWords))return false;
         const auto& data=cache.data;
         const auto& grids=cache.grids;
-        View text=data.text;
+        View text=exportBody(data.text);
         size_t first=0;
         for(int a=0;a<length(text);){
             auto grid=grids.find(a);
@@ -362,7 +370,7 @@ public:
                 auto& f=data.spans[next++];
                 if(Projection::blockMark(f.style) || f.style==Divider)style=f.style;
             }
-            if(cache.scriptMode){
+            if(cache.scriptMode && !job.includeComments){
                 auto found=cache.roles.find(a);
                 if(found!=cache.roles.end() && script::internal(found->second)){first=next;a=b+1;continue;}
             }
@@ -377,7 +385,7 @@ public:
                 }
                 part=f.show.b;
             }
-            if((part<b || a==b) && (a!=b || b+1<length(text) || !open) &&
+            if((part<b || a==b) &&
                !paragraph(text.substr(part,b-part),data,part,first,style))return false;
             first=next;a=b+1;
         }

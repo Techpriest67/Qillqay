@@ -33,10 +33,13 @@ enum Mode {Visual, Source, Split, Reader};
 enum Id {Menu=100,New,Open,Save,SaveAs,Close,Exit,Print,AutoSave,RegisterMD,Undo,Redo,SelectAll,
     Find,Next,ReplaceOne,ReplaceAll,HideFind,Concentrate,Theme,ThemeGallery,Font,ZoomIn,ZoomOut,ResetZoom,EditTheme,
     FormatMenu,H1,H2,H3,Paragraph,Strong,Emphasis,Cross,Mono,HighlightText,Unordered,Ordered,Todo,Blockquote,Hyperlink,Picture,Grid,More,
-    Spelling,Spanish,English,NoSpell,About,Guide,QuickGuide,PluginGuide,LoadPlugin,LangEs,LangEn,LangQu,SavePortable,PasteEmbedded,PasteFolder,CompressOff,CompressBalanced,CompressCompact,WrapTables,SlideTables,OpenInTab,OpenInWindow,Chanka,Collao,Unified,ClearRecent,CheckUpdates,AutoUpdates,ScriptToggle,ScriptTools,ScriptTags,ModeStart=200,PaneNext=210,PanePick=220,PaneView=230,PaneNew=240,ViewMenu=250,RecentStart=320,TabStart=1000,TabX=2000,RightTab=3000,RightX=4000};
+    Spelling,Spanish,English,NoSpell,About,Guide,QuickGuide,PluginGuide,LoadPlugin,LangEs,LangEn,LangQu,SavePortable,PasteEmbedded,PasteFolder,CompressOff,CompressBalanced,CompressCompact,WrapTables,SlideTables,OpenInTab,OpenInWindow,Chanka,Collao,Unified,ClearRecent,CheckUpdates,AutoUpdates,ScriptToggle,ScriptTools,ScriptTags,Footnote,ExportHtml,NormalizeSpacing,ShowMarks,ModeStart=200,PaneNext=210,PanePick=220,PaneView=230,PaneNew=240,ViewMenu=250,RecentStart=320,TabStart=1000,TabX=2000,RightTab=3000,RightX=4000};
 enum Timer : UINT_PTR {paintTimer=1,saveTimer,statsTimer,spellTimer,pdfTimer,peerTimer,imageTimer,writerTimer,dictionaryTimer,updateTimer};
 constexpr UINT liveSelection=WM_APP+26;
 bool liveQueued=false;
+// A selection in RichEdit has a fixed end and a moving end. Background
+// formatting restores sorted offsets and would silently swap those ends.
+bool deferredPaint=false,deferredSpell=false;
 constexpr int visualLimit=1024*1024;
 struct PicturePreview {
     int width=0,height=0;
@@ -200,6 +203,10 @@ struct Config : themes::Preferences{
         WritePrivateProfileStringW(L"Qillqay",L"Fuente",baseFace.c_str(),file.c_str());
     }
 } cfg;
+// View scale is independent of the saved theme and PDF font size.
+int zoomPercent=100;
+int viewPoints(){return MulDiv(cfg.fontSize,zoomPercent,100);}
+int viewTwips(int extra=0){return 10*MulDiv((cfg.fontSize+extra)*2,zoomPercent,100);}
 HWND win,editor,preview,findBox,replaceBox,tip;
 HBRUSH fieldBrush;
 HINSTANCE instance;
@@ -381,7 +388,7 @@ void arm(UINT_PTR id,UINT delay){SetTimer(win,id,delay,nullptr);}
 // Underline offsets are valid only for the current projection and viewport.
 vector<Range> spellMarks;
 void scheduleSpell(UINT delay){
-    spellMarks.clear();
+    spellMarks.clear();deferredSpell=false;
     if(checking() && active>=0 && doc().mode!=Reader)arm(spellTimer,delay);
     else KillTimer(win,spellTimer);
 }
@@ -403,21 +410,25 @@ struct FrameUpdate {
 // changes go through formato::stream unless RichEdit normalizes the text.
 namespace tablas {
     inline void measure(HWND,const Projection&,const Document&);
+    inline bool selectCell(HWND);
+    inline void adjustCellEdit(Range,Patch&);
     struct StillGrid {int raw;RECT box;};
     inline vector<StillGrid> cleanGrids(HWND);
     inline void preserveGrids(HWND,const vector<StillGrid>&);
 }
+#include "espaciado.hpp"
 int editedLine=-1;
+bool showMarks=false;
 void formatControl(HWND w,bool formatted,Range part={-1,-1},const Projection& view=projection){
     bool local=part.a>=0;
-    if(local && part.empty())return;
+    if(local && part.b>length(view.text))return;
     const auto& file=sidePane.open() && w==sidePane.window()?sidePane.file():doc();
     bool scripted=formatted && scriptMark(file.raw).present;
     const auto& p=pal;
     if(!local)send(w,EM_SETBKGNDCOLOR,0,p.bg);
     CHARFORMAT2W base{};base.cbSize=sizeof(base);
     base.dwMask=CFM_FACE|CFM_SIZE|CFM_COLOR|CFM_BOLD|CFM_ITALIC|CFM_UNDERLINE|CFM_STRIKEOUT|CFM_BACKCOLOR;
-    base.yHeight=cfg.fontSize*20;base.crTextColor=p.fg;base.crBackColor=p.bg;
+    base.yHeight=viewTwips();base.crTextColor=p.fg;base.crBackColor=p.bg;
     wcscpy_s(base.szFaceName,formatted?(scripted?L"Courier New":cfg.face.c_str()):L"Consolas");
     if(local)selectRange(w,part);
     ptr(w,EM_SETCHARFORMAT,local?SCF_SELECTION:SCF_ALL,&base);
@@ -438,7 +449,7 @@ void formatControl(HWND w,bool formatted,Range part={-1,-1},const Projection& vi
         auto color=[&](COLORREF value){f.dwMask|=CFM_COLOR;f.crTextColor=value;};
         if(s.style<=6){
             f.dwMask=CFM_BOLD|CFM_SIZE;f.dwEffects=CFE_BOLD;color(p.heading);
-            int add[]={0,12,6,3,2,1,0};f.yHeight=(cfg.fontSize+add[s.style])*20;
+            int add[]={0,12,6,3,2,1,0};f.yHeight=viewTwips(add[s.style]);
             auto h=para;h.dySpaceBefore=s.show.a==0?0:45;h.dySpaceAfter=40;
             ptr(w,EM_SETPARAFORMAT,0,&h);
         }else switch(s.style){
@@ -461,11 +472,12 @@ void formatControl(HWND w,bool formatted,Range part={-1,-1},const Projection& vi
             f.dwMask|=CFM_BACKCOLOR;f.crBackColor=p.code;break;
         }
         case Code:case CodeBlock:case Fence:
-            f.dwMask=CFM_FACE|CFM_SIZE|CFM_BACKCOLOR;f.yHeight=(cfg.fontSize-1)*20;f.crBackColor=p.code;
+            f.dwMask=CFM_FACE|CFM_SIZE|CFM_BACKCOLOR;f.yHeight=viewTwips(-1);f.crBackColor=p.code;
             wcscpy_s(f.szFaceName,L"Consolas");color(s.style==Fence?p.muted:p.syntax);break;
         case Quote:color(p.quote);f.dwMask|=CFM_ITALIC;f.dwEffects=CFE_ITALIC;break;
         case Syntax:case Divider:color(p.muted);break;
         case Image:color(p.muted);break;
+        case FootRef:color(p.link);f.dwMask|=CFM_BOLD;f.dwEffects=CFE_BOLD;break;
         case Link:color(p.link);f.dwMask|=CFM_UNDERLINE;f.dwEffects=CFE_UNDERLINE;break;
         case Done:
             color(p.muted);ptr(w,EM_SETCHARFORMAT,SCF_SELECTION,&f);[[fallthrough]];
@@ -474,6 +486,21 @@ void formatControl(HWND w,bool formatted,Range part={-1,-1},const Projection& vi
         default:break;
         }
         if(f.dwMask) ptr(w,EM_SETCHARFORMAT,SCF_SELECTION,&f);
+    }
+    if(!scripted){
+        // Mirror streamed RTF on incremental edits, including the gap on
+        // either side when a heading, rule or list marker is typed or removed.
+        View s=view.text;
+        int a=local?lineStart(s,part.a):0,b=local?lineEnd(s,part.b):length(s);
+        if(a>0 && (a==1 || s[a-2]=='\n'))--a;
+        if(b+1<length(s) && s[b+1]=='\n')++b;
+        for(int i=a;i<=b;i=lineEnd(s,i)+1){
+            auto m=spacing::metrics(file.raw,view,i,viewTwips());
+            if(!m.exact && !m.before && m.after==30)continue;
+            auto f=para;f.dySpaceBefore=m.before;f.dySpaceAfter=m.after;
+            if(m.exact){f.bLineSpacingRule=4;f.dyLineSpacing=m.exact;}
+            selectRange(w,{i,i});ptr(w,EM_SETPARAFORMAT,0,&f);
+        }
     }
     // Apply the readable highlight colors last, including inside headings.
     if(highlight)for(const auto& s:view.spans)if(s.style==Highlight && !s.show.empty()){
@@ -498,7 +525,7 @@ void formatControl(HWND w,bool formatted,Range part={-1,-1},const Projection& vi
             CHARFORMAT2W f{};f.cbSize=sizeof f;
             if(script::heading(row.role) || row.role==script::Speaker){
                 f.dwMask=CFM_BOLD|CFM_COLOR|CFM_SIZE;f.dwEffects=CFE_BOLD;
-                f.yHeight=(cfg.fontSize+(row.role==script::Title?5:0))*20;
+                f.yHeight=viewTwips(row.role==script::Title?5:0);
                 f.crTextColor=row.role==script::Speaker?p.accent:p.heading;
             }else if(row.role==script::Direction || script::internal(row.role)){
                 f.dwMask=CFM_COLOR|CFM_ITALIC;f.dwEffects=CFE_ITALIC;f.crTextColor=p.quote;
@@ -532,7 +559,7 @@ void fill(HWND w,const wstring& s,bool styled,bool refresh,Range sel,POINT scrol
     if(styled && !s.empty()){
         RECT area{};ptr(w,EM_GETRECT,0,&area);
         send(w,EM_SETBKGNDCOLOR,0,pal.bg);
-        streamed=formato::stream(w,view,pal,cfg.face,cfg.fontSize,MulDiv(max(150L,area.right-area.left),1440,dpi),file.raw,cfg.scriptWords);
+        streamed=formato::stream(w,view,pal,cfg.face,cfg.fontSize,MulDiv(max(150L,area.right-area.left),1440,dpi),file.raw,cfg.scriptWords,zoomPercent);
         refresh=true;
     }
     if(!streamed){
@@ -547,6 +574,9 @@ void fill(HWND w,const wstring& s,bool styled,bool refresh,Range sel,POINT scrol
         formatControl(w,styled,{-1,-1},view);
     }
     if(styled && refresh)images::insert(w,view,file);
+    // A new scrollbar can narrow the text column after images were sized.
+    if(styled && refresh && view.imageColumn && view.imageColumn!=images::column(w))
+        images::insert(w,view,file);
     if(styled)tablas::measure(w,view,file);
     selectRange(w,sel);
     send(w,EM_SETREADONLY,reading);
@@ -568,6 +598,7 @@ void stats(){
 // document copies are kept. Invalidate both on content, tab or style changes.
 struct DisplayCache {
     bool source=false,clean=false,previewReady=false,images=false,tables=false;
+    bool extendingBlock=false;
     // While Visual owns the former preview, the Markdown editor may be hidden.
     bool parkedSource=false;
     LONG width=0;
@@ -638,7 +669,7 @@ bool patchOtherPane(){
     if(sidePane.mode==Reader)send(w,EM_SETREADONLY,TRUE);
     if(valid)restorePane(w,shown(sidePane.sel),sidePane.scroll,false);
     send(w,EM_SETEVENTMASK,0,mask);
-    send(w,WM_SETREDRAW,TRUE);InvalidateRect(w,nullptr,TRUE);
+    send(w,WM_SETREDRAW,TRUE);RedrawWindow(w,nullptr,nullptr,RDW_INVALIDATE|RDW_NOERASE);
     return valid;
 }
 void refreshOther(bool first=false){
@@ -696,6 +727,7 @@ void render(bool refresh,bool ensure,bool switching){
     wheel::cancel();
     pictures::clear();
     auto &d=doc();busy=true;KillTimer(win,paintTimer);editedLine=-1;
+    deferredPaint=false;displayed.extendingBlock=false;
     if(sidePane.open()){
         displayed={};
         paintPane(surface(),d,d.mode,d.sel,d.scroll,projection,ensure);
@@ -739,6 +771,14 @@ void syncLive(UINT key=0){
     auto r=selection(surface());
     if(r.b>length(projection.text))return;
     auto prev=d.sel,sel=projection.map(r);
+    // Keep navigating the visible words. Expanding a newly selected link
+    // would put the next Ctrl+Shift+arrow inside its Markdown destination.
+    // A queued EN_SELCHANGE for this same range must keep the projection too.
+    bool extend=key>=VK_LEFT && key<=VK_DOWN && GetKeyState(VK_SHIFT)<0 && GetKeyState(VK_CONTROL)<0;
+    if(!r.empty() && (extend || (displayed.extendingBlock && !key && sel.a==prev.a && sel.b==prev.b))){
+        displayed.extendingBlock=true;d.sel=sel;return;
+    }
+    displayed.extendingBlock=false;
     bool backwards=!r.empty() && (sel.b==prev.b || sel.b==prev.a);
     // A horizontal arrow over a line break must land outside any delimiters.
     if(r.empty() && key==VK_RIGHT && r.a>0 && projection.text[r.a-1]=='\n')
@@ -791,7 +831,11 @@ void syncLive(UINT key=0){
     }
     Projection next;
     next.parse(d.raw,sel,cfg.scriptWords);
-    if(next.text==projection.text){projection=std::move(next);return;}
+    if(next.text==projection.text){
+        if(next.dividerCount && (divider(View(d.raw).substr(was.a,was.size())) ||
+           divider(View(d.raw).substr(now.a,now.size()))))InvalidateRect(surface(),nullptr,FALSE);
+        projection=std::move(next);return;
+    }
     if(was.a<now.a)std::swap(was,now);
     // Merely exposing Markdown on a heading leaves unrelated tables intact.
     // Keep any existing dirty region and redraw if selection or geometry changed.
@@ -827,7 +871,7 @@ void changed(Document &d){
     scheduleSpell(650);
     displayed={};
     plugins::notify(Q_CHANGE);
-    invalidate();
+    invalidateFooter();
     bool was=d.dirty;d.dirty=!d.path.empty() || !d.raw.empty();d.changed=GetTickCount64();
     statusText.clear();if(was!=d.dirty)updateTitle();
     if(cfg.autosave && !d.path.empty())arm(saveTimer,550);
@@ -876,6 +920,7 @@ void afterEdit(){
     }
     bool typed=diff.range.empty() && diff.text.size()==1 && !iswspace(diff.text[0]);
     Patch patch=visual()?projection.change(d.raw,diff.range,diff.text):diff;
+    if(visual())tablas::adjustCellEdit(diff.range,patch);
     d.sel=visual()?projection.map(diff.range):diff.range;
     ptr(surface(),EM_GETSCROLLPOS,0,&d.scroll);
     int end=patch.range.a+length(patch.text);
@@ -885,14 +930,28 @@ void afterEdit(){
         patch.text=tag+patch.text+tag;end+=length(tag);pending=0;typed=false;
     }
     bool incremental=d.mode==Visual;
+    // Appending prose after a link or bold phrase must not repaint the
+    // formatted prefix or remove all its spelling marks on every pause.
+    auto plainTail=[](int start,int pos){
+        for(size_t i=projection.firstSpan(start);i<projection.spans.size();++i){
+            const auto& span=projection.spans[i];
+            if(span.raw.a>pos)break;
+            if(span.raw.b>=pos)return false;
+        }
+        return true;
+    };
+    bool plain=false;
     Range row{};
     if(incremental){
         row={lineStart(d.raw,patch.range.a),lineEnd(d.raw,patch.range.a)};
         incremental=!wrap && patch.range.b<=row.b && patch.text.find('\n')==wstring::npos &&
                     row.size()+patch.text.size()<=16384;
+        plain=local && incremental && (!row.empty() || row.a==length(d.raw)) && editedLine==-1 && (iswalnum(diff.text[0]) || diff.text[0]==' ') &&
+              !scriptMark(d.raw).present && plainTail(row.a,patch.range.a);
     }
     applyChange(std::move(patch),{end,end},typed,false);
     if(d.mode==Visual){
+        int rules=projection.dividerCount;
         bool patched=incremental && projection.patchLine(d.raw,row,d.sel);
         if(!patched){
             if(local || wrap){render(true,true);return;}
@@ -901,7 +960,20 @@ void afterEdit(){
         if((!local && now!=projection.text) || (local && total!=length(projection.text))){
             render(true,true);return;
         }
+        // Text inserted into a compact separator needs normal line height
+        // immediately, before the deferred formatting pass.
+        if(patched && row.empty() && row.a>0 && end<length(d.raw) && end>row.a){
+            render(true,true);return;
+        }
+        if(showMarks || rules!=projection.dividerCount)InvalidateRect(surface(),nullptr,FALSE);
         d.sel=projection.map(r);
+        // Ordinary typing already has the right native layout. Resetting
+        // the paragraph here would flash its links and spelling marks.
+        if(plain && patched && plainTail(row.a,end-1)){
+            CHARFORMAT2W cf{};cf.cbSize=sizeof cf;
+            ptr(surface(),EM_GETCHARFORMAT,SCF_SELECTION,&cf);
+            if(!(cf.dwEffects&(CFE_UNDERLINE|CFE_BOLD|CFE_ITALIC|CFE_STRIKEOUT)) && cf.yHeight==viewTwips())return;
+        }
         if(!patched || row.size()>2048 || (editedLine!=-1 && editedLine!=row.a))editedLine=-2;
         else editedLine=row.a;
     }else{
@@ -917,13 +989,13 @@ void finishTyping(){
         if(scriptMark(d.raw).present){render(true);return;}
         Range part{projection.visible(editedLine),projection.visible(lineEnd(d.raw,editedLine))};
         editedLine=-1;
-        if(!part.empty()){
+        {
             busy=true;
             auto sel=selection(surface());
             send(surface(),WM_SETREDRAW,FALSE);
             formatControl(surface(),true,part);
             selectRange(surface(),sel);ptr(surface(),EM_SETSCROLLPOS,0,&d.scroll);
-            send(surface(),WM_SETREDRAW,TRUE);InvalidateRect(surface(),nullptr,TRUE);
+            send(surface(),WM_SETREDRAW,TRUE);RedrawWindow(surface(),nullptr,nullptr,RDW_INVALIDATE|RDW_NOERASE);
             busy=false;
         }
         scheduleSpell(650);
@@ -1440,6 +1512,8 @@ void replaceRange(Range r,const wstring& text,int a=-1,int b=-1){
     int end=r.a+length(text);
     applyChange({r,text},{a<0?end:a,b<0?end:b});
 }
+#include "notas.hpp"
+#include "normalizar.hpp"
 void inlineStyle(int id){
     remember();auto& d=doc();auto r=d.sel;auto &s=d.raw;
     wstring mark=inlineMark(id);
@@ -1547,16 +1621,16 @@ void insertMarkup(int id){
     int a=r.a+length(label)+3;
     replaceRange(r,L"["+label+L"](https://)",a,a+8);
 }
-// Keep YAML fields together. An opening horizontal rule alone is not front matter.
-bool inFrontMatter(View raw,int start){
-    if(!at(raw,0,L"---\n"))return false;
-    for(int i=4;i<length(raw);){
-        int end=lineEnd(raw,i);
-        View line=raw.substr(i,end-i);
-        if(line==L"---" || line==L"...")return start<=i;
-        i=end+1;
-    }
-    return false;
+// Skip only the Markdown separator, never the paragraph on either side.
+// With two Enters the intermediate paragraph remains a real caret stop.
+bool paragraphGap(int i){
+    auto& raw=doc().raw;
+    if(i<=0 || i>=length(raw) || raw[i-1]!='\n' || raw[i]!='\n' || scriptMark(raw).present)return false;
+    int a=i-1;while(a>0 && raw[a-1]=='\n')--a;
+    if(!((i-a)&1) || i<projection.headerEnd)return false;
+    auto k=projection.firstSpan(i);
+    if(k<projection.spans.size() && projection.spans[k].raw.a==i && projection.spans[k].style==CodeBlock)return false;
+    return true;
 }
 bool editorEnter(bool shift){
     if(!visual() && shift)return false;
@@ -1578,16 +1652,13 @@ bool editorEnter(bool shift){
     bool literal=false;
     if(visual()){
         pending=0;
-        if(r.empty() && a==b){
-            // Stay before the next block's hidden prefix, even after repeated Enter.
-            replaceRange(r,L"\n");return true;
-        }
         auto i=projection.firstSpan(a);
         int kind=i<projection.spans.size() && projection.spans[i].raw.a==a?projection.spans[i].style:0;
-        literal=kind==Fence || kind==CodeBlock || kind==Table || kind==Divider ||
-                at(line,0,L"    ") || at(line,0,L"\t") || inFrontMatter(d.raw,a);
+        literal=kind==Fence || kind==CodeBlock || kind==Table ||
+                at(line,0,L"    ") || at(line,0,L"\t") || a<projection.headerEnd;
         if(!literal && r.empty() && p.type>=Heading && p.type<=6 && r.a<=a+p.size){
-            replaceRange({a,a},L"\n",a,a);return true;
+            // Keep every leading # attached to its heading.
+            replaceRange({a,a},shift || scriptMark(d.raw).present?L"\n":L"\n\n",a,a);return true;
         }
     }
     if(!shift && !literal && r.empty()){
@@ -1599,7 +1670,11 @@ bool editorEnter(bool shift){
             if(n && at(line,n,L". ")){p.size=n+2;tag=to_wstring(_wtoi(d.raw.c_str()+a)+1)+L". ";}
         }
         if(!tag.empty() && r.a>=a+p.size){
-            if(length(line)==p.size)replaceRange({a,b},L"");
+            if(length(line)==p.size){
+                bool leaveList=visual() && spacing::list(spacing::kind(line)) &&
+                    spacing::list(spacing::previous(d.raw,a)) && !scriptMark(d.raw).present;
+                replaceRange({a,b},leaveList?L"\n":L"");
+            }
             else replaceRange(r,L"\n"+tag);
             return true;
         }
@@ -1607,7 +1682,9 @@ bool editorEnter(bool shift){
     if(!visual())return false;
     // A Markdown paragraph is separated by a blank line. Use one history entry
     // for both LFs and keep the insertion outside hidden closing delimiters.
-    bool paragraph=!shift && !literal && !p.type && line.find_first_not_of(L" \t")!=View::npos;
+    // In prose, headings and empty paragraphs use the same gap as body text.
+    bool paragraph=!shift && !literal;
+    if(scriptMark(d.raw).present)paragraph=paragraph && !p.type && line.find_first_not_of(L" \t")!=View::npos;
     auto patch=projection.change(d.raw,selection(surface()),paragraph?L"\n\n":L"\n");
     replaceRange(patch.range,patch.text);
     return true;
@@ -1652,6 +1729,7 @@ void findAction(int id){
 }
 
 #include "ortografia.hpp"
+#include "personal_dic.hpp"
 // Keep the spell checker's offsets unchanged. A comment tag such as [rev]
 // is syntax, while the message after it is still ordinary prose.
 void skipCommentTags(wstring& sample,int start,View raw,const Projection* view){
@@ -1676,19 +1754,53 @@ void skipCommentTags(wstring& sample,int start,View raw,const Projection* view){
 void paintSpelling(){
     if(!checking() || doc().mode==Reader || spellMarks.empty())return;
     HWND w=surface();
+    if(GetCapture()==w){arm(spellTimer,100);return;}
     busy=true;
     auto sel=selection(w);POINT pos{};ptr(w,EM_GETSCROLLPOS,0,&pos);
     send(w,WM_SETREDRAW,FALSE);
     CHARFORMAT2W cf{};cf.cbSize=sizeof(cf);cf.dwMask=CFM_UNDERLINETYPE|CFM_UNDERLINE;
     cf.dwEffects=CFE_UNDERLINE;cf.bUnderlineType=CFU_UNDERLINEWAVE;cf.bUnderlineColor=6;
+    bool painted=false;
     for(int i=0;i<6 && !spellMarks.empty();++i){
         selectRange(w,spellMarks.back());
         spellMarks.pop_back();
-        ptr(w,EM_SETCHARFORMAT,SCF_SELECTION,&cf);
+        CHARFORMAT2W current{};current.cbSize=sizeof current;
+        ptr(w,EM_GETCHARFORMAT,SCF_SELECTION,&current);
+        if((current.dwMask&CFM_UNDERLINETYPE) && current.bUnderlineType==CFU_UNDERLINEWAVE)continue;
+        ptr(w,EM_SETCHARFORMAT,SCF_SELECTION,&cf);painted=true;
     }
     selectRange(w,sel);ptr(w,EM_SETSCROLLPOS,0,&pos);
-    send(w,WM_SETREDRAW,TRUE);InvalidateRect(w,nullptr,FALSE);busy=false;
+    send(w,WM_SETREDRAW,TRUE);
+    if(painted)RedrawWindow(w,nullptr,nullptr,RDW_INVALIDATE|RDW_NOERASE);
+    busy=false;
     if(!spellMarks.empty())arm(spellTimer,15);
+}
+vector<Range> spellingErrors(const wstring& sample){
+    std::vector<Range> mistakes;
+    if(spanish.dict || lexicon.ready()){
+        for(int i=0;i<length(sample) && mistakes.size()<200;){
+            if(!iswalpha(sample[i])){++i; continue;}
+            int a=i++;
+            while(i<length(sample) && (iswalpha(sample[i]) || (lexicon.ready() &&
+                  quechua::apostrophe(sample[i]) && i+1<length(sample) && iswalpha(sample[i+1]))))++i;
+            auto word=View(sample).substr(a,i-a);
+            if(!(lexicon.ready()?lexicon.correct(word):spanish.correct(word)))mistakes.push_back({a,i});
+        }
+    }else{
+        ComPtr<IEnumSpellingError> errors;
+        if(FAILED(speller->Check(sample.c_str(),&errors))||!errors)return {};
+        for(int n=0;n<200;++n){
+            ComPtr<ISpellingError> e;
+            if(errors->Next(&e)!=S_OK || !e)break;
+            ULONG a=0,k=0;
+            if(FAILED(e->get_StartIndex(&a))||FAILED(e->get_Length(&k))||!k || a+k>sample.size())continue;
+            mistakes.push_back({int(a),int(a+k)});
+        }
+    }
+    mistakes.erase(std::remove_if(mistakes.begin(),mistakes.end(),[&](Range r){
+        return spelling::personal.contains(View(sample).substr(r.a,r.size()));
+    }),mistakes.end());
+    return mistakes;
 }
 void spell(){
     spellMarks.clear();
@@ -1708,30 +1820,11 @@ void spell(){
     }
     wstring sample=s.substr(atLine,end-atLine);
     skipCommentTags(sample,atLine,doc().raw,visual()?&projection:nullptr);
-    std::vector<Range> mistakes;
-    if(spanish.dict || lexicon.ready()){
-        for(int i=0;i<length(sample) && mistakes.size()<200;){
-            if(!iswalpha(sample[i])){++i; continue;}
-            int a=i++;
-            while(i<length(sample) && (iswalpha(sample[i]) || (lexicon.ready() &&
-                  quechua::apostrophe(sample[i]) && i+1<length(sample) && iswalpha(sample[i+1]))))++i;
-            if(i==length(sample) && size_t(atLine+i)<s.size() && iswalpha(s[atLine+i]))break;
-            auto word=View(sample).substr(a,i-a);
-            if(!(lexicon.ready()?lexicon.correct(word):spanish.correct(word)))mistakes.push_back({a,i});
-        }
-    }else{
-        ComPtr<IEnumSpellingError> errors;
-        if(FAILED(speller->Check(sample.c_str(),&errors))||!errors)return;
-        for(int n=0;n<200;++n){
-            ComPtr<ISpellingError> e;
-            if(errors->Next(&e)!=S_OK || !e)break;
-            ULONG a=0,k=0;
-            if(FAILED(e->get_StartIndex(&a))||FAILED(e->get_Length(&k))||!k || a+k>sample.size())continue;
-            mistakes.push_back({int(a),int(a+k)});
-        }
-    }
-    for(auto it=mistakes.rbegin();it!=mistakes.rend();++it)
+    auto mistakes=spellingErrors(sample);
+    for(auto it=mistakes.rbegin();it!=mistakes.rend();++it){
+        if(it->b==length(sample) && end<length(s) && iswalpha(s[end]))continue;
         spellMarks.push_back({atLine+it->a,atLine+it->b});
+    }
     paintSpelling();
 }
 void exportPdf(const wstring& output={},bool themed=false,bool keepLinks=true,bool numbers=false,const wstring* scriptCopy=nullptr);
@@ -1783,6 +1876,8 @@ HMENU formats(){
     divider(m);item(m,Unordered,tx(L"Viñetas\tCtrl+L",L"Bullets\tCtrl+L",L"Chikukuna\tCtrl+L"));item(m,Ordered,tx(L"Lista numerada",L"Numbered list",L"Yupasqa sinri"));item(m,Todo,tx(L"Casillas de verificación",L"Checklist",L"Chikuna"));
     item(m,Blockquote,tx(L"Cita\tCtrl+Q",L"Quote\tCtrl+Q",L"Hawasqa rimay\tCtrl+Q"));divider(m);item(m,Mono,tx(L"Código en línea\tCtrl+Mayús+K",L"Inline code\tCtrl+Shift+K",L"Wachu ukhupi código\tCtrl+Shift+K"));item(m,Cross,tx(L"Tachado\tCtrl+Alt+U",L"Strikethrough\tCtrl+Alt+U",L"Chakasqa\tCtrl+Alt+U"));
     item(m,HighlightText,tx(L"Resaltar\tCtrl+Mayús+H",L"Highlight\tCtrl+Shift+H",L"K’anchay\tCtrl+Shift+H"));
+    item(m,NormalizeSpacing,tx(L"Normalizar espaciado…\tCtrl+Mayús+N",L"Normalize spacing…\tCtrl+Shift+N",L"Ch’usaq sinrikunata allichay…\tCtrl+Shift+N"),false,spacing::available());
+    item(m,Footnote,tx(L"Nota al pie\tCtrl+Mayús+F",L"Footnote\tCtrl+Shift+F",L"Chakipi qillqa\tCtrl+Shift+F"));
     item(m,Hyperlink,tx(L"Enlace\tCtrl+K",L"Link\tCtrl+K",L"Tinkina\tCtrl+K"));item(m,Picture,tx(L"Imagen local…\tCtrl+Mayús+I",L"Local image…\tCtrl+Shift+I",L"Kaypi rikch’ay…\tCtrl+Shift+I"));item(m,Grid,tx(L"Insertar o editar tabla…\tCtrl+T",L"Insert or edit table…\tCtrl+T",L"Tawa kuchuta yapay utaq tikray…\tCtrl+T"));return m;
 }
 #include "plugins.hpp"
@@ -2033,7 +2128,8 @@ void showMenu(int id){
         item(m,Save,tx(L"Guardar\tCtrl+S",L"Save\tCtrl+S",L"Waqaychay\tCtrl+S"));
         item(m,SaveAs,tx(L"Guardar como…\tCtrl+Mayús+S",L"Save as…\tCtrl+Shift+S",L"Huk sutiyuqta waqaychay…\tCtrl+Shift+S"));
         item(m,SavePortable,tx(L"Guardar copia con imágenes…",L"Save a copy with images…",L"Rikch’aykunawan kikinchata waqaychay…"),false,!doc().guide);
-        item(m,Print,tx(L"Exportar a PDF…\tCtrl+P",L"Export PDF…\tCtrl+P",L"PDF lluqsichiy…\tCtrl+P"));divider(m);
+        item(m,Print,tx(L"Exportar a PDF…\tCtrl+P",L"Export PDF…\tCtrl+P",L"PDF lluqsichiy…\tCtrl+P"));
+        item(m,ExportHtml,tx(L"Exportar a HTML autónomo…",L"Export standalone HTML…",L"Sapallan HTML lluqsichiy…"));divider(m);
         historyItems(m);
         item(m,Find,doc().mode==Reader?tx(L"Buscar\tCtrl+F",L"Find\tCtrl+F",L"Maskay\tCtrl+F"):tx(L"Buscar y reemplazar\tCtrl+F",L"Find and replace\tCtrl+F",L"Maskay, tikray\tCtrl+F"));
         if(doc().mode!=Reader)submenu(m,formats(),tx(L"Formato e inserción",L"Format and insert",L"Sumachay, yapay"));
@@ -2046,6 +2142,8 @@ void showMenu(int id){
             if(enabled)item(views,ScriptTools,tx(L"Herramientas de guion",L"Script tools",L"Guion yanapakuna"));
             divider(views);
         }
+        item(views,ShowMarks,tx(L"Mostrar marcas de formato\tCtrl+Mayús+8",L"Show formatting marks\tCtrl+Shift+8",
+            L"Unanchakunata rikuchiy\tCtrl+Shift+8"),showMarks && doc().mode==Visual,doc().mode==Visual);
         item(views,ModeStart+Split,viewHint(Split,true).c_str());
         if(sidePane.open())item(views,PaneNext,tx(L"Cambiar panel\tF6",L"Switch pane\tF6",L"T’aqata tikray\tF6"));
         submenu(m,views,tx(L"Vista",L"View",L"Qhaway"));
@@ -2070,10 +2168,11 @@ void showMenu(int id){
         submenu(m,spellingMenu,tx(L"Ortografía",L"Spelling",L"Allin qillqay"));
         languageMenu(m);plugins::menus(m,LoadPlugin,PluginGuide);
         HMENU help=menu();
+        item(help,Guide,tx(L"Guía y atajos\tF1",L"Guide and shortcuts\tF1",L"Yanapay, utqay ñankuna\tF1"));
         item(help,QuickGuide,scriptMark(doc().raw).present?
             tx(L"Guía rápida de guion\tCtrl+F1",L"Script quick reference\tCtrl+F1",L"Guion yanapay\tCtrl+F1"):tx(L"Guía rápida de Markdown\tCtrl+F1",L"Markdown quick reference\tCtrl+F1",L"Markdown yanapay\tCtrl+F1"));
-        item(help,Guide,tx(L"Funciones y comandos\tF1",L"Features and commands\tF1",L"Kamachiykuna\tF1"));
-        item(help,PluginGuide,tx(L"Usar plugins",L"Using plugins",L"Yapakunamanta"));
+        item(help,PluginGuide,tx(L"Guía de plugins",L"Plugin guide",L"Yapakunamanta"));
+        divider(help);
         item(help,CheckUpdates,tx(L"Buscar actualizaciones en GitHub…",L"Check for updates on GitHub…",L"GitHubpi musuq Qillqayta maskay…"),false,!updates::running);
         item(help,About,tx(L"Acerca de Qillqay",L"About Qillqay",L"Qillqaymanta"));
         submenu(m,help,tx(L"Ayuda",L"Help",L"Yanapay"));
@@ -2126,6 +2225,27 @@ void pickDocument(bool right){
     int id=popupAtButton(m,PanePick+int(right));
     if(id>=TabStart)switchTab(id-TabStart);
 }
+namespace script {
+int topCharacter(HWND,Mode,const Projection&);
+void restoreTop(HWND,Mode,const Projection&,int,POINT&);
+}
+void zoomView(int id){
+    int next=id==ResetZoom?100:clamp(zoomPercent+(id==ZoomIn?10:-10),50,200);
+    if(next==zoomPercent || composing)return;
+    remember();
+    auto& d=doc();
+    bool split=sidePane.open();
+    if(split)settlePane();
+    int first=script::topCharacter(surface(),d.mode,projection);
+    int other=split?script::topCharacter(sidePane.window(),sidePane.mode,sidePane.view):0;
+    FrameUpdate frame;
+    zoomPercent=next;
+    if(split){sidePane.row={-1,-1};sidePane.stale=true;}
+    render(true);
+    script::restoreTop(surface(),d.mode,projection,first,d.scroll);
+    if(split)script::restoreTop(sidePane.window(),sidePane.mode,sidePane.view,other,sidePane.scroll);
+}
+namespace htmlExport {void save();}
 void action(int id){
     wheel::cancel();
     if(id<0||busy||active<0)return;
@@ -2208,6 +2328,16 @@ void action(int id){
         if(!cfg.setEmbedOnPaste(id==PasteEmbedded))
             alert(tx(L"No se pudo guardar la preferencia de pegado.",L"Could not save the paste preference.",L"Manam k’askachiy akllanata waqaychayta atikunchu."));
         break;
+    case NormalizeSpacing:spacing::normalize();break;
+    case ShowMarks:
+        if(d.mode==Visual){
+            showMarks=!showMarks;InvalidateRect(surface(),nullptr,FALSE);
+            if(sidePane.open() && sidePane.mode==Visual)InvalidateRect(sidePane.window(),nullptr,FALSE);
+        }
+        break;
+    case Footnote:if(!composing && editable(surface()))footnotes::insert();break;
+    case Concentrate:if(!composing){focusMode=!focusMode;layout();}break;
+    case ExportHtml:if(!composing)htmlExport::save();break;
     case Print:exportPdf();break;
     case CheckUpdates:updates::begin(true);break;
     case AutoUpdates:updates::toggle();break;
@@ -2225,10 +2355,16 @@ void action(int id){
         }
         break;
     case SelectAll:
-        selectRange(surface(),{0,-1});
+        if(visual() && tablas::selectCell(surface()))break;
         if(d.mode==Visual){
-            d.sel={0,length(d.raw)};render(true);
-        }
+            d.sel={0,length(d.raw)};
+            // With no markers to expose, keep the live control intact.
+            // Select just the text, excluding RichEdit's implicit final CR.
+            if(projection.spans.empty() && projection.text.size()==d.raw.size()){
+                projection.live=Projection::activeLines(d.raw,d.sel);
+                projection.focus=d.sel;selectRange(surface(),d.sel);
+            }else render(true);
+        }else selectRange(surface(),{0,-1});
         break;
     case Find:{
         auto r=selection(surface());
@@ -2239,8 +2375,8 @@ void action(int id){
         finding=true;layout();SetFocus(findBox);send(findBox,EM_SETSEL,0,-1);break;}
     case Next:case ReplaceOne:case ReplaceAll:findAction(id);break;
     case HideFind:finding=false;layout();break;
-    case Concentrate:focusMode=!focusMode;layout();break;
-    case ThemeGallery:case Theme:case EditTheme:case Font:case ZoomIn:case ZoomOut:case ResetZoom:
+    case ZoomIn:case ZoomOut:case ResetZoom:zoomView(id);break;
+    case ThemeGallery:case Theme:case EditTheme:case Font:
         remember();
         if(id==ThemeGallery){
             int next=themes::choose();
@@ -2248,9 +2384,7 @@ void action(int id){
         }
         else if(id==Theme)cfg.toggle();
         else if(id==EditTheme){if(!themes::edit())break;}
-        else if(id==Font)chooseFont();
-        else if(id==ZoomIn || id==ZoomOut || id==ResetZoom)cfg.fontSize=id==ResetZoom?13:clamp(cfg.fontSize+(id==ZoomIn?1:-1),8,36);
-        if(id==Font || id==ZoomIn || id==ZoomOut || id==ResetZoom)cfg.rememberFont();
+        else if(id==Font){chooseFont();cfg.rememberFont();}
         // Change chrome, scrollbars and document together. SetWindowTheme
         // otherwise repaints individual children with their previous content.
         {FrameUpdate frame;appearance();if(sidePane.open()){rememberOther();sidePane.row={-1,-1};sidePane.stale=true;}render(false);}
@@ -2295,7 +2429,7 @@ void layout(){
         // Set the final text rectangle before the child can repaint.
         SetWindowPos(v,nullptr,x,top,width,bodyHeight,SWP_NOZORDER|SWP_NOACTIVATE|SWP_NOCOPYBITS|SWP_NOREDRAW);
         int edge=split?px(24):max(px(32),(width-px(774))/2);
-        int pad=split?px(21):px(focusMode?54:34);
+        int pad=split?px(21):px(34);
         RECT r{edge,pad,max(edge+px(30),width-edge-px(12)),max(pad+px(30),bodyHeight)};
         ptr(v,EM_SETRECTNP,0,&r);
         ShowWindow(v,SW_SHOWNA);
@@ -2347,7 +2481,7 @@ void exportPdf(const wstring& output,bool themed,bool keepLinks,bool numbers,con
     if(pdf::thread){MessageBeep(MB_ICONINFORMATION);return;}
     auto& d=doc();
     if(d.raw.size()>visualLimit){alert(tx(L"La exportación con formato requiere un documento de hasta 1.048.576 caracteres.",L"Formatted export is limited to 1,048,576 UTF-16 units.",L"PDF lluqsichinapaq 1 048 576 sananpakama."));return;}
-    if(d.raw.empty())return;
+    if(exportBody(scriptCopy?*scriptCopy:d.raw).empty())return;
     wstring title=d.title();auto dot=title.rfind('.');if(dot!=wstring::npos)title.resize(dot);
     auto job=std::make_unique<pdf::Job>();
     job->scriptWords=cfg.scriptWords;
@@ -2585,9 +2719,27 @@ void drawChrome(HDC dc,int w,int h,bool top){
         if(split)layoutButton(PaneNext,w-px(174),w-px(108));
         layoutButton(ModeStart+Split,w-px(100),w-px(12));
     }
+    // Keep all hit rectangles together on a header layout. Repainting
+    // the status bar alone (e.g. word count) must not append duplicates.
+    int zoomLeft=w-px(120);
+    if(!focusMode){
+        auto zoomButton=[&](int id,int start,int end,Icon icon,LPCWSTR hint){
+            RECT box{zoomLeft+px(start),h-px(27),zoomLeft+px(end),h-px(3)};
+            if(top){hits.push_back({box,id,hint});return;}
+            bool hot=hover==id;
+            if(hot)rect(dc,box,pal.hover,7);
+            auto ink=hot?pal.accent:pal.muted;
+            if(id==ResetZoom)label(dc,box,to_wstring(zoomPercent)+L"%",smallFont,ink);
+            else symbols::draw(dc,box,icon,px(16),ink,hot?pal.hover:pal.bg);
+        };
+        zoomButton(ZoomOut,0,29,Icon::ZoomOut,tx(L"Reducir · Ctrl+-",L"Zoom out · Ctrl+-",L"Huch’uychay · Ctrl+-"));
+        zoomButton(ResetZoom,29,79,Icon::Count,tx(L"Restablecer al 100 %",L"Reset to 100%",L"100 % kaqman kutichiy"));
+        zoomButton(ZoomIn,79,108,Icon::ZoomIn,tx(L"Aumentar · Ctrl++",L"Zoom in · Ctrl++",L"Hatunyachiy · Ctrl++"));
+    }
     if(!top && !focusMode){
+        int splitAt=min(w/2,zoomLeft-px(278));
         wstring summary=to_wstring(doc().words)+(doc().words==1?tx(L" palabra",L" word",L" simi"):tx(L" palabras",L" words",L" simikuna"))+L"     ·     "+to_wstring(doc().raw.size())+(doc().raw.size()==1?tx(L" carácter",L" character",L" sananpa"):tx(L" caracteres",L" characters",L" sananpakuna"));
-        label(dc,{px(18),h-px(30),w/2,h},summary,smallFont,pal.muted,DT_LEFT);
+        label(dc,{px(18),h-px(30),splitAt,h},summary,smallFont,pal.muted,DT_LEFT);
         auto state=doc().blocked?tx(L"Guardado bloqueado",L"Save blocked",L"Waqaychay hark’asqa"):!statusText.empty()?statusText:doc().dirty?tx(L"Sin guardar",L"Unsaved",L"Mana waqaychasqa"):doc().path.empty()?L"":tx(L"Guardado",L"Saved",L"Waqaychasqa");
         wstring right=pdf::thread?pdfProgress():state;
         if(!right.empty())right+=L"     ·     ";
@@ -2595,7 +2747,7 @@ void drawChrome(HDC dc,int w,int h,bool top){
         if(spelling::pendingJob)right+=tx(L"Instalando diccionario…     ·     ",L"Installing dictionary…     ·     ",L"Churachkan…     ·     ");
         else if(!spellLang.empty())right+=spellLang+L"     ·     ";
         right+=L"UTF-8     ·     "+to_wstring(cfg.fontSize)+L" pt";
-        label(dc,{w/2,h-px(30),w-px(18),h},right,smallFont,doc().blocked?pal.accent:pal.muted,DT_RIGHT);
+        label(dc,{splitAt,h-px(30),zoomLeft-px(8),h},right,smallFont,doc().blocked?pal.accent:pal.muted,DT_RIGHT);
     }
     if(top && finding){
         int y=focusMode?0:px(90);
@@ -2696,6 +2848,9 @@ bool shortcut(WPARAM k,bool ctrl,bool shift,bool alt){
         if(!ctrl || shift || field || k!='U' || GetKeyState(VK_RMENU)<0)return false;
         action(Cross);return true;
     }
+    if(!field && active>=0 && GetFocus()==surface() && !busy && !composing &&
+       ((ctrl && !shift && (k=='C' || k=='X' || k==VK_INSERT)) || (!ctrl && shift && k==VK_DELETE)) &&
+       tablas::copyCell(surface(),k=='X' || k==VK_DELETE))return true;
     if(!field && ((ctrl && !shift && k=='V') || (!ctrl && shift && k==VK_INSERT))){
         if(editable(surface()))send(surface(),WM_PASTE);
         return true;
@@ -2703,6 +2858,15 @@ bool shortcut(WPARAM k,bool ctrl,bool shift,bool alt){
     if(!field && !ctrl && !shift && k==VK_TAB && active>=0 && GetFocus()==surface() && doc().mode==Visual &&
        !composing && scriptMark(doc().raw).present && script::complete())return true;
     if(k==VK_F1){action(ctrl?QuickGuide:Guide);return true;}
+    if(!field && ctrl && shift && (k=='8' || k=='N')){
+        if(active>=0 && doc().mode==Visual)action(k=='8'?ShowMarks:NormalizeSpacing);
+        return true;
+    }
+    if(!field && ctrl && shift && k=='F'){action(Footnote);return true;}
+    if(!field && ctrl && shift && k=='V'){
+        if(editable(surface()) && IsClipboardFormatAvailable(CF_UNICODETEXT))send(surface(),EM_PASTESPECIAL,CF_UNICODETEXT);
+        return true;
+    }
     if(k==VK_F6 && sidePane.open()){action(PaneNext);return true;}
     if(k==VK_F11){action(Concentrate);return true;}
     if(k==VK_ESCAPE){
@@ -2784,16 +2948,21 @@ bool paneWheel(WPARAM wp,LPARAM lp){
     if(page){
         for(int i=0;i<abs(amount);i++)
             send(pane,WM_VSCROLL,amount>0?SB_PAGEUP:SB_PAGEDOWN);
-    }else if(amount)send(pane,EM_LINESCROLL,0,-amount);
+    }else if(amount && !wheel::endScroll(pane,amount>0?SB_LINEUP:SB_LINEDOWN,abs(amount)))
+        send(pane,EM_LINESCROLL,0,-amount);
     // EM_LINESCROLL does not always send EN_VSCROLL. Drop old offsets
     // immediately and wait for a pause before checking the new viewport.
     if(amount && editable(pane) && checking())scheduleSpell(400);
     return true;
 }
 #include "enlaces.hpp"
+#include "sugerencias.hpp"
+#include "pegar_web.hpp"
+#include "html.hpp"
 namespace textMenu {
-HMENU build(HWND w){
+HMENU build(HWND w,const spelling::Correction& correction={}){
     HMENU m=menu();
+    correction.append(m);
     const bool edit=editable(w);
     int total=0;
     const bool selected=!selection(w,&total).empty();
@@ -2816,10 +2985,21 @@ void run(HWND w,int id){
     case Undo:case Redo:case SelectAll:case Find:action(id);break;
     }
 }
+void popup(HWND w,POINT point,const spelling::Correction& correction,bool table=false){
+    doc().history.grouping=false;
+    ClientToScreen(w,&point);
+    auto m=build(w,correction);
+    if(table){divider(m);item(m,Grid,tx(L"Editar tabla…",L"Edit table…",L"Tawa kuchuta tikray…"));}
+    int id=TrackPopupMenu(m,TPM_RETURNCMD|TPM_RIGHTBUTTON,point.x,point.y,0,win,nullptr);
+    DestroyMenu(m);
+    if(table && id==Grid)tablas::show();
+    else if(!correction.apply(id))run(w,id);
+}
 void show(HWND w,POINT point,bool keyboard){
     if(!ready || composing || w!=surface())return;
     SetFocus(w);
     auto selected=selection(w);
+    int index=selected.a;
     if(keyboard){
         send(w,EM_POSFROMCHAR,reinterpret_cast<WPARAM>(&point),selected.a);
         RECT bounds{};GetClientRect(w,&bounds);
@@ -2827,20 +3007,127 @@ void show(HWND w,POINT point,bool keyboard){
         point.y=clamp(point.y+px(20),0L,bounds.bottom);
     }else{
         POINTL pos{point.x,point.y};
-        int i=int(ptr(w,EM_CHARFROMPOS,0,&pos));
-        if(i>=0 && (selected.empty() || i<selected.a || i>selected.b)){
-            selectRange(w,{i,i});syncLive();
+        index=int(ptr(w,EM_CHARFROMPOS,0,&pos));
+    }
+    // EM_CHARFROMPOS also returns the nearest text when the pointer is in
+    // the empty margin. Only offer corrections close to an actual glyph.
+    POINTL glyph{};
+    if(!keyboard && index>=0)send(w,EM_POSFROMCHAR,WPARAM(&glyph),index);
+    int em=MulDiv(viewPoints(),dpi,72);
+    bool onText=keyboard || (abs(point.x-glyph.x)<=em && point.y>=glyph.y && point.y-glyph.y<3*em);
+    auto correction=onText?spelling::atWord(w,index):spelling::Correction{};
+    if(!keyboard){
+        if(index>=0 && (selected.empty() || index<selected.a || index>selected.b)){
+            selectRange(w,{index,index});syncLive();
         }
     }
-    doc().history.grouping=false;
-    ClientToScreen(w,&point);
-    auto m=build(w);
-    int id=TrackPopupMenu(m,TPM_RETURNCMD|TPM_RIGHTBUTTON,point.x,point.y,0,win,nullptr);
-    DestroyMenu(m);
-    run(w,id);
+    popup(w,point,correction);
 }
+}
+// Draw rules in the existing paragraph, keeping all three characters
+// available to the native caret, undo, copy and the source view.
+void drawDividers(HWND w,HDC target){
+    if(busy || !ready || active<0)return;
+    bool other=sidePane.open() && w==sidePane.window();
+    if(other?(sidePane.stale || sidePane.mode==Source):(w!=surface() || !visual()))return;
+    const auto& view=other?sidePane.view:projection;
+    if(!view.dividerCount)return;
+    RECT area=tablas::areaFor(w);
+    auto line=send(w,EM_GETFIRSTVISIBLELINE);
+    int start=line>1?int(send(w,EM_LINEINDEX,line-1)):0;
+    POINTL corner{area.right-1,area.bottom-1};
+    int end=int(ptr(w,EM_CHARFROMPOS,0,&corner));
+    int n=length(view.text);
+    int from=view.right(clamp(start,0,n)),to=view.right(clamp(end,0,n));
+    auto selected=selection(w);
+    bool editing=(other?sidePane.mode:doc().mode)==Visual;
+    int em=MulDiv(viewPoints(),dpi,72);
+    HDC dc=target?target:GetDC(w);
+    if(!dc)return;
+    for(auto i=view.firstSpan(from);i<view.spans.size();++i){
+        const auto& f=view.spans[i];
+        if(f.raw.a>to)break;
+        if(f.style!=Divider)continue;
+        POINTL a{},b{};
+        send(w,EM_POSFROMCHAR,WPARAM(&a),f.show.a);
+        int y=a.y+em*2/3;
+        if(y<area.top || y>=area.bottom)continue;
+        send(w,EM_POSFROMCHAR,WPARAM(&b),f.show.b);
+        bool showMark=selected.empty()?editing && selected.a>=f.show.a && selected.a<=f.show.b:
+                       selected.a<f.show.b && selected.b>f.show.a;
+        if(!showMark)rect(dc,{a.x,max(area.top,a.y),b.x,min(area.bottom,a.y+em*5/4)},pal.bg);
+        rect(dc,{showMark?b.x+px(8):area.left,y,area.right,min(area.bottom,LONG(y+max(1,px(1))))},pal.muted);
+    }
+    if(!target)ReleaseDC(w,dc);
+}
+// Formatting marks are an overlay. Wrapped lines have no LF and get no
+// marker. The separator in a Markdown paragraph break belongs to its ¶.
+void drawMarks(HWND w,HDC target){
+    if(!showMarks || busy || !ready || active<0)return;
+    bool other=sidePane.open() && w==sidePane.window();
+    if(other?(sidePane.stale || sidePane.mode!=Visual):(w!=surface() || doc().mode!=Visual))return;
+    const auto& v=other?sidePane.view:projection;
+    View raw=other?sidePane.file().raw:doc().raw,s=v.text;
+    RECT area=tablas::areaFor(w),client{};GetClientRect(w,&client);
+    auto line=send(w,EM_GETFIRSTVISIBLELINE);
+    int start=line>1?int(send(w,EM_LINEINDEX,line-1)):0;
+    POINTL corner{area.right-1,area.bottom-1};
+    int n=length(s),end=clamp(int(ptr(w,EM_CHARFROMPOS,0,&corner)),0,n);
+    HDC dc=target?target:GetDC(w);if(!dc)return;
+    int saved=SaveDC(dc);
+    IntersectClipRect(dc,area.left,area.top,client.right,area.bottom);
+    SelectObject(dc,regular);SetTextColor(dc,pal.muted);SetBkColor(dc,pal.bg);SetBkMode(dc,OPAQUE);
+    TEXTMETRICW tm{};GetTextMetricsW(dc,&tm);
+    int em=MulDiv(viewPoints(),dpi,72);
+    for(int i=lineStart(s,clamp(start,0,n));i<=end;){
+        int a=i,b=lineEnd(s,a);i=b+1;
+        if(b>end)break;
+        if(a==b && a<n && a && s[a-1]=='\n' && (a==1 || s[a-2]!='\n'))continue;
+        int from=lineStart(raw,v.right(a));
+        View text=spacing::row(raw,from);
+        auto kind=spacing::kind(text);
+        if(kind==spacing::Rule || (!text.empty() && text.front()=='|'))continue;
+        bool soft=b<n && a!=b && i<n && s[i]!='\n' && kind==spacing::Body &&
+                  spacing::kind(spacing::row(raw,lineStart(raw,v.right(i))))==spacing::Body;
+        POINTL pt{};send(w,EM_POSFROMCHAR,WPARAM(&pt),b);
+        if(pt.y>=area.bottom || pt.y+2*em<area.top)continue;
+        int height=em,offset=0;
+        if(kind==spacing::Title){
+            constexpr int extra[]={0,12,6,3,2,1,0};
+            height=MulDiv(viewTwips(extra[prefix(text).type]),dpi,1440);
+            if(from)offset=em*3/4;
+        }
+        int y=pt.y+offset+max(0L,(height*3/2-tm.tmHeight)/2);
+        TextOutW(dc,pt.x+px(3),y,soft?L"↵":L"¶",1);
+    }
+    RestoreDC(dc,saved);
+    if(!target)ReleaseDC(w,dc);
+}
+// RichEdit treats the space before the formatting rectangle as a line
+// selection bar. Ignore clicks there before changing focus or panes, but
+// let a drag that started inside the document finish across the boundary.
+bool blankLeftMargin(HWND w,UINT msg,LPARAM lp){
+    POINT pt{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
+    if(msg==WM_SETCURSOR){
+        if(LOWORD(lp)!=HTCLIENT || !GetCursorPos(&pt) || !ScreenToClient(w,&pt))return false;
+    }else if(msg==WM_CONTEXTMENU){
+        if(lp==-1 || !ScreenToClient(w,&pt))return false;
+    }else if(msg<WM_LBUTTONDOWN || msg>WM_RBUTTONDBLCLK)return false;
+    if(GetCapture()==w || pt.x>=tablas::areaFor(w).left)return false;
+    // A selected image's left resize handles can extend into the margin.
+    pictures::Hit hit;
+    return !pictures::current(w) || !pictures::hit(w,pt,hit);
 }
 LRESULT CALLBACK editProc(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR,DWORD_PTR){
+    if(blankLeftMargin(w,msg,lp)){
+        if(msg==WM_SETCURSOR){SetCursor(LoadCursorW(nullptr,IDC_ARROW));return TRUE;}
+        return 0;
+    }
+    // RichEdit can swallow the first click after WM_MOUSEACTIVATE and
+    // keep an off-screen caret. Let Windows activate the window normally
+    // and let RichEdit handle the actual button down and drag.
+    if(msg==WM_MOUSEACTIVATE && LOWORD(lp)==HTCLIENT && HIWORD(lp)==WM_LBUTTONDOWN)
+        return DefWindowProcW(w,msg,wp,lp);
     if(wheel::running() && (msg==WM_VSCROLL || msg==EM_LINESCROLL || msg==EM_SCROLLCARET ||
        msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN || msg==WM_KEYDOWN || msg==WM_CHAR ||
        msg==WM_IME_STARTCOMPOSITION || msg==WM_SETTEXT || msg==WM_SIZE))wheel::cancel();
@@ -2851,6 +3138,11 @@ LRESULT CALLBACK editProc(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR,DWORD_PTR
         if(tablas::scrollGrid(w,msg,wp,lp))return TRUE;
     }
     if(msg==WM_MOUSEWHEEL && paneWheel(wp,lp))return 0;
+    if(msg==WM_VSCROLL && wheel::endScroll(w,LOWORD(wp)))return 0;
+    if(msg==WM_PRINTCLIENT && wp){
+        auto result=DefSubclassProc(w,msg,wp,lp);
+        drawDividers(w,HDC(wp));drawMarks(w,HDC(wp));return result;
+    }
     if(msg==WM_PAINT){
         // Showing a scrollbar during reflow can synchronously request a
         // second paint with intermediate row heights. The outer pass will
@@ -2859,13 +3151,19 @@ LRESULT CALLBACK editProc(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR,DWORD_PTR
         // Reserve grid pixels before RichEdit can paint its backing paragraphs.
         tablas::paintPending(w);
         auto result=DefSubclassProc(w,msg,wp,lp);
-        pictures::draw(w);tablas::placeCaret(w);return result;
+        drawDividers(w,HDC(wp));drawMarks(w,HDC(wp));pictures::draw(w);tablas::placeCaret(w);return result;
     }
     if(!busy && active>=0){
         if(sidePane.open() && w==sidePane.window() &&
            (msg==WM_SETFOCUS || msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN || msg==WM_LBUTTONDBLCLK))
             activatePane(w==preview);
+        if(msg==WM_LBUTTONDOWN && (wp&MK_CONTROL) && visual() && w==surface()){
+            POINTL pt{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
+            int i=int(ptr(w,EM_CHARFROMPOS,0,&pt));
+            if(i>=0 && i<length(projection.text) && footnotes::jump(projection,projection.caret(i),false))return TRUE;
+        }
         if(links::mouse(w,msg,wp,lp) || pictures::mouse(w,msg,wp,lp))return TRUE;
+        if((msg==WM_COPY || msg==WM_CUT) && tablas::copyCell(w,msg==WM_CUT))return TRUE;
         if(tablas::gridPointer(w,msg,wp,lp) || ((msg==WM_KEYDOWN || msg==WM_CHAR) && tablas::gridKey(w,msg,wp)))return TRUE;
         if(editable(w) && msg==WM_CHAR && wp>=32 && wp<0xd800 && !composing && ready){
             CHARRANGE r{};ptr(w,EM_EXGETSEL,0,&r);
@@ -2876,7 +3174,7 @@ LRESULT CALLBACK editProc(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR,DWORD_PTR
             tablas::placeCaret(w);return result;
         }
         if(msg==WM_PASTE && editable(w)){
-            if(pastePicture(w))return 0;
+            if(webPaste::paste(w) || pastePicture(w))return 0;
             if(IsClipboardFormatAvailable(CF_UNICODETEXT))send(w,EM_PASTESPECIAL,CF_UNICODETEXT);
             return 0;
         }
@@ -2889,13 +3187,22 @@ LRESULT CALLBACK editProc(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR,DWORD_PTR
         if(msg==WM_KEYDOWN && editable(w)){
             if(wp>=VK_PRIOR && wp<=VK_DOWN){if(pending)invalidateButton(pending);pending=0;doc().history.grouping=false;}
         }
-        if((msg==WM_LBUTTONDBLCLK || msg==WM_RBUTTONUP) && editable(w) && doc().mode!=Reader){
+        if(msg==WM_RBUTTONUP && editable(w)){
             POINTL p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
             int i=tablas::cellAt(w,p,int(ptr(w,EM_CHARFROMPOS,0,&p)));
             if(i>=0 && i<=length(visual()?projection.text:doc().raw)){
                 int raw=visual()?projection.caret(i):i;
                 if(tablas::locate(doc().raw,raw).found){
-                    selectRange(w,{i,i});ReleaseCapture();tablas::show();return 0;
+                    auto selected=selection(w);
+                    ReleaseCapture();
+                    if(!selected.empty() && i>=selected.a && i<=selected.b){
+                        textMenu::popup(w,{p.x,p.y},{},true);return 0;
+                    }
+                    selectRange(w,{i,i});
+                    auto correction=spelling::atWord(w,i);
+                    if(!correction.word.empty())textMenu::popup(w,{p.x,p.y},correction,true);
+                    else tablas::show();
+                    return 0;
                 }
             }
         }
@@ -2924,7 +3231,12 @@ LRESULT CALLBACK editProc(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR,DWORD_PTR
         }
         if(msg==WM_MOUSEWHEEL && (GET_KEYSTATE_WPARAM(wp)&MK_CONTROL)){action(GET_WHEEL_DELTA_WPARAM(wp)>0?ZoomIn:ZoomOut);return 0;}
     }
+    bool arrow=msg==WM_KEYDOWN && wp>=VK_LEFT && wp<=VK_DOWN && editable(w) &&
+        doc().mode==Visual && !busy && ready && !composing && GetKeyState(VK_SHIFT)>=0 &&
+        GetKeyState(VK_CONTROL)>=0 && GetKeyState(VK_MENU)>=0 && selection(w).empty();
     auto result=DefSubclassProc(w,msg,wp,lp);
+    if(arrow && paragraphGap(projection.caret(selection(w).a)))
+        DefSubclassProc(w,msg,wp,lp);
     if(editable(w) && (msg==WM_LBUTTONUP || (msg==WM_KEYDOWN && wp>=VK_PRIOR && wp<=VK_DOWN))){
         tablas::snapCaret(w);
         syncLive(msg==WM_KEYDOWN?UINT(wp):0);
@@ -2984,6 +3296,15 @@ LRESULT CALLBACK windowProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     case liveSelection:
         liveQueued=false;syncLive();if(active>=0)tablas::placeCaret(surface());return 0;
     case WM_NOTIFY:
+        if((deferredPaint || deferredSpell) && !busy && ready && active>=0 &&
+           reinterpret_cast<NMHDR*>(lp)->hwndFrom==surface() && reinterpret_cast<NMHDR*>(lp)->code==EN_SELCHANGE){
+            auto r=reinterpret_cast<SELCHANGE*>(lp)->chrg;
+            if(r.cpMin==r.cpMax){
+                if(deferredPaint)arm(paintTimer,180);
+                if(deferredSpell)arm(spellTimer,250);
+                deferredPaint=deferredSpell=false;
+            }
+        }
         if(!busy && ready && !composing && active>=0 && doc().mode==Visual && !liveQueued &&
            reinterpret_cast<NMHDR*>(lp)->hwndFrom==surface() && reinterpret_cast<NMHDR*>(lp)->code==EN_SELCHANGE){
             liveQueued=PostMessageW(win,liveSelection,0,0)!=FALSE;
@@ -3034,6 +3355,10 @@ LRESULT CALLBACK windowProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         // A pending typing reflow must not interrupt a wheel gesture.
         if(wp==paintTimer && wheel::running()){arm(paintTimer,125);return 0;}
         KillTimer(w,wp);
+        if((wp==paintTimer || wp==spellTimer) && !selection(surface()).empty()){
+            if(wp==paintTimer)deferredPaint=true;else deferredSpell=true;
+            return 0;
+        }
         if(wp==imageTimer){
             bool here=visual() && (tablas::resized(surface()) ||
                        (projection.imageColumn && projection.imageColumn!=images::column(surface())));
@@ -3123,6 +3448,7 @@ LRESULT CALLBACK windowProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     }
     return DefWindowProcW(w,msg,wp,lp);
 }
+#include "barra_tareas.hpp"
 #ifdef QILLQAY_VALIDAR
 #include "validar.hpp"
 int wmain(int argc,wchar_t** argv){
@@ -3139,8 +3465,18 @@ int WINAPI wWinMain(HINSTANCE h,HINSTANCE,LPWSTR,int show){
     // The manifest sets the DPI mode before User32 creates any windows.
     if(!std::setlocale(LC_CTYPE,".UTF8"))std::setlocale(LC_CTYPE,"");
     instance=h;
-    cfg.read();
     int argc=0;auto argv=CommandLineToArgvW(GetCommandLineW(),&argc);
+#ifndef QILLQAY_VALIDAR
+    const bool setupIcon=argc==2 && !wcscmp(argv[1],L"--refresh-taskbar-icon");
+    if(setupIcon || (argc==2 && !wcscmp(argv[1],L"--refresh-taskbar-icon-user"))){
+        LocalFree(argv);
+        if(FAILED(OleInitialize(nullptr)))return 1;
+        bool ok=taskbar::refresh(setupIcon?taskbar::Trigger::setup:taskbar::Trigger::desktop);
+        OleUninitialize();
+        return ok?0:1;
+    }
+#endif
+    cfg.read();
     tabmove::waiting=argc==2 && !wcscmp(argv[1],L"--receive-tab");
     bool restoring=argc==3 && !wcscmp(argv[1],L"--restore-update");
     wstring restoreArg=restoring?argv[2]:L"";
@@ -3199,7 +3535,11 @@ int WINAPI wWinMain(HINSTANCE h,HINSTANCE,LPWSTR,int show){
     }
     startup.release();
     if(showWelcome)finishWelcome(stamp);
-    if(!tabmove::waiting)updates::start();
+    if(!tabmove::waiting){
+        // Also handle other Windows profiles and installations without a desktop session.
+        taskbar::refresh(taskbar::Trigger::startup);
+        updates::start();
+    }
 #endif
     MSG msg{};
     while(wheel::nextMessage(msg)>0){
@@ -3207,7 +3547,12 @@ int WINAPI wWinMain(HINSTANCE h,HINSTANCE,LPWSTR,int show){
            msg.message==WM_LBUTTONDOWN || msg.message==WM_RBUTTONDOWN || msg.message==WM_MOUSEWHEEL)
             linkwindow::cancel();
         if((msg.message==WM_KEYDOWN || msg.message==WM_SYSKEYDOWN) && keyDown(msg.wParam))continue;
-        TranslateMessage(&msg);DispatchMessageW(&msg);
+        // Visual Enter is consumed in editProc, including table navigation.
+        // Do not also enqueue a second, native carriage return.
+        if(!(msg.message==WM_KEYDOWN && msg.wParam==VK_RETURN && active>=0 && msg.hwnd==surface() &&
+             doc().mode==Visual && !composing && ready && !busy && GetKeyState(VK_CONTROL)>=0 && GetKeyState(VK_MENU)>=0))
+            TranslateMessage(&msg);
+        DispatchMessageW(&msg);
     }
     speller.Reset();OleUninitialize();return int(msg.wParam);
 }

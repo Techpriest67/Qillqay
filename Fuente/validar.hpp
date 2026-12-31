@@ -49,6 +49,7 @@ template<class Draw> static bool previewPng(const wchar_t* output,int W,int H,Dr
     auto old=SelectObject(dc,bmp);
     draw(dc);
     GdiFlush();
+    if(!output){SelectObject(dc,old);DeleteObject(bmp);DeleteDC(dc);return true;}
     ComPtr<IWICImagingFactory> factory;ComPtr<IWICStream> stream;
     ComPtr<IWICBitmapEncoder> encoder;ComPtr<IWICBitmapFrameEncode> frame;
     WICPixelFormatGUID format=GUID_WICPixelFormat24bppBGR;
@@ -196,15 +197,15 @@ static bool privateStation(){
         L"QillqayPaste-"+to_wstring(GetCurrentProcessId())==actual;
 }
 static DWORD WINAPI privatePasteThread(LPVOID desktop){
-    if(!SetThreadDesktop(static_cast<HDESK>(desktop)) || !privateStation())return 9;
+    if(!SetThreadDesktop(static_cast<HDESK>(desktop)) || !privateStation()){printf("Clipboard isolation: %lu\n",GetLastError());return 9;}
     return DWORD(wWinMain(GetModuleHandleW(nullptr),nullptr,nullptr,SW_HIDE));
 }
 static int isolateClipboard(){
     auto name=L"QillqayPaste-"+to_wstring(GetCurrentProcessId());
     isolated=CreateWindowStationW(name.c_str(),CWF_CREATE_ONLY,WINSTA_ALL_ACCESS,nullptr);
-    if(!isolated || !SetProcessWindowStation(isolated))return 9;
+    if(!isolated || !SetProcessWindowStation(isolated)){printf("Private station: %lu\n",GetLastError());return 9;}
     auto desktop=CreateDesktopW(L"Paste",nullptr,nullptr,0,GENERIC_ALL,nullptr);
-    if(!desktop)return 9;
+    if(!desktop){printf("Private desktop: %lu\n",GetLastError());return 9;}
     auto worker=CreateThread(nullptr,0,privatePasteThread,desktop,0,nullptr);
     if(!worker)return 9;
     DWORD status=9;
@@ -235,6 +236,32 @@ static LRESULT CALLBACK watchImageMenu(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_
 }
 static int nativePictures(){
     int tests=0;cfg.autosave=false;uiLanguage=0;
+    {
+        VERIFY(privateStation());
+        const wstring grid=L"| A | B |\n| --- | --- |\n| Before **bold** [link](https://example.org) after | Other |";
+        auto first=int(grid.find(L"Before")),last=int(grid.find(L" | Other"));
+        replaceRange({0,0},grid,first,last);
+        send(editor,WM_COPY);
+        VERIFY(OpenClipboard(win));
+        auto block=GetClipboardData(CF_UNICODETEXT);
+        auto content=static_cast<const wchar_t*>(GlobalLock(block));
+        bool copied=content && wstring(content)==L"Before bold link after";
+        if(content)GlobalUnlock(block);
+        CloseClipboard();
+        VERIFY(copied && doc().raw==grid);
+        send(editor,WM_CUT);
+        VERIFY(doc().raw==grid.substr(0,first)+grid.substr(last));
+        action(Undo);VERIFY(doc().raw==grid);
+        action(Undo);VERIFY(doc().raw.empty());
+        printf("Formatted cell copy and cut on isolated clipboard OK\n");
+    }
+    const std::string page="Version:1.0\r\nSourceURL:https://example.org/doc/a\r\n<html><!--StartFragment-->"
+        "<h2>Título &amp; datos</h2><p>Texto <strong>útil</strong> y <em>más</em> <a href='/b'>aquí</a>.</p>"
+        "<script>bad()</script><ul><li>Uno</li><li>Dos</li></ul><!--EndFragment--></html>";
+    VERIFY(putTestClipboard(webPaste::format(),page.c_str(),page.size()+1));
+    send(editor,WM_PASTE);
+    VERIFY(doc().raw==L"## Título & datos\n\nTexto **útil** y *más* [aquí](https://example.org/b).\n\n- Uno\n- Dos");
+    action(Undo);VERIFY(doc().raw.empty());
     auto root=files::full(L"Pegar ñ "+to_wstring(GetCurrentProcessId()));
     auto path=root+L"\\Prueba de imagen.md";
     auto second=root+L"\\otra carpeta";
@@ -1138,7 +1165,13 @@ static int tableViews(int& tests){
     replaceRange({0,0},headings,0,0);
     auto testPane=surface();
     bool wasVisible=IsWindowVisible(win)!=FALSE;
-    if(!wasVisible)SetWindowPos(win,nullptr,-30000,-30000,0,0,SWP_NOZORDER|SWP_NOACTIVATE|SWP_NOSIZE|SWP_SHOWWINDOW);
+    auto originalStyle=GetWindowLongPtrW(win,GWL_EXSTYLE);
+    if(!wasVisible){
+        // A layered window keeps a readable backing surface off screen.
+        SetWindowLongPtrW(win,GWL_EXSTYLE,originalStyle|WS_EX_LAYERED|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE|WS_EX_TRANSPARENT);
+        VERIFY(SetLayeredWindowAttributes(win,0,0,LWA_ALPHA));
+        SetWindowPos(win,nullptr,-30000,-30000,0,0,SWP_NOZORDER|SWP_NOACTIVATE|SWP_NOSIZE|SWP_SHOWWINDOW);
+    }
     UpdateWindow(win);
     // Establish a painted frame even for the off-screen validation window.
     RedrawWindow(testPane,nullptr,nullptr,RDW_INVALIDATE|RDW_UPDATENOW);
@@ -1181,8 +1214,31 @@ static int tableViews(int& tests){
     VERIFY(firstPrice.index==projection.visible(price) && firstPrice.caret.x>r.right-px(120));
     clickGrid(blank);
     VERIFY(doc().sel.a==price && doc().sel.empty());
+    clickGrid({0,blank.y});
+    VERIFY(doc().sel.a==price && doc().sel.empty());
     if(GetFocus()==testPane){
         POINT pos{};VERIFY(GetCaretPos(&pos) && pos.x==firstPrice.caret.x && pos.y==firstPrice.caret.y);
+        if(!wasVisible){
+            // Read the existing surface, not WM_PRINTCLIENT (a fresh paint
+            // would mask a leftover caret or a partial native selection).
+            RedrawWindow(testPane,nullptr,nullptr,RDW_INVALIDATE|RDW_UPDATENOW);
+            auto sample=[&](int y){
+                auto dc=GetDC(testPane);auto color=GetPixel(dc,pos.x,pos.y+y);ReleaseDC(testPane,dc);
+                return color;
+            };
+            VERIFY(HideCaret(testPane));
+            auto clean=sample(2);
+            VERIFY(ShowCaret(testPane));
+            VERIFY(clean!=CLR_INVALID && sample(2)!=clean);
+            for(int step=0;step<2;++step){
+                RECT stripe{pos.x-2,pos.y+(step?5:-2),pos.x+4,pos.y+(step?10:px(32))};
+                RedrawWindow(testPane,&stripe,nullptr,RDW_INVALIDATE|RDW_UPDATENOW);
+                clickGrid({r.left+px(20),blank.y});
+                VERIFY(doc().sel.a<price && sample(2)==clean);
+                clickGrid(blank);VERIFY(doc().sel.a==price);
+            }
+            printf("Table caret erased after full and partial stripe updates OK\n");
+        }
     }
     clickGrid({r.right-2,blank.y});
     VERIFY(doc().sel.a==price+6);
@@ -1204,8 +1260,65 @@ static int tableViews(int& tests){
     VERIFY(doc().raw==changed);
     action(Undo);VERIFY(doc().raw==headings);
     printf("Table caret at aligned text, key navigation and cell typing OK\n");
+    // Shift selection and double-click operate on visible cell text.
+    int cafe=int(headings.find(L"Café cup"));
+    POINT word{r.left+px(20),blank.y};
+    auto mouse=[&](UINT msg,POINT pt){
+        send(testPane,msg,msg==WM_LBUTTONUP?0:MK_LBUTTON,MAKELPARAM(pt.x,pt.y));
+    };
+    clickGrid(word);mouse(WM_LBUTTONDBLCLK,word);mouse(WM_LBUTTONUP,word);
+    auto chosen=[&](){return projection.map(selection(testPane));};
+    VERIFY(chosen().a==cafe && chosen().b==cafe+4);
+    VERIFY(tablas::extendCell(testPane,VK_RIGHT,true) && chosen().b==cafe+5);
+    VERIFY(tablas::extendCell(testPane,VK_END,false) && chosen().b==cafe+8);
+    VERIFY(tablas::extendCell(testPane,VK_LEFT,true) && chosen().b==cafe+5);
+    clickGrid(word);action(SelectAll);
+    VERIFY(chosen().a==cafe && chosen().b==cafe+8);
+    action(SelectAll);VERIFY(chosen().a==0 && chosen().b==length(headings));
+    const wstring wrapped=L"| A | B | C |\n| --- | --- | --- |\n| Left | Start **bold** and wrap over the next few lines. "
+        L"Use a [link](https://example.org/) and keep the final words. End | Right |";
+    replaceRange({0,length(headings)},wrapped,0,0);
+    RedrawWindow(testPane,nullptr,nullptr,RDW_INVALIDATE|RDW_UPDATENOW);
+    auto wrappedPoint=[&](int raw){
+        POINT p{-1,-1};
+        tablas::visibleSheets(testPane,[&](tablas::OnScreen& t){
+            auto hit=tablas::locateCell(t,t.first+2,1,{},raw);
+            p={hit.caret.x,hit.caret.y+2};return false;
+        });
+        return p;
+    };
+    int start=int(wrapped.find(L"bold")),end=int(wrapped.find(L" End"));
+    auto a=wrappedPoint(start),b=wrappedPoint(end);
+    VERIFY(a.x>0 && b.x>0 && a.y<b.y);
+    clickGrid(a);send(testPane,WM_KEYDOWN,VK_DOWN,1);
+    VERIFY(chosen().a>start && chosen().a<=end);
+    VERIFY(tablas::extendCell(testPane,VK_UP,false));
+    VERIFY(chosen().a<chosen().b && chosen().a>=int(wrapped.find(L"Start")));
+    mouse(WM_LBUTTONDOWN,b);mouse(WM_LBUTTONUP,POINT{0,a.y});
+    VERIFY(GetCapture()!=testPane && !tablas::dragPane && chosen().b==end && chosen().a<start);
+    mouse(WM_LBUTTONDOWN,a);mouse(WM_MOUSEMOVE,b);UpdateWindow(testPane);
+    VERIFY(chosen().a==start && chosen().b==end);
+    if(!wasVisible){
+        auto dc=GetDC(testPane);
+        auto fill=GetPixel(dc,a.x+1,a.y),left=GetPixel(dc,r.left+px(6),a.y);
+        auto right=GetPixel(dc,r.right-px(6),a.y);
+        ReleaseDC(testPane,dc);
+        VERIFY(fill==GetSysColor(COLOR_HIGHLIGHT) && left==pal.cellBg && right==pal.cellBg);
+    }
+    mouse(WM_LBUTTONUP,b);
+    mouse(WM_LBUTTONDOWN,b);mouse(WM_MOUSEMOVE,a);mouse(WM_LBUTTONUP,a);
+    VERIFY(chosen().a==start && chosen().b==end);
+    mouse(WM_LBUTTONDOWN,a);mouse(WM_LBUTTONUP,POINT{r.right,b.y+px(100)});
+    VERIFY(chosen().a==start && chosen().b==int(wrapped.find(L" | Right")));
+    mouse(WM_LBUTTONDOWN,a);mouse(WM_LBUTTONUP,b);
+    send(testPane,WM_CHAR,'X',1);finishTyping();
+    VERIFY(doc().raw==wrapped.substr(0,start-2)+L"X"+wrapped.substr(end));
+    action(Undo);VERIFY(doc().raw==wrapped);
+    action(Undo);VERIFY(doc().raw==headings);
+    printf("Cell drag, word selection, keyboard selection, inline replacement and undo OK\n");
     if(!wasVisible){
         ShowWindow(win,SW_HIDE);
+        SetWindowLongPtrW(win,GWL_EXSTYLE,originalStyle);
         SetWindowPos(win,nullptr,bounds.left,bounds.top,0,0,SWP_NOZORDER|SWP_NOACTIVATE|SWP_NOSIZE);
     }
     mode(Source);VERIFY(richText(surface())==headings);
@@ -1463,6 +1576,361 @@ static int restartTest(){
     VERIFY(doc().raw==L"**draft**" && doc().dirty && docs.size()==3);
     groups[0]={};groups[1]={};sidePane={};docs=std::move(keep);active=index;
     printf("In-memory restart, draft, history, image, conflict, split panes and rejected handoff OK.\n");
+    return 0;
+}
+static int writingTests(int& tests){
+    action(New);
+    const wstring prose=L"Uno\n\nDos\n\n\n\nTres";
+    replaceRange({0,0},prose,1,1);
+    auto arrow=[](int key){send(editor,WM_KEYDOWN,key,1);return selection(editor).a;};
+    VERIFY(arrow(VK_DOWN)==6);VERIFY(arrow(VK_UP)==1);
+    selectRange(editor,{3,3});VERIFY(arrow(VK_RIGHT)==5);VERIFY(arrow(VK_LEFT)==3);
+    selectRange(editor,{8,8});VERIFY(arrow(VK_RIGHT)==10);VERIFY(arrow(VK_RIGHT)==12);
+    mode(Source);selectRange(editor,{3,3});VERIFY(arrow(VK_RIGHT)==4);mode(Visual);
+    VERIFY(doc().raw==prose);
+    // RichEdit keeps a directional selection even though EXGETSEL always
+    // returns sorted offsets. Simulate modifiers only in this test thread.
+    auto extend=[&](UINT key){
+        BYTE initial[256]{},keys[256]{};
+        if(!GetKeyboardState(initial))return Range{-1,-1};
+        keys[VK_SHIFT]=keys[VK_LSHIFT]=keys[VK_CONTROL]=keys[VK_LCONTROL]=0x80;
+        if(!SetKeyboardState(keys))return Range{-1,-1};
+        send(editor,WM_KEYDOWN,key,1);
+        SetKeyboardState(initial);
+        send(win,liveSelection);
+        return selection(editor);
+    };
+    for(auto m:{Visual,Source}){
+        mode(m);
+        const wstring words=L"uno dos tres cuatro cinco";
+        replaceRange({0,length(doc().raw)},words,25,25);
+        VERIFY(extend(VK_LEFT).a==20 && extend(VK_LEFT).a==13);
+        send(win,WM_TIMER,paintTimer);send(win,WM_TIMER,spellTimer);
+        VERIFY(deferredPaint && deferredSpell);
+        auto r=extend(VK_LEFT);VERIFY(r.a==8 && r.b==25);
+        r=extend(VK_RIGHT);VERIFY(r.a==13 && r.b==25);
+        r=extend(VK_LEFT);VERIFY(r.a==8 && r.b==25);
+        selectRange(editor,{0,0});send(win,liveSelection);
+        VERIFY(!deferredPaint && !deferredSpell);
+        VERIFY(extend(VK_RIGHT).b==4 && extend(VK_RIGHT).b==8);
+        send(win,WM_TIMER,paintTimer);
+        r=extend(VK_RIGHT);VERIFY(r.a==0 && r.b==13 && doc().raw==words);
+    }
+    mode(Visual);
+    const wstring linked=L"uno [dos tres](https://example.org/path) **cuatro** cinco";
+    replaceRange({0,length(doc().raw)},linked,0,0);
+    for(int end:{4,8,13,20,25}){
+        auto r=extend(VK_RIGHT);
+        VERIFY(r.a==0 && r.b==end && projection.text==L"uno dos tres cuatro cinco");
+    }
+    VERIFY(doc().raw==linked);
+    selectRange(editor,{25,25});send(win,liveSelection);
+    for(int start:{20,13,8,4,0}){
+        auto r=extend(VK_LEFT);
+        VERIFY(r.a==start && r.b==25 && projection.text==L"uno dos tres cuatro cinco");
+    }
+    const wstring paragraphs=L"uno dos\n\ntres cuatro\n\ncinco seis";
+    replaceRange({0,length(doc().raw)},paragraphs,32,32);
+    auto group=extend(VK_UP);VERIFY(group.a==22 && group.b==32);
+    send(win,WM_TIMER,paintTimer);
+    group=extend(VK_UP);VERIFY(group.a==21 && group.b==32);
+    group=extend(VK_UP);VERIFY(group.a==9 && group.b==32);
+    group=extend(VK_DOWN);VERIFY(group.a==21 && group.b==32);
+    VERIFY(doc().raw==paragraphs);
+    printf("Ctrl+Shift+arrows: both directions, paragraphs, delayed formatting and links OK.\n");
+
+    wstring body;for(int i=0;i<85;++i)body+=L"Palabra\n";
+    replaceRange({0,length(doc().raw)},body,320,320);
+    VERIFY(!shortcut(VK_F8,false,false,false));
+    VERIFY(shortcut(VK_F11,false,false,false));
+    auto normalMargin=[](){
+        RECT box{};ptr(editor,EM_GETRECT,0,&box);
+        return abs(box.top-px(34))<=1;
+    };
+    VERIFY(focusMode && areaY==0 && normalMargin());
+    arrow(VK_DOWN);send(editor,WM_CHAR,'a',1);finishTyping();VERIFY(normalMargin());
+    selectRange(editor,{0,0});send(editor,EM_SCROLLCARET);arrow(VK_DOWN);
+    VERIFY(normalMargin() && send(editor,EM_GETFIRSTVISIBLELINE)==0);
+    send(editor,WM_VSCROLL,SB_BOTTOM);VERIFY(normalMargin() && send(editor,EM_GETFIRSTVISIBLELINE)>0);
+    send(editor,WM_VSCROLL,SB_TOP);VERIFY(normalMargin() && send(editor,EM_GETFIRSTVISIBLELINE)==0);
+    int end=length(doc().raw);selectRange(editor,{end,end});send(editor,EM_SCROLLCARET);
+    VERIFY(normalMargin() && send(editor,EM_GETFIRSTVISIBLELINE)>0);
+    send(editor,WM_VSCROLL,SB_BOTTOM);
+    RECT visible{};ptr(editor,EM_GETRECT,0,&visible);
+    int bottom=tablas::lineY(editor,end);
+    printf("Scroll room test top=%ld, bottom=%ld, last=%d\n",visible.top,visible.bottom,bottom);
+    VERIFY(bottom>visible.top && bottom<visible.bottom*3/4);
+    VERIFY(shortcut(VK_ESCAPE,false,false,false) && !focusMode && areaY>0);
+    mode(Reader);auto beforeFocus=doc().raw;
+    action(Concentrate);VERIFY(focusMode && !editable(surface()));
+    action(Concentrate);VERIFY(!focusMode && doc().raw==beforeFocus);
+    mode(Visual);
+    {
+        Document sample;auto path=files::full(L"Export-"+to_wstring(GetCurrentProcessId()));
+        sample.path=path+L".md";
+        sample.raw=L"# Prueba\n\n---\n\n**Hola** & <script> [web](https://example.org) [^1]\nLínea\n\n"
+            L"| A | B |\n| --- | ---: |\n| X | 2 |\n\n- [x] Listo\n\n![Ícono|50%]("+files::name(path)+L".png)\n\n"
+            L"[^1]: Café\n\n[bad](javascript:alert(1))";
+        std::string ico;VERIFY(files::read(L"qillqay.ico",ico));
+        auto sig=ico.find("\x89PNG");auto end=ico.find("IEND",sig);VERIFY(end!=std::string::npos);
+        auto png=ico.substr(sig,end+8-sig);
+        VERIFY(files::save(path+L".png",png,nullptr)==files::Ok);
+        portable::Copy copy;
+        auto result=htmlExport::Page{sample,copy}.build();
+        VERIFY(result==portable::Result::Ok && copy.paths.size()==1);
+        auto yes=[](const vector<wstring>& names){return names.size()==1;};
+        VERIFY(writeCopy(copy,path+L".html",yes)==portable::Result::Ok);
+        VERIFY(DeleteFileW((path+L".png").c_str()));
+        std::string bytes;VERIFY(files::read(path+L".html",bytes));
+        VERIFY(bytes==copy.file.disk && bytes.find("data:image/png;base64,iVBOR")!=std::string::npos);
+        VERIFY(bytes.find("<strong>Hola</strong> &amp; &lt;script&gt;")!=std::string::npos);
+        VERIFY(bytes.find("<hr>")!=std::string::npos);
+        VERIFY(bytes.find("<table>")!=std::string::npos && bytes.find("</tbody></table>")!=std::string::npos);
+        VERIFY(bytes.find("href=\"#fn-1\"")!=std::string::npos && bytes.find("href=\"#ref-1\"")!=std::string::npos);
+        VERIFY(bytes.find("width:50%")!=std::string::npos && bytes.find("javascript:")==std::string::npos);
+        auto bg=htmlExport::color(pal.bg);
+        VERIFY(bytes.find("background:"+std::string(bg.begin(),bg.end()))!=std::string::npos);
+        if(!GetEnvironmentVariableW(L"QILLQAY_KEEP_HTML",nullptr,0))VERIFY(DeleteFileW((path+L".html").c_str()));
+        portable::Copy missing;auto missingResult=htmlExport::Page{sample,missing}.build();
+        VERIFY(missingResult==portable::Result::Missing);
+        sample.raw=L"# Heading\n\nOne\nTwo\n\n* there";
+        portable::Copy clean,padded;
+        auto cleanStatus=htmlExport::Page{sample,clean}.build();
+        const wstring withSpace=sample.raw+wstring(180,L'\n')+L"\t\n  \n";
+        sample.raw=withSpace;
+        auto paddedStatus=htmlExport::Page{sample,padded}.build();
+        VERIFY(cleanStatus==portable::Result::Ok && paddedStatus==portable::Result::Ok);
+        VERIFY(clean.file.disk==padded.file.disk && sample.raw==withSpace);
+        VERIFY(padded.file.disk.find("One<br>\nTwo")!=std::string::npos);
+        VERIFY(padded.file.disk.find("<li>there</li>")!=std::string::npos);
+        sample.raw=wstring(scriptTag)+L"\n# Title\n## INT. HALL\n### ANN\nHello\n//[alt] secret";
+        portable::Copy scriptCopy;auto scriptResult=htmlExport::Page{sample,scriptCopy}.build();
+        VERIFY(scriptResult==portable::Result::Ok && scriptCopy.file.disk.find("secret")==std::string::npos);
+        VERIFY(scriptCopy.file.disk.find("class=\"speaker\"")!=std::string::npos);
+    }
+    // Exercise a Windows global memory block with UTF-8 byte offsets even
+    // where creating a private clipboard station is unavailable.
+    std::string header="Version:1.0\r\nStartFragment:0000000000\r\nEndFragment:0000000000\r\nSourceURL:https://example.org/índice\r\n<html>";
+    std::string fragment="<h2>Título</h2><p>Texto <strong>útil</strong> <a href='/b'>aquí</a>.</p>";
+    auto setOffset=[&](const char* field,int n){
+        char value[12]{};sprintf_s(value,"%010d",n);header.replace(header.find(field)+strlen(field),10,value);
+    };
+    setOffset("StartFragment:",int(header.size()));setOffset("EndFragment:",int(header.size()+fragment.size()));
+    auto bytes=header+fragment+"</html>";
+    auto memory=GlobalAlloc(GMEM_MOVEABLE,bytes.size()+1);VERIFY(memory);
+    auto dst=GlobalLock(memory);VERIFY(dst);memcpy(dst,bytes.c_str(),bytes.size()+1);GlobalUnlock(memory);
+    auto data=webPaste::fromHandle(memory);GlobalFree(memory);
+    selectRange(editor,{0,length(projection.text)});
+    VERIFY(webPaste::insert(editor,data));
+    VERIFY(doc().raw==L"## Título\n\nTexto **útil** [aquí](https://example.org/b).");
+    action(Undo);VERIFY(doc().raw.size()==body.size()+1);
+    auto web=[](std::string s){return webPaste::convert("<!--StartFragment-->"+s+"<!--EndFragment-->");};
+    VERIFY(web("<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>")==L"| A | B |\n| --- | --- |\n| 1 | 2 |");
+    VERIFY(web("<a href='javascript:bad'>hola</a><br>Adiós &#x1F600;")==L"hola\nAdiós 😀");
+    VERIFY(web("<ol><li>A</li><li>B</li></ol>")==L"1. A\n2. B");
+    VERIFY(web("<pre><code>a &lt; b\nc</code></pre>")==L"\x60\x60\x60\na < b\nc\n\x60\x60\x60");
+    VERIFY(web("<blockquote>Uno</blockquote>")==L"> Uno");
+    VERIFY(webPaste::convert("StartFragment:0000000046\r\nEndFragment:0000000055\r\n").empty());
+    replaceRange({0,length(doc().raw)},L"Uno dos",7,7);
+    VERIFY(shortcut('F',true,true,false));VERIFY(doc().raw==L"Uno dos[^1]\n\n[^1]: ");
+    send(editor,WM_CHAR,'B',1);action(Footnote);VERIFY(doc().sel.a==11);
+    selectRange(editor,{3,3});action(Footnote);
+    VERIFY(doc().raw==L"Uno[^1] dos[^2]\n\n[^1]: \n[^2]: B");
+    VERIFY(doc().sel.a==length(L"Uno[^1] dos[^2]\n\n[^1]: "));
+    action(Undo);VERIFY(doc().raw==L"Uno dos[^1]\n\n[^1]: B");
+    mode(Reader);VERIFY(projection.text==L"Uno dos[1]\n\n[1]: B");
+    mode(Source);VERIFY(richText(editor)==doc().raw);
+    replaceRange({0,length(doc().raw)},L"X\n\n~~~\n[^1]\n~~~\n\n[^2]",1,1);
+    action(Footnote);VERIFY(doc().raw==L"X[^1]\n\n~~~\n[^1]\n~~~\n\n[^2]\n\n[^1]: ");
+    doc().dirty=false;action(Close);return 0;
+}
+static int taskbarTests(int& tests){
+    // A real .lnk in the test directory. Never query or write the live taskbar.
+    using taskbar::Pin;
+    const auto root=files::full(L"iconos-"+to_wstring(GetCurrentProcessId()));
+    VERIFY(CreateDirectoryW(root.c_str(),nullptr));
+    const auto pin=root+L"\\Qillqay.lnk";
+    const auto exe=files::full(L"validar.exe");
+    const auto icon=files::full(L"Mayusculas.dll");
+    auto create=[&](const wstring& target,const wstring& source,int index,LPCWSTR args){
+        ComPtr<IShellLinkW> link;ComPtr<IPersistFile> file;
+        return SUCCEEDED(CoCreateInstance(CLSID_ShellLink,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&link))) &&
+            SUCCEEDED(link.As(&file)) && SUCCEEDED(link->SetPath(target.c_str())) &&
+            SUCCEEDED(link->SetDescription(L"Mi acceso")) && SUCCEEDED(link->SetArguments(args)) &&
+            (source.empty() || SUCCEEDED(link->SetIconLocation(source.c_str(),index))) &&
+            SUCCEEDED(file->Save(pin.c_str(),TRUE));
+    };
+    VERIFY(taskbar::migrate(pin,exe,icon)==Pin::skipped && GetFileAttributesW(pin.c_str())==INVALID_FILE_ATTRIBUTES);
+    for(bool implicit:{false,true}){
+        VERIFY(create(exe,implicit?L"":exe,0,L""));
+        VERIFY(taskbar::migrate(pin,exe,icon)==Pin::changed);
+        ComPtr<IShellLinkW> link;ComPtr<IPersistFile> file;
+        VERIFY(SUCCEEDED(CoCreateInstance(CLSID_ShellLink,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&link))));
+        VERIFY(SUCCEEDED(link.As(&file)) && SUCCEEDED(file->Load(pin.c_str(),STGM_READ)));
+        wchar_t text[MAX_PATH]{};int index=-1;
+        VERIFY(SUCCEEDED(link->GetDescription(text,MAX_PATH)) && !wcscmp(text,L"Mi acceso"));
+        VERIFY(SUCCEEDED(link->GetPath(text,MAX_PATH,nullptr,SLGP_RAWPATH)) && taskbar::same(text,exe));
+        VERIFY(SUCCEEDED(link->GetIconLocation(text,MAX_PATH,&index)) && taskbar::same(text,icon) && index==0);
+        VERIFY(taskbar::migrate(pin,exe,icon)==Pin::current);
+    }
+    auto untouched=[&](){
+        std::string before,after;
+        return files::read(pin,before) && taskbar::migrate(pin,exe,icon)==Pin::skipped &&
+               files::read(pin,after) && before==after;
+    };
+    VERIFY(create(icon,exe,0,L"") && untouched());
+    VERIFY(create(exe,exe,1,L"") && untouched());
+    VERIFY(create(exe,exe,0,L"notas.md") && untouched());
+    VERIFY(create(exe,root+L"\\Otro.ico",0,L"") && untouched());
+    VERIFY(DeleteFileW(pin.c_str()) && RemoveDirectoryW(root.c_str()));
+    printf("Taskbar shortcut migration, properties, custom icons, opt-out and repeat updates OK.\n");
+    return 0;
+}
+static int editingTests(int& tests){
+    action(New);
+    auto savedFile=cfg.file;
+    auto dir=files::full(L"proof-"+to_wstring(GetCurrentProcessId()));
+    VERIFY(CreateDirectoryW(dir.c_str(),nullptr));
+    cfg.file=dir+L"\\test.ini";
+    auto font=cfg.fontSize;
+    replaceRange({0,0},L"Texto",5,5);
+    auto height=[](HWND w){
+        auto saved=selection(w);selectRange(w,{0,1});
+        CHARFORMAT2W cf{};cf.cbSize=sizeof cf;
+        ptr(w,EM_GETCHARFORMAT,SCF_SELECTION,&cf);selectRange(w,saved);return cf.yHeight;
+    };
+    for(auto m:{Visual,Source,Reader}){
+        mode(m);auto w=surface();
+        auto size=height(w);
+        VERIFY(zoomPercent==100 && size==font*20);
+        action(ZoomIn);
+        VERIFY(zoomPercent==110 && height(w)>size && doc().raw==L"Texto" && cfg.fontSize==font);
+        action(ZoomOut);action(ZoomOut);
+        VERIFY(zoomPercent==90 && height(w)<size);
+        action(ResetZoom);VERIFY(zoomPercent==100 && height(w)==size);
+    }
+    mode(Visual);mode(Split);action(ZoomIn);
+    VERIFY(height(editor)>font*20 && height(preview)>font*20);
+    action(ResetZoom);mode(Split);
+    HDC dc=CreateCompatibleDC(nullptr);
+    int width=px(650),h=px(360);
+    drawChrome(dc,width,h,true);auto count=hits.size();
+    drawChrome(dc,width,h,false);drawChrome(dc,width,h,false);DeleteDC(dc);
+    if(GetEnvironmentVariableW(L"QILLQAY_SPLIT_CAPTURE",nullptr,0)){
+        VERIFY(previewPng(L"zoom.png",width,px(30),[&](HDC target){
+            rect(target,{0,0,width,px(30)},pal.bg);drawChrome(target,width,px(30),false);
+        }));
+    }
+    VERIFY(hits.size()==count && hitAt({width-px(105),h-px(15)})==ZoomOut);
+    VERIFY(hitAt({width-px(66),h-px(15)})==ResetZoom && hitAt({width-px(26),h-px(15)})==ZoomIn);
+    selectRange(editor,{5,5});send(editor,WM_CHAR,'s',1);
+    VERIFY(doc().raw==L"Textos" && editedLine==-1);
+    action(Undo);action(Undo);VERIFY(doc().raw.empty());
+    replaceRange({0,0},L"**Uno** y dos");
+    send(editor,WM_CHAR,'s',1);
+    VERIFY(doc().raw==L"**Uno** y doss" && editedLine==-1);
+    action(Undo);action(Undo);VERIFY(doc().raw.empty());
+    action(ZoomIn);
+    VERIFY(images::extent(100,50,0,300,96).cx==110 && images::extent(100,50,0,300,96,true).cx==100);
+    action(ResetZoom);
+    for(int id:{Spanish,English}){
+        if(!spelling::choose(id,false))continue;
+        wstring typo=id==Spanish?L"escrivir":L"speling";
+        wstring raw=L"**"+typo+L"** extra";
+        replaceRange({0,0},raw,length(raw),length(raw));
+        auto fix=spelling::atWord(editor,2);
+        if(!fix.word.empty()){
+            VERIFY(fix.word==typo && fix.source.a==2);
+            auto m=textMenu::build(editor,fix);
+            VERIFY(GetMenuState(m,spelling::addWord,MF_BYCOMMAND)==0);
+            if(!fix.choices.empty())VERIFY(GetMenuState(m,spelling::firstSuggestion,MF_BYCOMMAND)==0);
+            DestroyMenu(m);
+            printf("Spelling %d: %zu suggestions",id,fix.choices.size());
+            if(!fix.choices.empty())printf(", first: %ls",fix.choices.front().c_str());
+            printf("\n");
+            if(fix.choices.empty())fix.offer(L"corrected");
+            selectRange(editor,{2,2});syncLive();
+            VERIFY(fix.apply(spelling::firstSuggestion) && doc().raw==L"**"+fix.choices.front()+L"** extra");
+            action(Undo);VERIFY(doc().raw==raw);
+        }
+        action(Undo);VERIFY(doc().raw.empty());
+        wstring name=L"qillqayzzzzz";
+        raw=wstring(scriptTag)+L"\n// [qillqayzzzzz] "+name+L"\n";
+        replaceRange({0,0},raw,length(raw),length(raw));
+        auto token=projection.text.find(name);
+        VERIFY(token!=wstring::npos && spelling::atWord(editor,int(token)+1).word.empty());
+        auto add=spelling::atWord(editor,int(projection.text.rfind(name))+2);
+        VERIFY(add.word==name);
+        auto n=doc().history.undo.size();
+        VERIFY(add.apply(spelling::addWord) && doc().history.undo.size()==n && doc().raw==raw);
+        VERIFY(spelling::personal.contains(L"QILLQAYZZZZZ") && spellingErrors(name).empty());
+        auto path=spelling::personal.path;
+        VERIFY(spelling::choose(NoSpell,false) && !spelling::personal.contains(name));
+        VERIFY(spelling::choose(id,false) && spelling::personal.contains(name));
+        VERIFY(spelling::atWord(editor,int(projection.text.rfind(name))+2).word.empty());
+        mode(Reader);VERIFY(spelling::atWord(surface(),1).word.empty());mode(Visual);
+        VERIFY(spelling::choose(NoSpell,false));VERIFY(DeleteFileW(path.c_str()));
+        action(Undo);VERIFY(doc().raw.empty());
+    }
+    cfg.file=savedFile;VERIFY(RemoveDirectoryW(dir.c_str()));
+    action(Close);
+    printf("View zoom, plain typing, spelling menu, undo and personal dictionaries OK.\n");
+    return 0;
+}
+static int activationClickTests(int& tests){
+    // Wheel scrolling can leave the old caret off screen while another app
+    // has focus. Deliver the activation message before the actual click.
+    action(New);
+    wstring sample;
+    for(int i=0;i<120;++i)sample+=L"Follow the train to the next stop.\n";
+    replaceRange({0,0},sample,3,3);
+    for(auto view:{Visual,Source,Reader}){
+        mode(view);auto w=surface();
+        SetFocus(w);selectRange(w,{3,3});
+        SetFocus(nullptr);
+        send(w,WM_VSCROLL,SB_TOP);send(w,EM_LINESCROLL,0,50);
+        auto first=send(w,EM_GETFIRSTVISIBLELINE);
+        VERIFY(first>0);
+        int target=int(send(w,EM_LINEINDEX,first+3))+7;
+        POINTL p{};send(w,EM_POSFROMCHAR,WPARAM(&p),target);p.y+=2;
+        VERIFY(ptr(w,EM_CHARFROMPOS,0,&p)==target);
+        POINT before{};ptr(w,EM_GETSCROLLPOS,0,&before);
+        VERIFY(send(w,WM_MOUSEACTIVATE,WPARAM(win),MAKELPARAM(HTCLIENT,WM_LBUTTONDOWN))==MA_ACTIVATE);
+        send(win,WM_ACTIVATE,WA_CLICKACTIVE);
+        LPARAM point=MAKELPARAM(p.x,p.y);
+        send(w,WM_LBUTTONDOWN,MK_LBUTTON,point);send(w,WM_LBUTTONUP,0,point);
+        auto r=selection(w);
+        VERIFY(r.empty() && r.a==target);
+        POINT after{};ptr(w,EM_GETSCROLLPOS,0,&after);
+        VERIFY(after.y==before.y && doc().raw==sample);
+        // Ignore the whole gutter, including its last pixel. Repeated
+        // clicks must preserve both a caret and an existing selection.
+        auto left=tablas::areaFor(w).left;
+        VERIFY(left>0);
+        for(auto keep:{Range{target,target},Range{target,target+3}}){
+            selectRange(w,keep);
+            for(auto x:{0L,left/2,left-1}){
+                auto gutter=MAKELPARAM(x,p.y);
+                for(auto msg:{WM_LBUTTONDOWN,WM_LBUTTONDBLCLK,WM_LBUTTONDOWN}){
+                    send(w,msg,MK_LBUTTON,gutter);send(w,WM_LBUTTONUP,0,gutter);
+                    auto held=selection(w);
+                    VERIFY(held.a==keep.a && held.b==keep.b && GetCapture()!=w);
+                }
+            }
+        }
+        auto edge=MAKELPARAM(left,p.y);
+        send(w,WM_LBUTTONDOWN,MK_LBUTTON,edge);send(w,WM_LBUTTONUP,0,edge);
+        VERIFY(selection(w).empty() && selection(w).a==target-7);
+        send(w,WM_LBUTTONDOWN,MK_LBUTTON,point);send(w,WM_LBUTTONUP,0,point);
+        VERIFY(selection(w).empty() && selection(w).a==target);
+        if(view!=Reader){
+            send(w,WM_CHAR,L'X',1);
+            VERIFY(doc().raw==wstring(sample).insert(target,1,L'X'));
+            action(Undo);VERIFY(doc().raw==sample);
+        }
+    }
+    mode(Visual);action(Undo);VERIFY(doc().raw.empty());action(Close);
+    printf("Left margin ignores repeated clicks in Visual, Raw and Reading OK\n");
     return 0;
 }
 static int textMenuTests(int& tests){
@@ -2051,6 +2519,78 @@ static int scriptTests(int& tests,bool samples){
             DWORD status;bool done=pdf::done(status);KillTimer(win,pdfTimer);
             return done && status==pdf::Success && pdf::complete(target);
         };
+        // Preview must be regenerated both when including and when removing
+        // comments. Inspect the exact proof handed off to the PDF worker.
+        auto review=tag+L"# El mirador\n\n## EXT. CERRO - TARDE\n\n### ANA\nSe ve el valle.\n"
+            L"//[alt] Alternativa\n// [nota] Pausa breve\n// [rev] Revisar sonido\n"
+            L"// [time] 15 s\n// [ficha] ANA · Guía\n// Solo equipo\n";
+        auto sides=script::Plan(review).sides(0,true);
+        VERIFY(sides.find(L"Alternativa")!=wstring::npos && scriptMark(sides).present);
+        static int stage;
+        static bool include;
+        for(int pass=0;pass<2;++pass){
+            stage=0;include=pass==1;
+            pdf::Job job;
+            job.title=L"El mirador";job.copy.raw=review;job.numbers=true;
+            job.face=L"Courier New";job.size=12;job.colors=pal;
+            pdf::checkOptions=[](HWND h){
+                auto& v=*reinterpret_cast<pdf::Dialog*>(GetWindowLongPtrW(h,DWLP_USER));
+                RECT last{},message{},save{};
+                GetWindowRect(v.item(pdf::commentCheck),&last);GetWindowRect(v.item(pdf::status),&message);
+                GetWindowRect(v.item(IDOK),&save);
+                if(last.bottom>message.top || message.bottom>save.top ||
+                   !(GetWindowLongW(v.item(pdf::commentCheck),GWL_STYLE)&WS_VISIBLE) || v.checked(pdf::commentCheck)){
+                    EndDialog(h,IDCANCEL);return;
+                }
+                SetTimer(h,9,30000,[](HWND wnd,UINT,UINT_PTR,DWORD){EndDialog(wnd,IDCANCEL);});
+                SetTimer(h,8,30,[](HWND wnd,UINT,UINT_PTR,DWORD){
+                    auto& d=*reinterpret_cast<pdf::Dialog*>(GetWindowLongPtrW(wnd,DWLP_USER));
+                    if(!d.ready || !d.image.w || !d.job.proof)return;
+                    wstring words;
+                    for(auto& page:d.job.proof->pages)for(auto& item:page)words+=item.text;
+                    bool expected=stage%2==1;
+                    for(auto key:{L"Alternativa",L"Pausa",L"Revisar",L"[time]",L"[ficha]",L"equipo"}){
+                        if((words.find(key)!=wstring::npos)!=expected){EndDialog(wnd,IDCANCEL);return;}
+                    }
+                    if(words.find(L"valle")==wstring::npos || words.find(L"qillqay:")!=wstring::npos){
+                        EndDialog(wnd,IDCANCEL);return;
+                    }
+                    if(stage<(include?1:2)){
+                        ++stage;send(d.item(pdf::commentCheck),BM_CLICK);return;
+                    }
+                    send(wnd,WM_COMMAND,IDOK);
+                });
+            };
+            auto accepted=pdf::options(job);pdf::checkOptions=nullptr;
+            VERIFY(accepted && job.proof && job.includeComments==include && (stage==(include?1:2)));
+            auto target=files::full(include?L"Con-comentarios.pdf":L"Sin-comentarios.pdf");
+            job.path=target;
+            VERIFY(pdf::start(std::make_unique<pdf::Job>(std::move(job))));
+            VERIFY(WaitForSingleObject(pdf::thread,30000)==WAIT_OBJECT_0);
+            DWORD code;VERIFY(pdf::done(code) && code==pdf::Success && pdf::complete(target));
+        }
+        printf("Script comments, preview and print opt-in OK.\n");
+        {
+            const wstring body=L"# Heading\n\nOne\nTwo\n\n* there";
+            auto trailing=body+wstring(180,L'\n')+L" \n\t\n";
+            auto layout=[](const wstring& source,pdf::Proof& proof){
+                pdf::Job job;job.copy.raw=source;job.face=cfg.face;
+                pdf::Content content;auto dc=content.measure(job.layout);
+                if(!dc)return false;
+                pdf::Pages pages(dc,job,proof,content);
+                return pages.layout() && job.copy.raw==source && proof.pages.size()==1;
+            };
+            pdf::Proof clean,padded;
+            VERIFY(layout(body,clean) && layout(trailing,padded));
+            VERIFY(!clean.pages[0].empty() && clean.pages[0].size()==padded.pages[0].size());
+            for(size_t i=0;i<clean.pages[0].size();++i){
+                auto& a=clean.pages[0][i];auto& b=padded.pages[0][i];
+                VERIFY(a.text==b.text && EqualRect(&a.r,&b.r));
+            }
+            VERIFY(exportTest(L"Fin.pdf",trailing));
+        }
+        VERIFY(exportTest(L"Separador.pdf",L"Antes\n\n---\n\nDespués"));
+        VERIFY(exportTest(L"Versos.pdf",L"# La tarde\n\nLa luz se queda en la ventana.\nEl tren se aleja.\n\nDos hojas cruzan el andén.\nUna se queda."));
         VERIFY(exportTest(L"Personaje.pdf",copied.sides(1)));
         VERIFY(exportTest(L"Spot.pdf",commercial));
         wstring longText=body+L"\n## INT. CAFÉ - NOCHE\n\nLUIS\n(en voz baja)\n";
@@ -2080,6 +2620,7 @@ static int scriptTests(int& tests,bool samples){
     printf("Script mode, guide preferences, menu, legacy markers, shortcuts, scrolling, comments, dialogue and undo OK.\n");return 0;
 }
 int validate(){
+    constexpr int monokai=themes::preset(L"monokai");
     if(!isolated && GetEnvironmentVariableW(L"QILLQAY_SCRIPT_SAMPLE",nullptr,0)){
         int tests=0;return scriptTests(tests,true);
     }
@@ -2132,7 +2673,7 @@ int validate(){
         return !total||miss?3:0;
     }
     if(GetEnvironmentVariableW(L"QILLQAY_PDF_SPEED",nullptr,0)){
-        int tests=0;cfg=Config{};cfg.select(5);cfg.autosave=false;uiLanguage=0;appearance();
+        int tests=0;cfg=Config{};cfg.select(monokai);cfg.autosave=false;uiLanguage=0;appearance();
         VERIFY(openFile(files::full(L"sample.md")));
         pdf::Job sample;sample.colors=pal;sample.title=L"Sample";sample.themed=true;
         sample.copy.raw=doc().raw;sample.copy.path=doc().path;sample.copy.pictures=doc().pictures;
@@ -2190,7 +2731,7 @@ int validate(){
         return 0;
     }
     if(GetEnvironmentVariableW(L"QILLQAY_PDF_GRID",nullptr,0)){
-        int tests=0;cfg=Config{};cfg.select(5);cfg.autosave=false;uiLanguage=0;appearance();
+        int tests=0;cfg=Config{};cfg.select(monokai);cfg.autosave=false;uiLanguage=0;appearance();
         VERIFY(openFile(files::full(L"sample.md")));
         pdf::Job sample;sample.colors=pal;sample.title=L"Sample";
         sample.copy.raw=L"# Preview only\n\n"+doc().raw;
@@ -2273,7 +2814,7 @@ int validate(){
     if(GetEnvironmentVariableW(L"QILLQAY_APARIENCIA",nullptr,0)){
         int tests=0;cfg=Config{};cfg.file=files::full(L"apariencia-test.ini");uiLanguage=0;
         VERIFY(GetFileAttributesW(cfg.file.c_str())==INVALID_FILE_ATTRIBUTES);
-        cfg.select(5);appearance();render();
+        cfg.select(monokai);appearance();render();
         themes::checkEditor=[](HWND h){
             auto s=reinterpret_cast<themes::Studio*>(GetWindowLongPtrW(h,DWLP_USER));
             RECT r{};GetClientRect(h,&r);
@@ -2286,7 +2827,7 @@ int validate(){
             EndDialog(h,0);
         };
         action(EditTheme);themes::checkEditor=nullptr;
-        VERIFY(doc().raw.empty() && cfg.current==5);
+        VERIFY(doc().raw.empty() && cfg.current==monokai);
         quick::checkDialog=[](HWND h){PostMessageW(h,WM_CLOSE,0,0);};
         resetTestTabs();
         VERIFY(initialTab(L"100") && finishWelcome(L"100") && doc().guide && docs.size()==1);
@@ -2392,6 +2933,10 @@ int validate(){
     bool iconsOnly=GetEnvironmentVariableW(L"QILLQAY_ICON_TEST",nullptr,0)>0;
     if(startupIcons(tests,iconsOnly))return 1;
     if(iconsOnly)return 0;
+    if(writingTests(tests))return 1;
+    if(taskbarTests(tests))return 1;
+    if(editingTests(tests))return 1;
+    if(activationClickTests(tests))return 1;
     if(textMenuTests(tests))return 1;
     int originalLang=uiLanguage;
     {
@@ -2412,6 +2957,12 @@ int validate(){
     }
     {
         Config real=cfg;auto tmp=files::full(L"perfil-temas-"+to_wstring(GetCurrentProcessId())+L".ini");
+        for(bool dark:{false,true}){
+            Config fresh;fresh.loadThemes(tmp.c_str(),dark);
+            VERIFY(fresh.current==(dark?themes::classicDark:themes::classicLight));
+            VERIFY(fresh.colors().bg==themes::hex(dark?0x211B18:0xFFF9EC));
+            fresh.toggle();VERIFY(fresh.dark()!=dark);
+        }
         auto oldPath=tmp+L".prev",newPath=tmp+L".next";
         auto oldIni=std::string(legacy::section)+"\r\nIdioma=1\r\nPasteCompression=2\r\nTema="+legacy::dark+
                     "\r\n[Tema."+legacy::dark+"]\r\nAcento=98765\r\n";
@@ -2547,14 +3098,14 @@ int validate(){
             action(PasteEmbedded);VERIFY(restored.embedOnPaste());
         }
         cfg.select(1);cfg.entries[cfg.current].value.p.fg=3456;uiLanguage=1;cfg.write();
-        cfg.select(5);cfg.entries[cfg.current].value.p.bg=1234;cfg.write();
+        cfg.select(monokai);cfg.entries[cfg.current].value.p.bg=1234;cfg.write();
         Config check;check.read(tmp);
-        VERIFY(check.current==5 && check.dark() && uiLanguage==1 && !check.autosave && check.colors().bg==1234);
+        VERIFY(check.current==monokai && check.dark() && uiLanguage==1 && !check.autosave && check.colors().bg==1234);
         check.toggle();VERIFY(check.current==1 && check.colors().fg==3456);
         check.select(themes::classicDark);VERIFY(check.colors().accent==123456);
         check.reset(check.current);check.write();cfg.read(tmp);
         VERIFY(!cfg.entries[cfg.current].edited() && cfg.colors().accent==themes::catalog[themes::classicDark].colors.accent);
-        cfg.select(5);VERIFY(cfg.colors().bg==1234);
+        cfg.select(monokai);VERIFY(cfg.colors().bg==1234);
         WritePrivateProfileStringW(L"Qillqay",L"Tema",L"unknown",tmp.c_str());
         check.read(tmp);VERIFY(check.current==themes::classicDark);
         cfg=Config{};cfg.file=tmp;uiLanguage=0;appearance();
@@ -2573,35 +3124,52 @@ int validate(){
             auto p=themes::catalog[i].colors;
             VERIFY(textColor(0)==p.heading);
             VERIFY(textColor(8)==p.fg);
-            VERIFY(textColor(int(projection.text.find(L"link")))==p.accent);
+            VERIFY(textColor(int(projection.text.find(L"link")))==p.link);
             VERIFY(textColor(int(projection.text.find(L"uno")))==p.syntax);
             VERIFY(textColor(int(projection.text.find(L"☐")))==p.mark);
             VERIFY(doc().raw==before && doc().history.undo.size()==undo);
             cfg.write();Config reloaded;reloaded.read(tmp);VERIFY(reloaded.current==i);
         }
+        themes::checkDialog=[](HWND h){
+            PostMessageW(h,WM_COMMAND,IDCANCEL,0);
+            send(GetDlgItem(h,themes::buttonBase+themes::classicLight),BM_CLICK);
+        };
+        action(ThemeGallery);VERIFY(cfg.current==themes::classicLight);
+        themes::checkDialog=[](HWND h){
+            PostMessageW(h,WM_COMMAND,IDCANCEL,0);
+            send(GetDlgItem(h,themes::buttonBase+themes::classicDark),BM_CLICK);
+        };
+        action(ThemeGallery);VERIFY(cfg.current==themes::classicDark);
+        action(Theme);VERIFY(cfg.current==themes::classicLight);
         cfg.select(0);appearance();render(false);
         themes::checkDialog=[](HWND h){
+            RECT area{};GetClientRect(h,&area);
             for(int i=0;i<themes::size;i++){
                 auto w=GetDlgItem(h,themes::buttonBase+i);
                 if(!w || controlText(w)!=themes::displayName(i)){EndDialog(h,-2);return;}
+                RECT tile{};GetWindowRect(w,&tile);
+                MapWindowPoints(nullptr,h,reinterpret_cast<POINT*>(&tile),2);
+                if(tile.left<0 || tile.top<0 || tile.right>area.right || tile.bottom>area.bottom){
+                    EndDialog(h,-2);return;
+                }
             }
             // The button click ends the dialog itself. A queued cancel is a
             // fallback if Windows declines the click while initializing.
             PostMessageW(h,WM_COMMAND,IDCANCEL,0);
-            send(GetDlgItem(h,themes::buttonBase+5),BM_CLICK);
+            send(GetDlgItem(h,themes::buttonBase+monokai),BM_CLICK);
         };
         action(ThemeGallery);
-        VERIFY(cfg.current==5 && pal.bg==themes::catalog[5].colors.bg && doc().raw==before);
+        VERIFY(cfg.current==monokai && pal.bg==themes::catalog[monokai].colors.bg && doc().raw==before);
         themes::checkDialog=[](HWND h){send(h,WM_COMMAND,IDCANCEL);};
-        action(ThemeGallery);VERIFY(cfg.current==5);
+        action(ThemeGallery);VERIFY(cfg.current==monokai);
         themes::checkDialog=nullptr;
-        action(Theme);VERIFY(cfg.current==0);action(Theme);VERIFY(cfg.current==5);
+        action(Theme);VERIFY(cfg.current==0);action(Theme);VERIFY(cfg.current==monokai);
         using Studio=themes::Studio;
         // Native controls, persistence, rollback and reset of both kinds of theme.
         themes::checkEditor=[](HWND h){
             auto s=reinterpret_cast<Studio*>(GetWindowLongPtrW(h,DWLP_USER));
             PostMessageW(h,WM_COMMAND,IDCANCEL,0);
-            if(send(s->child(Studio::pick),CB_GETCURSEL)!=5)return;
+            if(send(s->child(Studio::pick),CB_GETCURSEL)!=monokai)return;
             SetWindowTextW(s->child(Studio::hexBox),L"#XX");
             if(IsWindowEnabled(s->child(IDOK)))return;
             SetWindowTextW(s->child(Studio::hexBox),L"#123456");
@@ -2612,10 +3180,10 @@ int validate(){
             send(h,WM_COMMAND,IDOK);
         };
         action(EditTheme);
-        VERIFY(cfg.current==5 && pal.bg==themes::hex(0x123456) && pal.link==themes::hex(0xcc8844) &&
+        VERIFY(cfg.current==monokai && pal.bg==themes::hex(0x123456) && pal.link==themes::hex(0xcc8844) &&
                pal.grid==themes::hex(0x56789a) && doc().raw==before && doc().history.undo.size()==undo);
         Config customCheck;customCheck.read(tmp);
-        VERIFY(customCheck.entries[5].value==cfg.entries[5].value && customCheck.entries[5].edited());
+        VERIFY(customCheck.entries[monokai].value==cfg.entries[monokai].value && customCheck.entries[monokai].edited());
         themes::checkEditor=[](HWND h){
             SetWindowTextW(GetDlgItem(h,Studio::hexBox),L"#ffffff");send(h,WM_COMMAND,IDCANCEL);
         };
@@ -2642,10 +3210,10 @@ int validate(){
             PostMessageW(h,WM_COMMAND,IDCANCEL,0);
             send(GetDlgItem(h,Studio::reset),BM_CLICK);send(h,WM_COMMAND,IDOK);
         };
-        action(EditTheme);VERIFY(!cfg.entries.back().edited() && pal.fg==themes::catalog[5].colors.fg);
-        cfg.select(5);action(EditTheme);themes::checkEditor=nullptr;
+        action(EditTheme);VERIFY(!cfg.entries.back().edited() && pal.fg==themes::catalog[monokai].colors.fg);
+        cfg.select(monokai);action(EditTheme);themes::checkEditor=nullptr;
         customCheck.read(tmp);
-        VERIFY(!customCheck.entries[5].edited() && pal.bg==themes::catalog[5].colors.bg &&
+        VERIFY(!customCheck.entries[monokai].edited() && pal.bg==themes::catalog[monokai].colors.bg &&
                customCheck.entries.back().value.p.bg==themes::hex(0x123456));
         VERIFY(doc().raw==before && doc().history.undo.size()==undo);
         ComPtr<IFileSaveDialog> saveDialog;
@@ -2659,7 +3227,8 @@ int validate(){
         VERIFY(!pdf::parseMargin(L"-1",margin) && !pdf::parseMargin(L"3.14",margin));
         VERIFY(!pdf::parseMargin(L".",margin) && !pdf::parseMargin(L"7a",margin));
         pdf::checkOptions=[](HWND h){
-            if(!IsDlgButtonChecked(h,pdf::linkCheck) || IsDlgButtonChecked(h,pdf::themeCheck)){
+            if((GetWindowLongW(GetDlgItem(h,pdf::commentCheck),GWL_STYLE)&WS_VISIBLE) ||
+               !IsDlgButtonChecked(h,pdf::linkCheck) || IsDlgButtonChecked(h,pdf::themeCheck)){
                 EndDialog(h,IDCANCEL);return;
             }
             SendDlgItemMessageW(h,pdf::linkCheck,BM_CLICK,0,0);
@@ -2698,7 +3267,18 @@ int validate(){
         VERIFY(std::count_if(projection.spans.begin(),projection.spans.end(),[](const Span& f){return f.style==Table;})==4);
         VERIFY(doc().raw.find(L"Ctrl+Enter")!=wstring::npos && doc().raw.find(L"F11")!=wstring::npos);
         VERIFY(doc().title()==(lang==0?L"Ayuda":lang==1?L"Help":L"Yanapay"));
-        VERIFY(doc().raw.find(L"Ctrl +")!=wstring::npos && links::goToHeading(tx(L"enlaces",L"links",L"tinkinakuna")));
+        VERIFY(doc().raw.find(L"Ctrl +")!=wstring::npos && doc().raw.find(L"Ctrl+Shift+T")!=wstring::npos);
+        VERIFY(doc().raw.find(L"Tawantinsuyu")!=wstring::npos);
+        int anchors=0;
+        for(size_t pos=0;(pos=doc().raw.find(L"](#",pos))!=wstring::npos;){
+            pos+=3;auto end=doc().raw.find(L')',pos);
+            VERIFY(end!=wstring::npos && links::goToHeading(doc().raw.substr(pos,end-pos)));
+            ++anchors;
+        }
+        VERIFY(anchors==8);
+        action(PluginGuide);
+        VERIFY(doc().guide && selection(surface()).a==projection.visible(int(doc().raw.find(L"**Plugins**"))));
+        action(Guide);VERIFY(doc().guide && selection(surface()).a==0);
         action(Close);
     }
     changeLanguage(originalLang,false);
@@ -2774,6 +3354,18 @@ int validate(){
         VERIFY(enter(true) && doc().raw==L"Uno\n\nDos\n" && doc().sel.a==9);
         type(L"Tres");finishTyping();
         VERIFY(doc().raw==L"Uno\n\nDos\nTres" && richText(editor)==doc().raw);
+        // Check the displayed gap as well as the source, using the same
+        // keyboard messages as the main loop after translation filtering.
+        place(L"Primero");
+        send(editor,WM_KEYDOWN,VK_RETURN,1);
+        VERIFY(doc().raw==L"Primero\n\n");
+        type(L"Segundo");finishTyping();
+        VERIFY(enter(true));type(L"Tercero");finishTyping();
+        auto topOf=[](int cp){
+            POINTL p{};send(editor,EM_POSFROMCHAR,WPARAM(&p),cp);return p.y;
+        };
+        auto large=topOf(9)-topOf(0),small=topOf(17)-topOf(9);
+        VERIFY(small>0 && large>small+small/2);
         place(L"UnoDos",3);
         VERIFY(enter() && doc().raw==L"Uno\n\nDos" && doc().sel.a==5);
         action(Undo);VERIFY(enter(true) && doc().raw==L"Uno\nDos" && doc().sel.a==4);
@@ -2785,7 +3377,35 @@ int validate(){
             VERIFY(enter() && doc().raw==text+L"\n\n");
             action(Undo);VERIFY(enter(true) && doc().raw==text+L"\n");
         }
+        place(L"---");type(L"x");finishTyping();
+        VERIFY(projection.dividerCount==0 && doc().raw==L"---x");
+        place(L"Antes\n\n");type(L"---");
+        VERIFY(projection.dividerCount==1 && enter() && doc().raw==L"Antes\n\n---\n\n");
+        VERIFY(topOf(12)-topOf(7)>small+small/2);
+        action(Undo);VERIFY(enter(true) && doc().raw==L"Antes\n\n---\n");
+        place(L"---\n\nMedio\n\n---");VERIFY(projection.dividerCount==2);
+        VERIFY(enter() && doc().raw==L"---\n\nMedio\n\n---\n\n");
+        place(L"## Focus mode\n\nFirst paragraph.\n\n---\n\nNext paragraph.\nOne line down.");
+        action(Concentrate);
+        for(auto m:{Visual,Reader,Source}){
+            mode(m);auto pane=surface();auto box=tablas::areaFor(pane);
+            RECT bounds{};GetClientRect(pane,&bounds);
+            bool across=false;
+            auto shot=m==Visual?L"rule-focus.png":m==Reader?L"rule-reader.png":L"rule-raw.png";
+            if(!GetEnvironmentVariableW(L"QILLQAY_SPLIT_CAPTURE",nullptr,0))shot=nullptr;
+            VERIFY(previewPng(shot,bounds.right,bounds.bottom,[&](HDC dc){
+                send(pane,WM_PRINTCLIENT,WPARAM(dc),PRF_CLIENT|PRF_ERASEBKGND);
+                for(int y=box.top;y<box.bottom;++y)
+                    if(GetPixel(dc,box.left+px(4),y)==pal.muted && GetPixel(dc,box.right-px(4),y)==pal.muted)
+                        across=true;
+            }));
+            VERIFY(across==(m!=Source));
+        }
+        mode(Visual);action(Concentrate);
+        place(L"~~~\n---\n~~~",7);VERIFY(projection.dividerCount==0);
+        VERIFY(enter() && doc().raw==L"~~~\n---\n\n~~~");
         place(L"---\ntitle: Uno\n---\n\nDos",14);
+        VERIFY(projection.dividerCount==0);
         VERIFY(enter() && doc().raw==L"---\ntitle: Uno\n\n---\n\nDos");
         place(L"---\ntitle: Uno\n---\n\nDos");
         VERIFY(enter() && doc().raw==L"---\ntitle: Uno\n---\n\nDos\n\n");
@@ -2793,7 +3413,152 @@ int validate(){
         VERIFY(enter() && doc().raw==L"~~~\n- Uno\n\n~~~");
         place(L"1. Uno");VERIFY(enter() && doc().raw==L"1. Uno\n2. ");
         place(L"- Uno");VERIFY(enter(true) && doc().raw==L"- Uno\n");
-        place(L"");VERIFY(enter() && doc().raw==L"\n");
+        place(L"");VERIFY(enter() && doc().raw==L"\n\n");
+        VERIFY(enter() && doc().raw==L"\n\n\n\n");
+        VERIFY(enter(true) && doc().raw==L"\n\n\n\n\n");
+        place(L"## Encabezado");VERIFY(enter(true) && doc().raw==L"## Encabezado\n");
+        place(L"## Encabezado");VERIFY(enter() && doc().raw==L"## Encabezado\n\n");
+        for(wstring one:{L"* Uno",L"- [x] Uno",L"1. Uno"}){
+            place(one);VERIFY(enter() && enter() && doc().raw==one+L"\n\n");
+            type(L"Next");finishTyping();VERIFY(doc().raw==one+L"\n\nNext");
+        }
+        place(L"* ");VERIFY(enter() && doc().raw.empty());
+        mode(Source);place(L"* Uno");VERIFY(enter() && enter() && doc().raw==L"* Uno\n");
+        mode(Visual);
+        // Check native metrics before paint. A screenshot after an overlay
+        // cannot catch the large selection that RichEdit draws during input.
+        auto normalEnd=[](HWND pane){
+            PARAFORMAT2 pf{};pf.cbSize=sizeof pf;
+            ptr(pane,EM_GETPARAFORMAT,0,&pf);
+            return (pf.dwMask&PFM_SPACEAFTER) && pf.dySpaceAfter<=30;
+        };
+        place(L"");
+        for(int i=0;i<20;++i){
+            send(editor,WM_CHAR,'d',1);
+            VERIFY(normalEnd(editor));
+        }
+        VERIFY(shortcut('A',true,false,false) && selection(editor).size()==20 && normalEnd(editor));
+        POINTL start{};send(editor,EM_POSFROMCHAR,WPARAM(&start),0);
+        auto point=MAKELPARAM(start.x+1,start.y+px(6));
+        send(editor,WM_LBUTTONDOWN,MK_LBUTTON,point);send(editor,WM_LBUTTONUP,0,point);
+        BYTE previousKeys[256]{},shiftKeys[256]{};
+        VERIFY(GetKeyboardState(previousKeys));
+        shiftKeys[VK_SHIFT]=0x80;VERIFY(SetKeyboardState(shiftKeys));
+        bool stable=true;
+        for(int i=1;i<=20;++i){
+            POINTL p{};send(editor,EM_POSFROMCHAR,WPARAM(&p),i);
+            auto to=MAKELPARAM(p.x,p.y+px(6));
+            send(editor,WM_LBUTTONDOWN,MK_LBUTTON|MK_SHIFT,to);
+            stable=stable && selection(editor).size()==i && normalEnd(editor);
+            send(editor,WM_LBUTTONUP,MK_SHIFT,to);
+        }
+        VERIFY(SetKeyboardState(previousKeys));
+        VERIFY(stable && doc().raw==wstring(20,L'd'));
+        selectRange(editor,{0,0});
+        send(editor,WM_LBUTTONDBLCLK,MK_LBUTTON,point);send(editor,WM_LBUTTONUP,0,point);
+        VERIFY(selection(editor).size()==20 && normalEnd(editor));
+        VERIFY(wheel::limits(editor).bottom==0);
+        // Even without a native scrollbar, the wheel can lift the last
+        // line into view. Reading the range must never reset that offset.
+        auto bounds=tablas::areaFor(editor);
+        int height=bounds.bottom-bounds.top;
+        int step=MulDiv(30,dpi,1440)+MulDiv(viewPoints()*3,dpi,144);
+        place(wstring(max(1,height*3/(4*step)),L'\n')+L"Done");
+        auto limits=wheel::limits(editor);
+        VERIFY(limits.normal==0 && limits.bottom>wheel::lineStep());
+        auto offset=[](){POINT p{};ptr(editor,EM_GETSCROLLPOS,0,&p);return int(p.y);};
+        send(editor,WM_VSCROLL,SB_BOTTOM);
+        VERIFY(offset()==limits.bottom && wheel::limits(editor).bottom==limits.bottom && offset()==limits.bottom);
+        send(editor,WM_VSCROLL,SB_LINEUP);VERIFY(offset()==limits.bottom-wheel::lineStep());
+        send(editor,WM_VSCROLL,SB_TOP);VERIFY(offset()==0);
+        // A scrollable margin is not part of the selection. Exercise the
+        // actual RichEdit paint path at rest and after scrolling past EOF.
+        for(int rows:{0,100}){
+            wstring input=L"# Heading\n\n";
+            for(int i=0;i<rows;++i)input+=L"Another line\n";
+            input+=L"* there";
+            place(input);
+            for(auto m:{Visual,Reader}){
+                mode(m);auto pane=surface();
+                int n=length(projection.text);
+                selectRange(pane,{n-5,rows?n-1:n});
+                VERIFY(normalEnd(pane));
+                send(pane,WM_VSCROLL,SB_BOTTOM);
+                POINTL last{};send(pane,EM_POSFROMCHAR,WPARAM(&last),n-5);
+                RECT client{};GetClientRect(pane,&client);
+                bool ink=false,clear=true;
+                int em=MulDiv(viewPoints(),dpi,72);
+                VERIFY(last.y>=0 && last.y+3*em<client.bottom);
+                VERIFY(previewPng(nullptr,client.right,client.bottom,[&](HDC dc){
+                    rect(dc,client,pal.bg);
+                    send(pane,WM_PRINTCLIENT,WPARAM(dc),PRF_CLIENT|PRF_ERASEBKGND);
+                    for(int y=last.y;y<last.y+em;++y)
+                        if(GetPixel(dc,last.x+1,y)!=pal.bg)ink=true;
+                    for(int y=last.y+2*em;y<client.bottom;++y)
+                        if(GetPixel(dc,last.x+1,y)!=pal.bg)clear=false;
+                }));
+                VERIFY(ink && clear && selection(pane).size()==(rows?4:5) && doc().raw==input);
+            }
+            mode(Visual);
+        }
+        printf("Last word selection in short and scrolled documents OK.\n");
+        const wstring uneven=L"## Notes\nA\nB\n\n\n* One\n\n* Two\n\n---\nEnd"+wstring(32,L'\n');
+        const wstring neat=L"## Notes\n\nA\nB\n\n* One\n* Two\n\n---\n\nEnd\n";
+        place(uneven,int(uneven.find(L"End"))+1);
+        auto history=doc().history.undo.size();
+        auto keep=richText(editor);auto old=selection(editor);
+        VERIFY(shortcut('8',true,true,false) && showMarks && richText(editor)==keep);
+        VERIFY(doc().raw==uneven && selection(editor).a==old.a && history==doc().history.undo.size());
+        VERIFY(shortcut('8',true,true,false) && !showMarks);
+        static bool apply,previewOk;apply=false;previewOk=false;
+        spacing::checkDialog=[](HWND dlg){
+            HWND grid=GetDlgItem(dlg,101);
+            wchar_t cell[64]{};
+            ListView_GetItemText(grid,4,1,cell,64);
+            previewOk=ListView_GetItemCount(grid)==5 && wstring(cell)==L"31" &&
+                IsWindowEnabled(GetDlgItem(dlg,IDOK)) && !controlText(GetDlgItem(dlg,102)).empty();
+            PostMessageW(dlg,WM_COMMAND,apply?IDOK:IDCANCEL,0);
+        };
+        int lang=uiLanguage;
+        for(int l=0;l<3;l++){
+            uiLanguage=l;previewOk=false;
+            VERIFY(shortcut('N',true,true,false) && previewOk);
+            VERIFY(doc().raw==uneven && history==doc().history.undo.size() && selection(editor).a==old.a);
+            if(GetEnvironmentVariableW(L"QILLQAY_SPLIT_CAPTURE",nullptr,0)){
+                spacing::Preview data(uneven);auto hook=spacing::checkDialog;spacing::checkDialog=nullptr;
+                auto dlg=CreateDialogParamW(instance,MAKEINTRESOURCEW(206),win,spacing::previewProc,LPARAM(&data));
+                VERIFY(dlg);
+                RECT r{};GetClientRect(dlg,&r);
+                auto file=L"normalize-"+to_wstring(l)+L".png";
+                VERIFY(previewPng(file.c_str(),r.right,r.bottom,[&](HDC dc){
+                    RECT outer{};GetWindowRect(dlg,&outer);POINT origin{};ClientToScreen(dlg,&origin);
+                    rect(dc,r,pal.bg);SetViewportOrgEx(dc,outer.left-origin.x,outer.top-origin.y,nullptr);
+                    send(dlg,WM_PRINT,WPARAM(dc),PRF_CHILDREN|PRF_CLIENT|PRF_ERASEBKGND);
+                }));
+                DestroyWindow(dlg);spacing::checkDialog=hook;
+            }
+        }
+        uiLanguage=lang;apply=true;
+        VERIFY(shortcut('N',true,true,false) && doc().raw==neat && doc().sel.a==int(neat.find(L"End"))+1);
+        VERIFY(doc().history.undo.size()==history+1 && spacing::Plan(neat).edits.empty());
+        action(Undo);VERIFY(doc().raw==uneven && selection(editor).a==old.a);
+        action(Redo);VERIFY(doc().raw==neat);
+        action(Undo);mode(Source);auto rawText=richText(surface());
+        VERIFY(shortcut('N',true,true,false) && shortcut('8',true,true,false) && !showMarks);
+        VERIFY(doc().raw==uneven && rawText==uneven && richText(surface())==rawText);
+        mode(Reader);action(NormalizeSpacing);VERIFY(doc().raw==uneven);
+        mode(Visual);spacing::checkDialog=nullptr;
+        for(wstring sample:{L"---\ntitle: Q\n\n\nkey: value\n---\n\nText",
+            L"~~~js\n## code\n---\n\n\nvalue\n~~~",L"    a\n\n\n    b",L"| A |\n| --- |\n| 2 |",
+            L"line one  \nline two\nline three",L"<!-- Hidden\n\n\n## text\n-->",L"~~~\n\n\n",
+            L"<!-- qillqay:guion -->\n## One\n### ANNA\nHello\n\n\n\n"})
+            VERIFY(spacing::Plan(sample).edits.empty());
+        place(L"## A\nBody\n\n* One\n* Two");
+        auto noGap=topOf(2+2+1)-topOf(0);
+        place(L"## A\n\nBody\n\n* One\n\n* Two");
+        VERIFY(abs(topOf(6)-topOf(0)-noGap)<px(4));
+        VERIFY(abs(topOf(19)-topOf(12)-small)<px(4));
+        printf("Spacing, compact lists, three preview languages, Cancel, Apply, undo/redo, marks and Raw OK.\n");
         mode(Source);place(L"Uno");VERIFY(enter() && doc().raw==L"Uno\n");
         mode(Visual);place(L"");
         doc().history=History{};doc().dirty=false;
@@ -2808,13 +3573,13 @@ int validate(){
             replaceRange({0,0},initial,pos,pos);
             auto enter=[](){send(editor,WM_KEYDOWN,VK_RETURN,1);send(editor,WM_CHAR,'\r',1);};
             enter();remember();
-            VERIFY(doc().raw==prefixText+L"\n\n"+heading+L"\nTexto" && doc().sel.a==pos+1);
+            VERIFY(doc().raw==prefixText+L"\n\n\n"+heading+L"\nTexto" && doc().sel.a==pos+2);
             enter();send(editor,WM_CHAR,'X',1);finishTyping();
-            VERIFY(doc().raw==prefixText+L"\n\nX\n"+heading+L"\nTexto");
+            VERIFY(doc().raw==prefixText+L"\n\n\n\nX\n"+heading+L"\nTexto");
             action(Undo);action(Undo);action(Undo);VERIFY(doc().raw==initial);
             int hpos=projection.visible(pos+1);selectRange(editor,{hpos,hpos});syncLive();
             enter();remember();
-            VERIFY(doc().raw==prefixText+L"\n\n"+heading+L"\nTexto" && doc().sel.a==pos+1);
+            VERIFY(doc().raw==prefixText+L"\n\n\n"+heading+L"\nTexto" && doc().sel.a==pos+1);
             action(Undo);action(Undo);VERIFY(doc().raw.empty());
         }
         const wstring marks=L"## Lima **verde**\n> [ave](foto.md) y *canto*\n- [ ] Salir\nFin";
@@ -3029,7 +3794,9 @@ int validate(){
             drawChrome(dc,width,px(640),true);DeleteDC(dc);
             for(size_t i=0;i<hits.size();++i){
                 auto r=hits[i].r;
-                if(r.left<0 || r.right>width || r.bottom>areaY || r.left>=r.right || r.top>=r.bottom)return false;
+                bool zoom=hits[i].id==ZoomIn || hits[i].id==ZoomOut || hits[i].id==ResetZoom;
+                if(zoom?(r.top<px(610) || r.bottom>px(640)):r.bottom>areaY)return false;
+                if(r.left<0 || r.right>width || r.left>=r.right || r.top>=r.bottom)return false;
                 if(hitAt({(r.left+r.right)/2,(r.top+r.bottom)/2})!=hits[i].id)return false;
                 for(size_t j=0;j<i;++j){
                     RECT overlap{};
@@ -3094,6 +3861,10 @@ int validate(){
             send(editor,EM_LINESCROLL,0,-500);send(preview,EM_LINESCROLL,0,-500);
             VERIFY(keyDown(VK_F6) && !sidePane.right && surface()==editor);
         }
+        // A click in the inactive pane's margin must not change panes.
+        auto margin=MAKELPARAM(tablas::areaFor(preview).left-1,px(38));
+        send(preview,WM_LBUTTONDOWN,MK_LBUTTON,margin);send(preview,WM_LBUTTONUP,0,margin);
+        VERIFY(!sidePane.right && surface()==editor);
         // Use real child messages as well as direct command dispatch. A
         // click selects the correct document even with the parent hidden.
         send(preview,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(px(54),px(38)));
@@ -3287,17 +4058,17 @@ int validate(){
     mode(Visual);
     VERIFY(richText(editor)==L"# Café en Perú");
     selectRange(editor,{14,14});send(editor,WM_KEYDOWN,VK_RETURN,1);send(editor,WM_CHAR,'\r',1);
-    VERIFY(doc().raw==L"# Café en Perú\n");
+    VERIFY(doc().raw==L"# Café en Perú\n\n");
     action(Todo);type(L"Leer");
-    VERIFY(doc().raw==L"# Café en Perú\n- [ ] Leer");
+    VERIFY(doc().raw==L"# Café en Perú\n\n- [ ] Leer");
     send(editor,WM_KEYDOWN,VK_RETURN,1);send(editor,WM_CHAR,'\r',1);
-    VERIFY(doc().raw==L"# Café en Perú\n- [ ] Leer\n- [ ] ");
+    VERIFY(doc().raw==L"# Café en Perú\n\n- [ ] Leer\n- [ ] ");
     send(editor,WM_KEYDOWN,VK_RETURN,1);send(editor,WM_CHAR,'\r',1);
-    VERIFY(doc().raw==L"# Café en Perú\n- [ ] Leer\n");
+    VERIFY(doc().raw==L"# Café en Perú\n\n- [ ] Leer\n\n");
     type(L"Uno, uno. Dos.");
     SetWindowTextW(findBox,L"uno");SetWindowTextW(replaceBox,L"tres");
     action(ReplaceAll);
-    VERIFY(doc().raw==L"# Café en Perú\n- [ ] Leer\ntres, tres. Dos.");
+    VERIFY(doc().raw==L"# Café en Perú\n\n- [ ] Leer\n\ntres, tres. Dos.");
     action(Undo);VERIFY(doc().raw.find(L"Uno, uno.")!=wstring::npos);
     wstring before=doc().raw;
     action(New);VERIFY(docs.size()==2 && doc().raw.empty());
@@ -3342,8 +4113,12 @@ int validate(){
         spellMarks.clear();
         for(int i=14;i>=0;--i)spellMarks.push_back({i,i+1});
         send(win,WM_TIMER,spellTimer);
-        VERIFY(!spellMarks.empty() && spellMarks.size()<15);
+        VERIFY(deferredSpell && spellMarks.size()==15);
         VERIFY(selection(editor).a==2 && selection(editor).b==5 && doc().raw==original);
+        selectRange(editor,{2,2});
+        VERIFY(!deferredSpell);
+        send(win,WM_TIMER,spellTimer);
+        VERIFY(!spellMarks.empty() && spellMarks.size()<15);
         send(win,WM_COMMAND,MAKEWPARAM(0,EN_VSCROLL),reinterpret_cast<LPARAM>(editor));
         VERIFY(spellMarks.empty());
         printf("Ingles de Windows: OK\n");

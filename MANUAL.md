@@ -10,7 +10,7 @@ Download the Windows x64 ZIP and SHA256SUMS.txt from [Releases](https://github.c
 
 Extract the ZIP, open **Instalar Qillqay.exe** and choose a language. Installing for all users requires administrator rights. The desktop shortcut and launch options are optional. Run the installer again to repair or uninstall. Uninstalling leaves your documents, images and preferences intact. In Windows Settings, choose Qillqay as the default app for `.md` and `.markdown` if you prefer.
 
-The first time you launch without a file, Help is the only tab. Press **Esc** to dismiss the quick guide and **Ctrl+N** to start writing in Visual. Open the top-left menu to change the language under **Language** (Idioma in Spanish, Simi in Quechua). **F1** opens read-only help in the selected language. **Ctrl+F1** shows Markdown examples.
+On first launch, press **Esc** to dismiss the quick guide and **Ctrl+N** to start writing. Choose **Language** (Idioma or Simi) in the top-left menu. **F1** opens the guide and shortcuts. **Ctrl+F1** shows examples for Markdown or script mode.
 
 ## Updates
 
@@ -39,23 +39,39 @@ Qillqay starts maximized. **Open recent** sits directly below **Open** and remem
 | Themes / Focus mode | Ctrl+Shift+T / F11 |
 | Export PDF | Ctrl+P |
 
+**Tawantinsuyu Light** and **Tawantinsuyu Dark** are the defaults. Use the sun or moon to switch between your last light and dark themes.
+
 A new tab starts in Visual. Click formatted text to reveal its Markdown. Raw shows the source, including HTML comments and embedded image definitions. Read prevents edits and provides search without replacement. Choose the default behavior for files opened from Windows under Preferences. Drag tabs to reorder them, move them to another window or panel, or drop them outside the tab strip to open a window. Press Esc to cancel a drag.
 
 Each split pane has its own tabs, view and scroll position. Edit a single file in two views or open different files. The accent underline marks the active pane. Saving, searching and closing act on that pane. Merging preserves open documents.
+
+Use the magnifiers at the bottom right, **Ctrl + wheel** or **Ctrl++ / Ctrl+-** to zoom from 50% to 200%. Click the percentage to return to 100%. Zoom affects both panes in this window and leaves your theme and PDF font size unchanged.
 
 ## Formatting and links
 
 Right-click text to undo, redo, cut, copy, paste, select all or find text. Read mode offers Copy, Select all and Find.
 
-In Visual mode, **Enter** leaves a blank line between paragraphs. **Shift+Enter** starts a new line without the gap. In Raw, **Enter** still inserts one line break.
+In Visual mode, **Enter** leaves a blank line between paragraphs. **Shift+Enter** starts a new line without the gap. Type `---` on its own line for a horizontal rule. Press **Enter** twice to leave a list. You can scroll past the last line without adding text. In Raw, **Enter** still inserts one line break.
+
+**View → Show formatting marks** (**Ctrl+Shift+8**) toggles ¶ for paragraphs and ↵ for line breaks in Visual. These marks stay out of your file and exports.
+
+**Format and insert → Normalize spacing** (**Ctrl+Shift+N**) previews blank-line changes in the current Visual document. It separates headings and rules, closes gaps between list items and removes surplus blank lines. Single line breaks within prose are preserved. Choose **Apply** or **Cancel**. **Ctrl+Z** undoes the whole change. This command is unavailable in script mode.
 
 Select text and press **Ctrl+B** for bold, **Ctrl+I** for italic, **Ctrl+Alt+U** for strikethrough, **Ctrl+Shift+K** for inline code or **Ctrl+Shift+H** for highlight. **Ctrl+1**, **Ctrl+2** and **Ctrl+3** apply headings. **Ctrl+L** creates a list and **Ctrl+Q** starts a quotation. Other readers may display the literal highlight markers.
 
 Use **Ctrl+K** to add a link and **Ctrl+click** to follow it. Save a document before using relative paths. For example, `[Notes](Notes.md)` opens another document, `[Report](<docs/Final report.pdf>)` uses the Windows file association and `[Start](#start)` jumps to the matching heading. Web links open in your browser.
 
+In Visual, the arrow keys skip the blank separator between paragraphs. Extra blank paragraphs are still reachable. **F11** hides the toolbars for distraction-free writing. Press **F11** or **Esc** to return.
+
+**Ctrl+V** converts a web selection to Markdown when the clipboard contains HTML. Common headings, emphasis, links, lists, quotes, code and tables are supported. **Ctrl+Shift+V** pastes plain text. Web images use their description, with no automatic downloads.
+
+**Ctrl+Shift+F** inserts a numbered footnote and takes you to its definition. Press it there to return. **Ctrl+click** jumps between a number and its note. New notes renumber matching numeric references in reading order. In Raw, the syntax is `[^1]` and `[^1]: Note text`.
+
 ## Tables and images
 
-Press **Ctrl+T** to create a table or double-click an existing table to open its grid. Select a range to add or remove multiple rows or columns. **Ctrl+Enter** applies the edit. In Preferences, choose wrapping or horizontal scrolling for wide tables.
+Drag to select text within a cell. Double-click a word to select it. **Ctrl+A** selects the cell text, then the whole document on a second press.
+
+Right-click a table to edit its grid. **Ctrl+T** creates or edits a table. Select a range in the grid to add or remove multiple rows or columns. **Ctrl+Enter** applies the edit. In Preferences, choose wrapping or horizontal scrolling for wide tables.
 
 Paste with **Ctrl+V** or **Shift+Insert**. By default pasted images are embedded in the Markdown file. To keep the text file smaller, select the separate `imagenes` folder in Preferences and share that folder alongside the document. **Ctrl+Shift+I** inserts a local image. To share older documents with linked images, use the menu command to save a copy with images and review the included paths.
 
@@ -77,6 +93,8 @@ Open **Appearance** to choose or customize a theme. You can save a copy, change 
 
 ### Spelling
 
+Right-click a misspelled word to choose a suggestion or **Add to personal dictionary**. Undo a correction with **Ctrl+Z**. Qillqay keeps your words in a separate UTF-8 file per language under `%LOCALAPPDATA%\Qillqay\personal-*.txt`. To remove a word, close Qillqay and delete that line.
+
 Choose one language under **Spelling**. Qillqay remembers it and checks your writing locally. When a dictionary is missing, the menu asks before installing it. No document text is sent. Editing works offline, including with spelling turned off.
 
 - **Spanish (Spain)** uses es-ES only. A local es-ES Hunspell installation in Calibre can also supply it.
@@ -89,6 +107,10 @@ The Chanka glossary includes individual words from Wilfredo Ardito Vega, *Manual
 ### Plugins
 
 Only load trusted x64 plugins. They execute with your Windows permissions and can access files and the network. The editor does not load them automatically at startup. See the [plugin guide](https://github.com/Techpriest776/Qillqay/blob/main/Fuente/PLUGINS.md).
+
+## Standalone HTML
+
+Choose **Export standalone HTML** in the main menu. The single file includes the current theme and embedded pictures. Review the list of linked local images before including them. If an image is missing, restore it or remove the link before exporting. Footnotes link back to the text. Script comments stay out of the export.
 
 ## PDF export
 
@@ -149,4 +171,4 @@ In **Preferences → Script tags**, enter two words without brackets and select 
 
 All views keep tags exactly as you typed them, even when you change the interface language.
 
-**Ctrl+P** previews the script before export. Character PDFs highlight their cues. Notes, profiles, alternate lines and duration targets stay out of the PDF. Anyone with the Markdown file can read them.
+**Ctrl+P** previews the script before export. Character PDFs highlight their cues. Check **Include comments** to print notes, revisions, profiles, alternate lines and timing comments. This option starts off for each export. Anyone with the Markdown file can read these comments.

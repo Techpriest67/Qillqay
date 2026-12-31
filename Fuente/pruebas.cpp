@@ -1,4 +1,5 @@
 #include "markdown.hpp"
+#include "espaciado.hpp"
 #include "archivos.hpp"
 #include "recientes.hpp"
 #include "quechua.hpp"
@@ -28,6 +29,12 @@ static double contrast(COLORREF a,COLORREF b){
     return (std::max(x,y)+.05)/(std::min(x,y)+.05);
 }
 int wmain(){
+    CHECK(exportBody(L"").empty());
+    CHECK(exportBody(L"  \t\n \n").empty());
+    CHECK(exportBody(L"One\n\n* Two\n\n \t\n ")==L"One\n\n* Two");
+    CHECK(exportBody(L"One  \nTwo  \n") == L"One  \nTwo  ");
+    CHECK(exportBody(L"~~~\n  a\n\n~~~\n\n")==L"~~~\n  a\n\n~~~");
+    CHECK(exportBody(L"Unchanged")==L"Unchanged");
     {
         recent::Paths paths;
         for(int n=0;n<15;++n)recent::promote(paths,L"C:\\Notas\\"+std::to_wstring(n)+L".md");
@@ -68,7 +75,7 @@ int wmain(){
     for(int i=0;i<themes::size;i++){
         auto& t=themes::catalog[i];
         CHECK(themes::lookup(t.id,-1)==i);
-        CHECK(t.dark==(i>=4));
+        CHECK(t.dark==(i>=themes::classicDark));
         t.dark?++dark:++light;
         auto p=t.colors;
         auto verifyContrast=[&](COLORREF a,COLORREF b){
@@ -80,21 +87,33 @@ int wmain(){
         }
         for(auto bg:{p.bg,p.chrome,p.code})CHECK(verifyContrast(p.muted,bg));
         CHECK(verifyContrast(p.heading,p.bg));
+        CHECK(verifyContrast(p.link,p.bg));
+        CHECK(verifyContrast(p.quote,p.bg));
+        CHECK(verifyContrast(p.headText,p.headBg));
+        CHECK(verifyContrast(p.cellText,p.cellBg));
+        CHECK(verifyContrast(p.cellText,p.alternate));
+        CHECK(verifyContrast(p.lightInk,p.lightBg));
         CHECK(verifyContrast(p.mark,p.bg));
         CHECK(verifyContrast(p.syntax,p.code));
         CHECK(verifyContrast(p.syntax,p.bg));
     }
-    CHECK(light>=3 && dark>=7);
+    CHECK(light==4 && dark==8);
     printf("Temas claros %d, oscuros %d, contraste minimo %.3f:1\n",light,dark,minimum);
     themes::Preferences pref;
     CHECK(!pref.select(-1) && !pref.select(themes::size));
+    CHECK(pref.current==themes::classicLight && !pref.dark());
+    CHECK(std::wstring_view(themes::catalog[pref.current].name)==L"Tawantinsuyu Claro");
+    pref.toggle();CHECK(pref.current==themes::classicDark && pref.dark());
+    CHECK(std::wstring_view(themes::catalog[pref.current].name)==L"Tawantinsuyu Oscuro");
+    pref.toggle();CHECK(pref.current==themes::classicLight);
     CHECK(pref.select(1));pref.entries[pref.current].value.p.fg=RGB(1,2,3);
-    CHECK(pref.select(5) && pref.dark());
+    constexpr int monokai=themes::preset(L"monokai");
+    CHECK(pref.select(monokai) && pref.dark());
     pref.entries[pref.current].value.p.accent=RGB(44,55,66);
     pref.toggle();CHECK(pref.current==1 && pref.colors().fg==RGB(1,2,3));
-    pref.toggle();CHECK(pref.current==5 && pref.colors().accent==RGB(44,55,66));
+    pref.toggle();CHECK(pref.current==monokai && pref.colors().accent==RGB(44,55,66));
     pref.reset(pref.current);
-    CHECK(pref.colors().accent==themes::catalog[5].colors.accent);
+    CHECK(pref.colors().accent==themes::catalog[monokai].colors.accent);
     pref.toggle();CHECK(pref.colors().fg==RGB(1,2,3));
     std::setlocale(LC_CTYPE,".UTF8");
     Projection p;
@@ -254,6 +273,15 @@ int wmain(){
             s+=labels[rnd()%std::size(labels)];
         }
         int i=int(rnd()%(s.size()+1)),a=lineStart(s,i),b=lineEnd(s,i);
+        spacing::Plan normalize(s);
+        auto patch=normalize.patch(s);
+        auto aligned=s;
+        aligned.replace(patch.range.a,patch.range.size(),patch.text);
+        CHECK(spacing::Plan(aligned).edits.empty());
+        CHECK(normalize.map(length(s))==length(aligned));
+        auto content=[](wstring t){t.erase(std::remove(t.begin(),t.end(),L'\n'),t.end());return t;};
+        CHECK(content(s)==content(aligned));
+        if(i<length(s) && s[i]!=L'\n')CHECK(aligned[normalize.map(i)]==s[i]);
         // Switching the visible syntax on and off must agree with a fresh
         // parse down to individual spans, caret offsets and the cached count.
         Projection fromReader,fromVisual;

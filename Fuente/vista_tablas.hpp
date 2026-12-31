@@ -19,6 +19,7 @@ struct Layout {
     int width=0;
     bool scrollable=false,layoutPending=false,measuring=false;
     vector<Sheet> sheets;
+    Range paintedSelection{};
 };
 inline Layout& layoutFor(HWND w){
     static Layout panes[2];
@@ -47,7 +48,7 @@ struct PaintFonts{
     int resolution,em;
     PaintFonts(HDC device,LPCWSTR name,int height,int res):dc(device),saved(GetCurrentObject(device,OBJ_FONT)),
         family(name),resolution(res),em(height){apply(0);}
-    explicit PaintFonts(HDC device):PaintFonts(device,cfg.face.c_str(),px(max(12,MulDiv(cfg.fontSize,96,72)-1)),dpi){}
+    explicit PaintFonts(HDC device):PaintFonts(device,cfg.face.c_str(),px(max(12,MulDiv(viewPoints(),96,72)-1)),dpi){}
     int unit(int n)const{return MulDiv(n,resolution,96);}
     ~PaintFonts(){
         SelectObject(dc,saved);
@@ -233,7 +234,7 @@ inline void measureRows(HWND w,const Projection& view,const Document& file){
                 }
             }else{
                 // Preserve room for at least one wide glyph on unusually dense tables.
-                int minimum=padding+max(px(16),MulDiv(cfg.fontSize,dpi,72));
+                int minimum=padding+max(px(16),MulDiv(viewPoints(),dpi,72));
                 std::fill(widths.begin(),widths.end(),minimum);
             }
             int total=0;for(int n:widths)total+=n;
@@ -393,6 +394,36 @@ inline void drawRun(HDC dc,View part,RECT r,RECT box,const Palette& p,COLORREF i
         rect(dc,{r.left,mid,r.right,mid+stroke},color);
     }
 }
+struct CellSlice{ View text;int start; };
+// Keep the original start even for empty cells and escaped separators.
+inline CellSlice nextCell(View row,int origin,int& start){
+    if(start>=length(row))return {{},-1};
+    int end=start;
+    while(end<length(row) && !pipe(row,end))++end;
+    auto text=trim(row.substr(start,end-start));
+    int pos=text.empty()?(start+end)/2:int(text.data()-row.data());
+    start=end+1;
+    return {text,origin+pos};
+}
+inline CellSlice slice(const OnScreen& t,size_t j,int col){
+    auto& span=t.view.spans[j];
+    auto row=View(t.file.raw).substr(span.raw.a,span.raw.size());
+    int start=1;
+    while(col-->0)nextCell(row,span.raw.a,start);
+    return nextCell(row,span.raw.a,start);
+}
+// Clip a second pass of the same shaped run. Drawing three separate
+// strings would change kerning at the two selection boundaries.
+inline void markRun(HDC dc,View part,RECT r,RECT box,Range selected){
+    int a=clamp(selected.a,0,length(part)),b=clamp(selected.b,0,length(part));
+    if(a>=b)return;
+    RECT mark{r.left+pixels(dc,part.substr(0,a)),r.top,r.left+pixels(dc,part.substr(0,b)),r.bottom};
+    RECT clip{};
+    if(!IntersectRect(&clip,&box,&mark))return;
+    SetBkColor(dc,GetSysColor(COLOR_HIGHLIGHT));
+    SetTextColor(dc,GetSysColor(COLOR_HIGHLIGHTTEXT));
+    ExtTextOutW(dc,r.left,r.top,ETO_OPAQUE|ETO_CLIPPED,&clip,part.data(),UINT(part.size()),nullptr);
+}
 inline void paintSheet(HDC dc,PaintFonts& fonts,OnScreen& table,Range sel){
     auto& g=table.sheet;auto area=table.area;
     int x0=area.left-g.offset;
@@ -409,20 +440,29 @@ inline void paintSheet(HDC dc,PaintFonts& fonts,OnScreen& table,Range sel){
         int bottom=table.rowBottom(j);
         if(bottom<=area.top)continue;
         bool head=j==table.first;
-        bool marked=!sel.empty() && sel.a<=s.show.b && sel.b>s.show.a;
+        bool marked=!sel.empty() && sel.a<s.show.b && sel.b>s.show.a;
         rect(dc,{area.left,y,area.right,bottom},pal.grid);
         if(j==table.first+1)continue;
         int step=fonts.choose(head);
-        auto cells=cellsOf(table.file,s);
+        auto row=View(table.file.raw).substr(s.raw.a,s.raw.size());
+        int start=1;
         for(int c=0;c<int(g.rules.size());++c){
+            auto source=nextCell(row,s.raw.a,start);
             int left=x0+g.edge[c],right=x0+g.edge[c+1];
             if(right<=area.left || left>=area.right)continue;
             RECT box{left+1,y+(head?1:0),right-(c+1==int(g.rules.size())?1:0),bottom-1};
-            rect(dc,box,marked?pal.soft:head?pal.headBg:((j-table.first)%2?pal.alternate:pal.cellBg));
-            if(c>=int(cells.size()))continue;
-            CellText cell(cells[c]);
+            rect(dc,box,head?pal.headBg:((j-table.first)%2?pal.alternate:pal.cellBg));
+            if(source.start<0)continue;
+            CellText cell(source.text);
+            Range selected{};
+            if(marked)selected={cell.visibleAt(table.view.right(sel.a)-source.start),
+                                cell.visibleAt(table.view.left(sel.b)-source.start)};
             cellRuns(fonts,table,y,bottom,c,cell,step,parts,[&](View part,RECT r,Range target,unsigned style){
                 drawRun(dc,part,r,box,pal,head?pal.headText:pal.cellText,!target.empty(),style,max(1,px(1)));
+                if(!selected.empty()){
+                    int at=int(part.data()-cell.text().data());
+                    markRun(dc,part,r,box,{selected.a-at,selected.b-at});
+                }
             });
         }
     }
@@ -434,11 +474,28 @@ inline void paintSheet(HDC dc,PaintFonts& fonts,OnScreen& table,Range sel){
         rect(dc,rail,pal.border,px(4));rect(dc,knob,pal.muted,px(7));
     }
 }
+// These grid writes use GetDC outside BeginPaint. Windows blinks the
+// caret by inverting the pixels underneath it. Erase it before replacing
+// those pixels, or the next blink/move leaves a stationary line behind.
+class GridCaretGuard {
+    HWND owner=nullptr;
+public:
+    GridCaretGuard(HWND pane,const RECT& damage){
+        GUITHREADINFO gui{sizeof gui};RECT overlap{};
+        if(pane && GetGUIThreadInfo(GetCurrentThreadId(),&gui) && gui.hwndCaret==pane &&
+           IntersectRect(&overlap,&gui.rcCaret,&damage) && HideCaret(pane))owner=pane;
+    }
+    GridCaretGuard(const GridCaretGuard&)=delete;
+    GridCaretGuard& operator=(const GridCaretGuard&)=delete;
+    ~GridCaretGuard(){if(owner)ShowCaret(owner);}
+};
 inline void paintGrid(HWND w,HDC output=nullptr){
     if(layoutFor(w).sheets.empty())return;
     auto dc=output?output:GetDC(w);if(!dc)return;
     int state=SaveDC(dc);
-    auto area=areaFor(w);IntersectClipRect(dc,area.left,area.top,area.right+px(6),area.bottom);
+    auto area=areaFor(w);
+    GridCaretGuard caret(output?nullptr:w,area);
+    IntersectClipRect(dc,area.left,area.top,area.right+px(6),area.bottom);
     SetBkMode(dc,TRANSPARENT);
     {
         PaintFonts fonts(dc);
@@ -456,21 +513,11 @@ struct CellHit {
     int index=-1;
     Range target{};
     POINT caret{-3000,-3000};
-    int offset=0,rawStart=0,column=0;
+    int offset=0,rawStart=0,rawLength=0,column=0,glyph=-1;
+    int x=0,y=0,line=0,lines=1,step=0;
     size_t row=0;
 };
-struct CellSlice{ View text;int start; };
-inline CellSlice slice(const OnScreen& t,size_t j,int col){
-    auto& span=t.view.spans[j];
-    auto row=View(t.file.raw).substr(span.raw.a,span.raw.size());
-    int start=1;
-    for(int i=1;i<length(row)-1 && col>0;i++)if(pipe(row,i)){start=i+1;--col;}
-    if(col>0)return {{},-1};
-    int end=start;while(end<length(row) && !pipe(row,end))++end;
-    auto cell=trim(row.substr(start,end-start));
-    int pos=cell.empty()?(start+end)/2:int(cell.data()-row.data());
-    return {cell,span.raw.a+pos};
-}
+
 inline int boundary(View s,int i){
     if(i>0 && i<length(s) && s[i]>=0xdc00 && s[i]<=0xdfff)--i;
     return i;
@@ -483,7 +530,7 @@ inline CellHit locateCell(OnScreen& t,size_t j,int col,POINT pt,int source=-1){
     if(part.start<0)return {};
     CellText value(part.text);
     auto text=value.text();
-    CellHit hit;hit.column=col;hit.row=j;hit.rawStart=part.start;
+    CellHit hit;hit.column=col;hit.row=j;hit.rawStart=part.start;hit.rawLength=length(part.text);
     int top=t.rowY(j),bottom=t.rowBottom(j);
     int left=t.area.left-t.sheet.offset+t.sheet.edge[col],room=t.sheet.edge[col+1]-t.sheet.edge[col]-2*pad()-2;
     auto dc=GetDC(t.pane);if(!dc)return {};
@@ -513,6 +560,7 @@ inline CellHit locateCell(OnScreen& t,size_t j,int col,POINT pt,int source=-1){
                 fit=boundary(s,fit);
                 int next=min(length(s),fit+1);
                 if(boundary(s,next)<next)++next;
+                hit.glyph=base+at+fit;
                 if(2*distance>pixels(dc,s.substr(0,fit))+pixels(dc,s.substr(0,next)))fit=next;
                 at+=fit;return false;
             });
@@ -525,6 +573,8 @@ inline CellHit locateCell(OnScreen& t,size_t j,int col,POINT pt,int source=-1){
         auto track=t.track();if(track.bottom)area.bottom=track.top;
         if(x>=area.left && x<area.right && y>=area.top && y+step<=area.bottom)
             hit.caret={x,y};
+        hit.x=x;hit.y=y;hit.line=k;hit.lines=count;hit.step=step;
+        if(hit.glyph<0)hit.glyph=at;
         hit.offset=at;hit.index=t.view.visible(part.start+value.rawAt(at));
     }
     ReleaseDC(t.pane,dc);
@@ -540,10 +590,10 @@ inline CellHit cellHit(HWND w,POINT pt){
     });
     return result;
 }
-template<class Visit> inline bool atCaret(HWND w,Visit visit){
+template<class Visit> inline bool atPosition(HWND w,int index,Visit visit){
     if(!ready || busy || active<0 || w!=surface() || doc().mode==Source || layoutFor(w).sheets.empty() || layoutFor(w).measuring)return false;
-    auto sel=selection(w);if(!sel.empty() || sel.a>length(projection.text))return false;
-    int raw=projection.caret(sel.a);
+    if(index<0 || index>length(projection.text))return false;
+    int raw=projection.caret(index);
     int start=lineStart(doc().raw,raw);
     auto j=projection.firstSpan(start);
     if(j==projection.spans.size() || projection.spans[j].raw.a!=start || projection.spans[j].style!=Table)return false;
@@ -560,6 +610,10 @@ template<class Visit> inline bool atCaret(HWND w,Visit visit){
     });
     return handled;
 }
+template<class Visit> inline bool atCaret(HWND w,Visit visit){
+    if(!ready || busy || active<0 || w!=surface() || doc().mode==Source || layoutFor(w).sheets.empty())return false;
+    auto sel=selection(w);return sel.empty() && atPosition(w,sel.a,visit);
+}
 // Entering with arrow keys from a normal paragraph can land on a tab,
 // a hidden destination or the Markdown separator. Snap to a real glyph.
 inline void snapCaret(HWND w){
@@ -574,38 +628,173 @@ inline void placeCaret(HWND w){
         SetCaretPos(hit.caret.x,hit.caret.y);return true;
     });
 }
+// Native rows store Markdown, including the hidden parts of links.
+// Selection anchors and word movement within a cell use visible offsets.
+inline int anchor=-1;
+inline int fixedEnd(Range r){return anchor==r.b?r.b:r.a;}
+inline void setCellSelection(HWND w,int start,const CellText& cell,int fixed,int moving){
+    auto index=[&](int i,int other){
+        int raw=i>other?cell.rawAt(i-1)+1:cell.rawAt(i);
+        return projection.visible(start+raw);
+    };
+    anchor=index(fixed,moving);
+    send(w,EM_SETSEL,anchor,index(moving,fixed));
+}
+inline bool wordChar(wchar_t c){
+    return iswalnum(c) || c=='_' || quechua::apostrophe(c) || (c>=0x300 && c<=0x36f);
+}
+inline Range wordInCell(View text,int at){
+    if(text.empty())return {};
+    int a=boundary(text,min(at,length(text)-1)),b=a+1;
+    if(wordChar(text[a])){
+        while(a>0 && wordChar(text[a-1]))--a;
+        while(b<length(text) && wordChar(text[b]))++b;
+    }else if(boundary(text,b)<b)++b;
+    return {a,b};
+}
 inline HWND dragPane=nullptr;
-inline int anchor=0;
+inline CellHit dragStart;
 inline bool gridPointer(HWND w,UINT msg,WPARAM key,LPARAM lp){
     if(dragPane==w && (msg==WM_CAPTURECHANGED || msg==WM_CANCELMODE || msg==WM_KILLFOCUS)){
         dragPane=nullptr;if(GetCapture()==w)ReleaseCapture();
     }
     if(w!=surface() || doc().mode==Source || layoutFor(w).sheets.empty())return false;
-    if(msg==WM_LBUTTONDOWN && !(key&MK_CONTROL)){
-        auto hit=cellHit(w,{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)});
+    POINT pt{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
+    if((msg==WM_LBUTTONDOWN || msg==WM_LBUTTONDBLCLK) && !(key&MK_CONTROL)){
+        auto hit=cellHit(w,pt);
         if(hit.index<0)return false;
         SetFocus(w);pending=0;doc().history.grouping=false;
-        anchor=(key&MK_SHIFT)?selection(w).a:hit.index;
+        CellText value(View(doc().raw).substr(hit.rawStart,hit.rawLength));
+        if(msg==WM_LBUTTONDBLCLK){
+            auto word=wordInCell(value.text(),hit.glyph);
+            setCellSelection(w,hit.rawStart,value,word.a,word.b);
+            syncLive();return true;
+        }
+        dragStart=hit;
+        if(key&MK_SHIFT){
+            int raw=projection.caret(fixedEnd(selection(w)))-hit.rawStart;
+            if(raw>=0 && raw<=hit.rawLength)dragStart.offset=value.visibleAt(raw);
+        }
         dragPane=w;SetCapture(w);
-        send(w,EM_SETSEL,anchor,hit.index);placeCaret(w);return true;
+        setCellSelection(w,hit.rawStart,value,dragStart.offset,hit.offset);
+        placeCaret(w);return true;
     }
     if(dragPane!=w || (msg!=WM_MOUSEMOVE && msg!=WM_LBUTTONUP))return false;
-    POINT pt{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
-    auto hit=cellHit(w,pt);
-    int end=hit.index;
-    if(end<0){
-        POINTL where{pt.x,pt.y};end=int(ptr(w,EM_CHARFROMPOS,0,&where));
-    }
-    if(end>=0 && end<=length(projection.text))send(w,EM_SETSEL,anchor,end);
+    // Hit-test against the original cell even if the pointer strays into
+    // another column or passes the last wrapped line during a drag.
+    visibleSheets(w,[&](OnScreen& t){
+        size_t row=dragStart.row;
+        int col=dragStart.column;
+        if(row<t.first || row>=t.end || col>=int(t.sheet.rules.size()))return true;
+        auto part=slice(t,row,col);
+        if(part.start!=dragStart.rawStart)return false;
+        auto hit=locateCell(t,row,col,pt);
+        if(hit.index<0)return false;
+        CellText value(part.text);
+        int end=hit.offset;
+        if(pt.y<t.rowY(row))end=0;
+        else if(pt.y>=t.rowBottom(row))end=length(value.text());
+        setCellSelection(w,part.start,value,dragStart.offset,end);
+        return false;
+    });
     if(msg==WM_LBUTTONUP){
         dragPane=nullptr;if(GetCapture()==w)ReleaseCapture();
         syncLive();
     }
     placeCaret(w);return true;
 }
+// Resolve the actual text between the two pipes. A selection spanning
+// multiple cells or starting outside a grid keeps normal document behavior.
+template<class Visit> inline bool inCell(HWND w,Range selected,Visit visit){
+    if(!ready || busy || active<0 || w!=surface() || doc().mode==Source ||
+       layoutFor(w).sheets.empty() || selected.b>length(projection.text))return false;
+    auto raw=projection.map(selected);
+    int start=lineStart(doc().raw,raw.a);
+    auto j=projection.firstSpan(start);
+    if(j==projection.spans.size())return false;
+    const auto& span=projection.spans[j];
+    if(span.raw.a!=start || span.style!=Table || span.target.a || raw.b>span.raw.b)return false;
+    auto row=View(doc().raw).substr(start,span.raw.size());
+    int cursor=1;
+    while(cursor<length(row)){
+        auto part=nextCell(row,start,cursor);
+        if(part.start>raw.a)return false;
+        if(raw.b>part.start+length(part.text))continue;
+        CellText value(part.text);
+        Range offsets{value.visibleAt(raw.a-part.start),value.visibleAt(raw.b-part.start)};
+        return visit(part,value,offsets);
+    }
+    return false;
+}
+// Apply replacements to a cell's inline projection, so cutting through an
+// emphasized word or a link cannot leave half a Markdown delimiter behind.
+inline void adjustCellEdit(Range selected,Patch& patch){
+    if(selected.empty() || layoutFor(surface()).sheets.empty())return;
+    inCell(surface(),selected,[&](CellSlice part,const CellText& value,Range r){
+        if(value.offsets.empty() || r.empty())return false;
+        Projection local;local.size=length(part.text);
+        local.inlineText(part.text,0,local.size,0,Projection::InlineMode::Cell);
+        patch=local.change(part.text,r,std::move(patch.text));
+        patch.range.a+=part.start;patch.range.b+=part.start;
+        return true;
+    });
+}
+inline bool copyCell(HWND w,bool cut){
+    if((cut && !editable(w)) || layoutFor(w).sheets.empty())return false;
+    auto sel=selection(w);
+    if(sel.empty())return false;
+    return inCell(w,sel,[&](CellSlice,const CellText& value,Range r){
+        if(r.empty())return false;
+        if(copyTextToClipboard(wstring(value.text().substr(r.a,r.size()))) && cut){
+            Patch patch{projection.map(sel),L""};
+            adjustCellEdit(sel,patch);
+            replaceRange(patch.range,patch.text);
+        }
+        return true;
+    });
+}
+inline bool selectCell(HWND w){
+    return inCell(w,selection(w),[&](CellSlice part,const CellText& value,Range r){
+        if(r.a==0 && r.b==length(value.text()))return false;
+        setCellSelection(w,part.start,value,0,length(value.text()));syncLive();return true;
+    });
+}
+inline bool extendCell(HWND w,WPARAM key,bool ctrl){
+    auto sel=selection(w);
+    return atPosition(w,sel.a,[&](OnScreen& t,CellHit hit){
+        auto part=slice(t,hit.row,hit.column);
+        if(projection.left(sel.b)>part.start+length(part.text))return false;
+        CellText value(part.text);View text=value.text();
+        int from=hit.offset,to=sel.empty()?from:value.visibleAt(projection.left(sel.b)-part.start);
+        if(fixedEnd(sel)==sel.b)std::swap(from,to);
+        int n=length(text);
+        if(key==VK_HOME || (ctrl && key==VK_UP))to=0;
+        else if(key==VK_END || (ctrl && key==VK_DOWN))to=n;
+        else if(key==VK_LEFT && to){
+            if(ctrl){
+                while(to && iswspace(text[to-1]))--to;
+                if(to)to=wordInCell(text,to-1).a;
+            }else to=boundary(text,to-1);
+        }else if(key==VK_RIGHT && to<n){
+            if(ctrl){
+                to=wordInCell(text,to).b;
+                while(to<n && iswspace(text[to]))++to;
+            }else{++to;if(boundary(text,to)<to)++to;}
+        }else if(key==VK_UP || key==VK_DOWN){
+            auto p=locateCell(t,hit.row,hit.column,{},part.start+value.rawAt(to));
+            if(key==VK_UP && !p.line)to=0;
+            else if(key==VK_DOWN && p.line+1==p.lines)to=n;
+            else to=locateCell(t,hit.row,hit.column,{p.x,p.y+(key==VK_UP?-1:p.step)}).offset;
+        }
+        setCellSelection(w,part.start,value,from,to);syncLive();placeCaret(w);return true;
+    });
+}
 inline bool gridKey(HWND w,UINT msg,WPARAM key){
-    if(composing || GetKeyState(VK_CONTROL)<0 || GetKeyState(VK_MENU)<0)return false;
-    bool shift=GetKeyState(VK_SHIFT)<0;
+    if(composing || GetKeyState(VK_MENU)<0 || layoutFor(w).sheets.empty() || doc().mode==Source)return false;
+    bool shift=GetKeyState(VK_SHIFT)<0,ctrl=GetKeyState(VK_CONTROL)<0;
+    if(msg==WM_KEYDOWN && shift && key>=VK_END && key<=VK_DOWN)
+        return extendCell(w,key,ctrl);
+    if(ctrl)return false;
     if(msg==WM_CHAR && (key==VK_TAB || key==VK_RETURN || key==VK_BACK))
         return atCaret(w,[](OnScreen&,CellHit){return true;});
     if(msg!=WM_KEYDOWN || (shift && key!=VK_TAB) ||
@@ -627,6 +816,14 @@ inline bool gridKey(HWND w,UINT msg,WPARAM key){
             auto patch=cell.change(part.text,{a,b},L"");
             replaceRange({part.start+patch.range.a,part.start+patch.range.b},patch.text);
             placeCaret(w);return true;
+        }
+        // Walk wrapped lines before moving to an adjacent row.
+        if((key==VK_UP && hit.line>0) || (key==VK_DOWN && hit.line+1<hit.lines)){
+            auto next=locateCell(t,j,col,{hit.x,hit.y+(key==VK_UP?-1:hit.step)});
+            if(next.index>=0){
+                selectRange(w,{next.index,next.index});syncLive(UINT(key));placeCaret(w);
+            }
+            return true;
         }
         if(key==VK_LEFT)--pos;
         if(key==VK_RIGHT)++pos;
@@ -742,7 +939,10 @@ inline bool compose(HWND w,OnScreen& t,RECT r){
         {
             PaintFonts fonts(dc);paintSheet(dc,fonts,t,selection(w));
         }
-        done=BitBlt(dst,r.left,r.top,width,height,dc,r.left,r.top,SRCCOPY)!=FALSE;
+        {
+            GridCaretGuard caret(w,r);
+            done=BitBlt(dst,r.left,r.top,width,height,dc,r.left,r.top,SRCCOPY)!=FALSE;
+        }
         SelectObject(dc,saved);DeleteObject(bmp);
     }
     if(dc)DeleteDC(dc);
@@ -788,13 +988,35 @@ inline void prepareLayout(HWND w){
 inline void paintPending(HWND w){
     if(layoutFor(w).sheets.empty())return;
     prepareLayout(w);
+    // A native selection only invalidates its layout of the raw paragraph.
+    // Repaint the affected visual rows, including any old highlights.
+    auto& previous=layoutFor(w).paintedSelection;
+    auto current=selection(w);
+    if((!current.empty() || !previous.empty()) && (current.a!=previous.a || current.b!=previous.b)){
+        visibleSheets(w,[&](OnScreen& t){
+            for(size_t j=t.rowAt(t.area.top);j<t.end;++j){
+                int y=t.rowY(j);
+                if(y>=t.area.bottom)break;
+                auto row=t.view.spans[j].show;
+                auto touches=[&](Range r){return !r.empty() && r.a<row.b && r.b>row.a;};
+                if(touches(previous) || touches(current)){
+                    RECT band{t.area.left,max(y,int(t.area.top)),t.area.right,min(t.rowBottom(j),int(t.area.bottom))};
+                    InvalidateRect(w,&band,FALSE);
+                }
+            }
+            return true;
+        });
+    }
+    previous=current;
     Damage damage(w);
     if(!damage.pending)return;
     visibleSheets(w,[&](OnScreen& t){
         RECT box=clippedGrid(t),part{};
         if(!IntersectRect(&part,&box,&damage.bounds) || !damage.intersects(part))return true;
+        // Inverting a caret excludes invalid pixels. Validate before hiding
+        // it, even when only a few pixels halfway down the caret are dirty.
+        ValidateRect(w,&part);
         if(compose(w,t,part)){
-            ValidateRect(w,&part);
 #ifdef QILLQAY_VALIDAR
             ++gridsPainted;
             if(watchedPane==w)for(size_t j=t.first;j<=t.end;++j)paintedRows.push_back(t.rowY(j));
@@ -802,13 +1024,13 @@ inline void paintPending(HWND w){
         }else{
             // Low GDI resources: paint the grid directly instead of losing it.
             if(auto dc=GetDC(w)){
+                GridCaretGuard caret(w,part);
                 int state=SaveDC(dc);
                 IntersectClipRect(dc,part.left,part.top,part.right,part.bottom);
                 SetBkMode(dc,TRANSPARENT);
                 rect(dc,part,pal.bg);
                 {PaintFonts fonts(dc);paintSheet(dc,fonts,t,selection(w));}
                 RestoreDC(dc,state);ReleaseDC(w,dc);
-                ValidateRect(w,&part);
             }
         }
         return true;

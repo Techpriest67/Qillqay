@@ -13,7 +13,7 @@ struct Job {
     Document copy;
     wstring path,title,face;
     int size=13;
-    bool themed=false,keepLinks=true,numbers=false;
+    bool themed=false,keepLinks=true,numbers=false,includeComments=false;
     Palette colors{};
     WIN32_FILE_ATTRIBUTE_DATA original{};
     bool existed=false;

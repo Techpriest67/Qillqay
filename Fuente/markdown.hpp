@@ -25,6 +25,13 @@ inline int lineEnd(View s,int i){
     auto pos=s.find('\n',i);
     return pos==View::npos?length(s):int(pos);
 }
+// Export a prefix only. Leave source offsets, intentional line breaks and
+// the last line's own whitespace (e.g. in a code block) untouched.
+inline View exportBody(View s){
+    auto last=s.find_last_not_of(L" \t\r\n");
+    if(last==View::npos)return {};
+    return s.substr(0,s.find(L'\n',last));
+}
 inline bool at(View s,int i,View tag){
     return i>=0 && size_t(i)<=s.size() && s.substr(i,tag.size())==tag;
 }
@@ -48,7 +55,7 @@ inline int countWords(View s){
     return n;
 }
 enum Style {Heading=1, Bold=10, Italic, Strike, Highlight, Code, Link, Image, Quote, Bullet, Task, Done,
-            CodeBlock, Divider, Table, Fence, Syntax};
+            FootRef, CodeBlock, Divider, Table, Fence, Syntax};
 struct Span {
     Range show, raw, inside;
     int style;
@@ -85,19 +92,32 @@ inline constexpr View scriptTag=L"<!-- qillqay:guion -->";
 // without rewriting the user's source, and only emit the generic tag.
 inline constexpr View scriptTags[]={scriptTag,L"<!-- qillqay:guion cine -->",L"<!-- qillqay:guion serie -->",
     L"<!-- qillqay:guion teatro -->",L"<!-- qillqay:guion audiovisual -->"};
-inline ScriptMark scriptMark(View s){
-    int start=0;
-    if(at(s,0,L"---\n")){
-        for(int i=4;i<length(s);){
-            int end=lineEnd(s,i);
-            View line=s.substr(i,end-i);
-            if(line==L"---" || line==L"..."){
-                if(end<length(s))start=end+1;
-                break;
-            }
-            i=end+1;
+// A pair of ordinary rules can also occur at the top of a document.
+// Reserve them for YAML only when the first field looks like a mapping.
+inline int frontMatterEnd(View s){
+    if(!at(s,0,L"---\n"))return 0;
+    bool field=false;
+    for(int i=4;i<length(s);){
+        int end=lineEnd(s,i);
+        auto line=s.substr(i,end-i);
+        if(line==L"---" || line==L"...")return field?std::min(end+1,length(s)):0;
+        auto first=line.find_first_not_of(L" \t");
+        if(!field && first!=View::npos && line[first]!=L'#'){
+            auto colon=line.find(L':',first);
+            if(colon==View::npos || colon==first ||
+               (colon+1<line.size() && !iswspace(line[colon+1])))return 0;
+            field=true;
         }
+        i=end+1;
     }
+    return 0;
+}
+inline bool divider(View line){
+    return line==L"---" || line==L"***";
+}
+inline ScriptMark scriptMark(View s,int start=-1){
+    if(start<0)start=frontMatterEnd(s);
+    if(start==length(s) && start && s.back()!=L'\n')start=0;
     if(at(s,start,L"<!-- qillqay:guion ")){
         for(View tag:scriptTags)if(at(s,start,tag)){
             int end=start+length(tag);
@@ -226,6 +246,7 @@ struct Projection {
     mutable int wordCount=-1;
     mutable int imageColumn=0;
     wchar_t openFence=0;
+    int headerEnd=0,dividerCount=0;
     int words() const {
         if(wordCount<0)wordCount=countWords(text)-extraWords;
         return wordCount;
@@ -266,6 +287,15 @@ struct Projection {
                 put(s[i+1],i+1);
                 spans.push_back({{t,t+1},{i,i+2},{i+1,i+2},0});
                 i+=2;continue;
+            }
+            if(mode==InlineMode::Paragraph && at(s,i,L"[^")){
+                int j=i+2;
+                while(j<b && s[j]>='0' && s[j]<='9')++j;
+                if(j>i+2 && j<b && s[j]==']' && (j+1==b || s[j+1]!='(')){
+                    put('[',i);plain(s,i+2,j+1);
+                    spans.push_back({{t,length(text)},{i,j+1},{i+2,j},FootRef});
+                    i=j+1;continue;
+                }
             }
             bool img=s[i]=='!' && i+1<b && s[i+1]=='[';
             if((img || s[i]=='[') && mode!=InlineMode::Label){
@@ -395,7 +425,8 @@ struct Projection {
     void parse(View s,Range sel={-1,-1},const ScriptWords& commands=defaultWords){
         focus=sel;live=activeLines(s,sel);extraWords=0;wordCount=-1;imageColumn=0;
         size=length(s);text.clear();source.clear();spans.clear();
-        auto script=scriptMark(s);
+        headerEnd=frontMatterEnd(s);dividerCount=0;
+        auto script=scriptMark(s,headerEnd);
         if(script.present && focus.a>=script.start && focus.a<script.end){
             focus.a=script.end;focus.b=std::max(focus.a,focus.b);
             live=activeLines(s,focus);
@@ -419,7 +450,8 @@ struct Projection {
                 plain(s,from==b?a:from,b);
                 spans.push_back({{start,length(text)},{a,b},{from,b},Quote});
                 if(a>=live.a && a<=live.b)expose(s,a,b,start,first);
-            }else if(line==L"---" || line==L"***"){
+            }else if(a>=headerEnd && divider(line)){
+                ++dividerCount;
                 plain(s,a,b);
                 spans.push_back({{start,length(text)},{a,b},{a,b},Divider});
             }else if(line.size()>1 && line.front()=='|' && line.back()=='|'){
@@ -469,6 +501,8 @@ struct Projection {
         if(a<0 || b<a || b>size || end<a || end>length(updated) ||
            (a && updated[a-1]!='\n') || lineEnd(updated,a)!=end)return false;
         if(a==size && openFence)return false;
+        // A header edit can reclassify both its opening and closing rules.
+        if(a<headerEnd || (!headerEnd && frontMatterEnd(updated)))return false;
         if(at(updated,a,L"<!-- qillqay:guion ") || (b>a && right(visible(a))>b))return false;
         bool active=live.a>=0;
         if(active && (live.a!=a || live.b!=b || sel.a<a || sel.b>end))return false;
@@ -495,6 +529,8 @@ struct Projection {
             f.show.a+=shown;f.show.b+=shown;
             if(f.style==Link || f.style==Image){f.target.a+=raw;f.target.b+=raw;}
         };
+        for(size_t i=first;i<last;++i)if(spans[i].style==Divider)--dividerCount;
+        dividerCount+=row.dividerCount;
         size_t count=row.spans.size();
         if(count>last-first)spans.insert(spans.begin()+last,count-(last-first),Span{});
         else if(count<last-first)spans.erase(spans.begin()+first+count,spans.begin()+last);

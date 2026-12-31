@@ -11,7 +11,7 @@
 #include <cwctype>
 
 struct Palette {
-    COLORREF bg,chrome,fg,muted,border,accent,soft,code;
+    COLORREF bg{},chrome{},fg{},muted{},border{},accent{},soft{},code{};
     COLORREF heading=fg,syntax=fg,mark=accent;
     constexpr bool darkPaper()const{return GetRValue(bg)*3+GetGValue(bg)*6+GetBValue(bg)<1280;}
     COLORREF lightBg=darkPaper()?RGB(106,79,15):RGB(255,235,134);
@@ -25,20 +25,25 @@ namespace themes {
 // Colors are written as 0xRRGGBB. Win32 COLORREF stores the channels in reverse.
 constexpr COLORREF hex(unsigned c){return RGB(c>>16,(c>>8)&255,c&255);}
 struct Preset { LPCWSTR id, name; bool dark; Palette colors; };
-// Stable identifiers are used in the settings file regardless of the UI language.
+// Keep the original INI keys for the two default themes so that saved
+// selections and user overrides survive the switch to Tawantinsuyu.
 // Page, bars, text, secondary text, border, accent, selection, code block,
 // heading, code text, list or checkbox.
 inline constexpr Preset catalog[]={
-    {L"qillqay-claro",L"Qillqay Claro",false,
-     {hex(0xFDFDFC),hex(0xF6F6F8),hex(0x282733),hex(0x626276),hex(0xDAD9E2),hex(0x6549BF),hex(0xEBE6FB),hex(0xF1F0F6),hex(0x282733),hex(0x764B96),hex(0x6549BF)}},
+    {L"qillqay-claro",L"Tawantinsuyu Claro",false,
+     {hex(0xFFF9EC),hex(0xF5EAD4),hex(0x32221B),hex(0x705847),hex(0xCBB795),hex(0x8F271C),hex(0xF6DFAC),hex(0xF6EDD9),
+      hex(0x69190F),hex(0x7F3620),hex(0x905609),hex(0xFFDD80),hex(0x45200F),hex(0x87500A),hex(0x755139),hex(0xEFDFC4),
+      hex(0xF3D393),hex(0x68180F),hex(0xC9AB7E),hex(0xFFF9EC),hex(0x32221B),hex(0xFCF1DC)}},
     {L"solarized-light",L"Solarized Light",false,
      {hex(0xFDF6E3),hex(0xEEE8D5),hex(0x405760),hex(0x536B71),hex(0xD3C8AA),hex(0x14629A),hex(0xE2EBE5),hex(0xF1EBD9),hex(0x006D63),hex(0x994225),hex(0x006D63)}},
     {L"latte",L"Catppuccin Latte",false,
      {hex(0xEFF1F5),hex(0xE6E9EF),hex(0x424558),hex(0x565A6E),hex(0xC6CAD6),hex(0x7422BC),hex(0xE6DDF8),hex(0xE3E6EE),hex(0xA31959),hex(0x9C4009),hex(0x006D6C)}},
     {L"rose-pine-dawn",L"Rosé Pine Dawn",false,
      {hex(0xFAF4ED),hex(0xF4EDE8),hex(0x4E4965),hex(0x655C74),hex(0xDFCED0),hex(0x854557),hex(0xF5E0DB),hex(0xF0E6E2),hex(0x68477F),hex(0x245C70),hex(0x25686D)}},
-    {L"qillqay-oscuro",L"Qillqay Oscuro",true,
-     {hex(0x1F1F24),hex(0x27272E),hex(0xE2E2E9),hex(0xA6A6B6),hex(0x444450),hex(0xB5A0FF),hex(0x3E3659),hex(0x303038),hex(0xE2E2E9),hex(0xCEB0FF),hex(0xB5A0FF)}},
+    {L"qillqay-oscuro",L"Tawantinsuyu Oscuro",true,
+     {hex(0x211B18),hex(0x191412),hex(0xF9EFD9),hex(0xC8B59D),hex(0x604A3B),hex(0xF3BB49),hex(0x58231B),hex(0x322823),
+      hex(0xFFC75C),hex(0xF7CFA2),hex(0xFF9377),hex(0x74410C),hex(0xFFF5CD),hex(0xFF9D82),hex(0xDEC29D),hex(0x423029),
+      hex(0x68180F),hex(0xFFDA81),hex(0x755242),hex(0x211B18),hex(0xF9EFD9),hex(0x2C221D)}},
     {L"monokai",L"Monokai",true,
      {hex(0x272822),hex(0x1E1F1B),hex(0xF8F8F2),hex(0xB7B6A6),hex(0x515146),hex(0xA6E22E),hex(0x394226),hex(0x34352F),hex(0xFF649D),hex(0xE6DB74),hex(0x66D9EF)}},
     {L"solarized-dark",L"Solarized Dark",true,
@@ -55,7 +60,11 @@ inline constexpr Preset catalog[]={
      {hex(0x282828),hex(0x1D2021),hex(0xEBDBB2),hex(0xC1B18F),hex(0x514B41),hex(0xFABD2F),hex(0x4A3923),hex(0x3C3836),hex(0xFE9255),hex(0xB8BB26),hex(0x8EC07C)}},
 };
 constexpr int size=int(std::size(catalog));
-constexpr int classicLight=0,classicDark=4;
+constexpr int preset(std::wstring_view id){
+    for(int i=0;i<size;i++)if(id==catalog[i].id)return i;
+    return -1;
+}
+constexpr int classicLight=preset(L"qillqay-claro"),classicDark=preset(L"qillqay-oscuro");
 inline int lookup(LPCWSTR id,int fallback){
     for(int i=0;i<size;i++)if(!_wcsicmp(id,catalog[i].id))return i;
     return fallback;
