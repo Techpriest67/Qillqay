@@ -15,8 +15,8 @@
 <link rel="icon" href="qillqay.ico">
 <link rel="preload" href="fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="andes.webp" as="image">
-<link rel="stylesheet" href="site.css?v=home-5">
-<script defer src="download.js?v=home-4"></script>
+<link rel="stylesheet" href="site.css?v=home-6">
+<script defer src="download.js?v=home-6"></script>
 </head>
 <body id="info">
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
@@ -27,7 +27,7 @@
   <symbol id="panes" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M12 4v16"/></symbol>
   <symbol id="script" viewBox="0 0 24 24"><path d="M5 2h14v20H5zM8 7h6m-6 4h8m-8 4h5"/></symbol>
   <symbol id="table" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 10h20M2 15h20M10 4v16"/></symbol>
-  <symbol id="code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></symbol>
+  <symbol id="chain" viewBox="0 0 24 24"><path d="m8.5 15.5 7-7M8 10l-4 4a4.24 4.24 0 0 0 6 6l4-4m-4-8 4-4a4.24 4.24 0 0 1 6 6l-4 4"/></symbol>
 </svg>
 <a class="skip" href="#main" data-en="Skip to content">Ir al contenido</a>
 <header>
@@ -76,7 +76,7 @@
         <p id="status" role="status"></p>
         <a id="tutorials" href="https://www.youtube.com/playlist?list=PLGM4uYAyryCE">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" stroke="none" d="M12 4c-3.2 0-6 .12-8 .43a3.2 3.2 0 0 0-2.7 2.73C1.1 8.5 1 10 1 12s.1 3.5.3 4.84A3.2 3.2 0 0 0 4 19.57C6 19.88 8.8 20 12 20s6-.12 8-.43a3.2 3.2 0 0 0 2.7-2.73c.2-1.34.3-2.84.3-4.84s-.1-3.5-.3-4.84A3.2 3.2 0 0 0 20 4.43C18 4.12 15.2 4 12 4ZM10 8.6v6.8l5.9-3.4Z"/></svg>
-          <span data-en="Watch 6 tutorials on YouTube">Ver 6 tutoriales en inglés</span><span class="sr" data-en=""> en YouTube</span>
+          <span data-en="Tutorials">Tutoriales</span>
         </a>
       </div>
     </div>
@@ -144,11 +144,60 @@
         <p id="split" data-en="Press Ctrl+Shift+3 to open two panes. Keep your notes beside a draft or edit two parts of the same file. Each pane scrolls independently.">Pulsa Ctrl+Mayús+3 para abrir dos paneles. Consulta tus notas mientras escribes o edita dos partes del mismo archivo. Cada panel se desplaza por separado.</p>
         <h3><button data-view="visual" aria-expanded="true" aria-controls="tables"><svg aria-hidden="true"><use href="#table"/></svg><span data-en="Tables and checklists">Tablas y tareas</span></button></h3>
         <p id="tables" data-en="Press Ctrl+T to create a table. Edit text in each cell, right-click to manage rows and columns, and tick off tasks as you go.">Crea una tabla con Ctrl+T. Edita el texto de cada celda, haz clic derecho para cambiar filas y columnas y marca las tareas que completes.</p>
-        <h3><button data-view="source" aria-expanded="true" aria-controls="source"><svg aria-hidden="true"><use href="#code"/></svg><span data-en="Raw Markdown">Código Markdown</span></button></h3>
-        <p id="source" data-en="Paste web content into Visual to convert headings, links and tables to Markdown. Press Ctrl+Shift+2 to edit the source directly.">Pega contenido web en Visual para convertir títulos, enlaces y tablas a Markdown. Pulsa Ctrl+Mayús+2 para editar el código en Fuente.</p>
+        <h3><button data-view="links" aria-expanded="true" aria-controls="links"><svg aria-hidden="true"><use href="#chain"/></svg><span data-en="Navigate with links">Navegar con enlaces</span></button></h3>
+        <p id="links" data-en="In Qillqay, press Ctrl+K to create a link and Ctrl+click to follow it. In this example, just click or tap a link.">En Qillqay, pulsa Ctrl+K para crear un enlace y Ctrl+clic para abrirlo. En este ejemplo basta con hacer clic o tocar un enlace.</p>
       </div>
     </div>
     <img class="screen" id="example" src="views/split-es.png" loading="lazy" width="1575" height="983" alt="El cuaderno de viaje en dos paneles">
+    <figure id="link-demo" class="screen" aria-labelledby="link-file" hidden>
+      <figcaption>
+        <span class="filename"><svg aria-hidden="true"><use href="#script"/></svg><span id="link-file">Plan.md</span></span>
+        <button type="button" id="back-to-plan" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg><span data-en="Back">Volver</span></button>
+      </figcaption>
+      <div class="link-pages" aria-live="polite">
+        <div id="plan">
+          <h3 data-en="Recording plan">Plan de grabación</h3>
+          <dl>
+            <div>
+              <dt data-en="In this note">En esta nota</dt>
+              <dd><button type="button" aria-controls="shots" data-en="Shot list">Lista de planos</button></dd>
+            </div>
+            <div>
+              <dt data-en="Another note">Otra nota</dt>
+              <dd><button type="button" aria-controls="station" data-en="Demo script">Guion de ejemplo</button></dd>
+            </div>
+            <div>
+              <dt data-en="Image">Imagen</dt>
+              <dd><button type="button" aria-controls="cover" data-en="Cover art">Portada</button></dd>
+            </div>
+            <div>
+              <dt data-en="Website">Página web</dt>
+              <dd><a class="guide" target="_blank" rel="noopener noreferrer" href="https://github.com/Techpriest776/Qillqay/blob/main/LEEME.txt"><span data-en="User guide">Manual de Qillqay</span> <svg aria-hidden="true"><use href="#arrow"/></svg></a></dd>
+            </div>
+          </dl>
+        </div>
+        <div id="shots" inert>
+          <h3 data-en="Shot list">Lista de planos</h3>
+          <ol>
+            <li data-en="Show the station scene.">Muestra la escena de la estación.</li>
+            <li data-en="Compare two versions of Irene’s line.">Compara dos versiones del diálogo de Irene.</li>
+            <li data-en="Show the cover art.">Muestra la portada.</li>
+          </ol>
+          <code data-en="#shot-list">#lista-de-planos</code>
+        </div>
+        <div id="station" inert>
+          <h3 data-en="Station">Estación</h3>
+          <div data-en="Irene looks up at the clock.">Irene levanta la vista hacia el reloj.</div>
+          <div><strong>IRENE</strong> <em data-en="(quietly)">(en voz baja)</em></div>
+          <div data-en="Did I miss the train?">¿Ya se fue el tren?</div>
+          <code data-en="Notes/Script.md#station">Notas/Guion.md#estación</code>
+        </div>
+        <div id="cover" inert>
+          <img src="views/cover.webp" alt="Qillqay tutorials" width="1280" height="720" loading="lazy">
+          <code data-en="Art/cover.png">Arte/portada.png</code>
+        </div>
+      </div>
+    </figure>
   </section>
   <section class="wrap row" id="exports" aria-labelledby="exports-title">
     <div>

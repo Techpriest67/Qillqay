@@ -69,6 +69,35 @@ function scriptDemo(section) {
     return update;
 }
 
+function linkDemo(demo) {
+    const back = demo.querySelector("#back-to-plan");
+    const file = demo.querySelector("#link-file");
+    const plan = demo.querySelector("#plan");
+    let origin = null;
+
+    function show(link) {
+        origin = link;
+        const page = link ? document.getElementById(link.getAttribute("aria-controls")) : plan;
+        for (const item of plan.parentElement.children) item.inert = item !== page;
+        back.hidden = !link;
+        const path = page.querySelector("code")?.textContent || "";
+        file.textContent = path.split("#")[0].split("/").pop() || "Plan.md";
+    }
+
+    for (const link of plan.querySelectorAll("button")) {
+        link.onclick = () => {
+            show(link);
+            back.focus();
+        };
+    }
+    back.onclick = () => {
+        const previous = origin;
+        show(null);
+        previous.focus();
+    };
+    return open => show(open ? origin : null);
+}
+
 function init() {
     const byId = id => document.getElementById(id);
     const params = new URLSearchParams(location.search);
@@ -80,10 +109,11 @@ function init() {
     const text = [...document.querySelectorAll("[data-en]")].map(el => [el, el.textContent]);
     const title = document.title;
     const updateScript = scriptDemo(byId("script-mode"));
+    const updateLinks = linkDemo(byId("link-demo"));
     const jump = directDownload(location.search);
     let lang = params.get("lang");
     if (lang !== "es" && lang !== "en") lang = /^(es|qu)\b/i.test(navigator.language) ? "es" : "en";
-    let es, message = "", activeView = views[0];
+    let es, message = "", activeView = params.get("view") === "links" ? document.querySelector('[data-view="links"]') : views[0];
 
     function toggleMenu(open) {
         nav.classList.toggle("open", open);
@@ -115,14 +145,19 @@ function init() {
             option.setAttribute("aria-expanded", String(expand && button === option));
             byId(option.getAttribute("aria-controls")).hidden = !expand || button !== option;
         }
-        const mode = button.dataset.view;
+        const links = button.dataset.view === "links";
+        const open = links && expand;
+        byId("link-demo").hidden = !open;
+        byId("example").hidden = open;
+        updateLinks(open);
+        if (open) return;
+
+        const mode = links ? "split" : button.dataset.view;
         const path = (mode === "visual" ? "" : "views/") + mode + "-" + lang + ".png";
         const descriptions = es ? {
-            source: "El archivo Markdown del cuaderno de viaje por Lima",
             split: "El cuaderno de viaje en dos paneles",
             visual: "Tabla de paradas y lista de tareas del cuaderno de viaje"
         } : {
-            source: "Markdown source of the Lima travel journal",
             split: "The travel journal in two panes",
             visual: "Route table and checklist in the travel journal"
         };
