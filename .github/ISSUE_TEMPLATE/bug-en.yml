@@ -1,0 +1,52 @@
+name: Report a bug
+description: Describe a problem you can reproduce in Qillqay.
+body:
+  - type: markdown
+    attributes:
+      value: "Reports are public. Use invented text and hide personal information. For vulnerabilities, follow the [security policy](https://github.com/Techpriest776/Qillqay/blob/main/SECURITY.md)."
+  - type: input
+    id: environment
+    attributes:
+      label: Qillqay version and Windows version
+      placeholder: Qillqay 0.28.17, Windows 11 x64
+    validations:
+      required: true
+  - type: dropdown
+    id: view
+    attributes:
+      label: Where did this happen?
+      multiple: true
+      options:
+        - Visual
+        - Raw
+        - Read
+        - Split
+        - Script mode
+        - Installation or update
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Start with a new document if possible. Include a short Markdown example if it helps.
+      placeholder: |
+        1. Open a new note.
+        2. Type "Lima" and select the word.
+        3. Press Ctrl+K.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+      description: Include the exact error message if there was one.
+    validations:
+      required: true

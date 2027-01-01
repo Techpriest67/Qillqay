@@ -1,0 +1,52 @@
+name: Comunicar un error
+description: Describe un problema que puedas reproducir en Qillqay.
+body:
+  - type: markdown
+    attributes:
+      value: "El reporte es público. Usa texto inventado y oculta tus datos personales. Si detectas una vulnerabilidad, sigue la [política de seguridad](https://github.com/Techpriest776/Qillqay/blob/main/SECURITY.md#seguridad)."
+  - type: input
+    id: environment
+    attributes:
+      label: Versión de Qillqay y de Windows
+      placeholder: Qillqay 0.28.17, Windows 11 x64
+    validations:
+      required: true
+  - type: dropdown
+    id: view
+    attributes:
+      label: ¿Dónde ocurrió?
+      multiple: true
+      options:
+        - Visual
+        - Fuente
+        - Lectura
+        - Dividir
+        - Modo guion
+        - Instalación o actualización
+        - Otro
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Pasos para reproducir el error
+      description: Si puedes, empieza con un documento nuevo. Añade un ejemplo breve en Markdown si resulta útil.
+      placeholder: |
+        1. Abrir una nota.
+        2. Escribir «Lima» y seleccionar la palabra.
+        3. Pulsar Ctrl+K.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: ¿Qué esperabas que ocurriera?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: ¿Qué ocurrió?
+      description: Si apareció un mensaje de error, copia el texto exacto.
+    validations:
+      required: true

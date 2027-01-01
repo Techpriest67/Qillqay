@@ -2,7 +2,7 @@
 
 **English** · [Español](#política-de-firma)
 
-**Version 0.28.16 is unsigned.** Each release must disclose its actual signing status.
+**Version 0.28.17 is unsigned.** Each release must disclose its signing status and link to this page as [Code signing policy](https://github.com/Techpriest776/Qillqay/blob/main/SIGNING.md).
 
 ## Roles and review
 
@@ -44,7 +44,7 @@ Qillqay stores documents and settings locally. There is no telemetry. While runn
 
 # Política de firma
 
-**La versión 0.28.16 se distribuye sin firma digital.** Cada publicación debe identificar el estado real de sus archivos.
+**La versión 0.28.17 se distribuye sin firma digital.** Cada publicación debe indicar si sus archivos están firmados y enlazar esta página como [Code signing policy](https://github.com/Techpriest776/Qillqay/blob/main/SIGNING.md).
 
 ## Responsabilidades
 
@@ -74,6 +74,6 @@ Las sumas verifican que los archivos coinciden con una compilación concreta. No
 4. Firmar primero el editor, verificar su firma Authenticode y empaquetar el ejecutable firmado. Revisar el desinstalador de NSIS y firmar el instalador final en una segunda solicitud. No distribuir el instalador previo como si incluyera el editor firmado.
 5. Verificar las firmas del paquete y del editor instalado, regenerar el ZIP y las sumas después de firmar e incluir la atribución exigida por SignPath en la política y en las versiones firmadas.
 
-## Privacy policy
+## Política de privacidad
 
 Qillqay guarda documentos y preferencias localmente. No hay telemetría. De forma predeterminada, el editor consulta los datos públicos de las versiones en api.github.com una vez al día mientras está abierto. Puedes desactivar la consulta diaria en Preferencias o hacer una consulta manual desde Ayuda. No incluye documentos ni rutas. Al confirmar, Qillqay descarga el instalador desde github.com y release-assets.githubusercontent.com y comprueba el tamaño, el SHA-256 publicado por GitHub y la versión antes de solicitar la instalación a Windows. Las pestañas y los borradores se transfieren en la memoria local entre procesos del editor. La instalación opcional de diccionarios se conecta a Windows Update o a raw.githubusercontent.com tras tu confirmación. La revisión se hace en tu PC. Al abrir un enlace, Windows puede enviarlo al navegador u otra aplicación elegida por el usuario. Los plugins nativos que el usuario carga manualmente tienen sus propios permisos de uso de datos. Consulta [Seguridad](SECURITY.md).

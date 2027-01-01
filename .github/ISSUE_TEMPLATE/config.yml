@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions and ideas · Preguntas e ideas
+    url: https://github.com/Techpriest776/Qillqay/discussions
+    about: Ask a question or suggest an improvement. Comparte tus dudas o ideas.
+  - name: Security · Seguridad
+    url: https://github.com/Techpriest776/Qillqay/blob/main/SECURITY.md
+    about: Report vulnerabilities privately. Evita publicar información sensible.

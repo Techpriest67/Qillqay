@@ -1,16 +1,18 @@
 # Qillqay
 
-**English** · [Español](README.es.md) · [User guide](MANUAL.md) · [Video tutorials](https://www.youtube.com/playlist?list=PLGM4uYAyryCE) · [MIT license](LICENSE)
+**English** · [Español](README.es.md) · [Urin qichwa](README.qu.md) · [User guide](MANUAL.md) · [Video tutorials](https://www.youtube.com/playlist?list=PLGM4uYAyryCE) · [MIT license](LICENSE)
 
 Qillqay is a lightweight Markdown editor for Windows 10 and 11 x64. Write notes, edit tables and draft scripts in local `.md` files. It works offline with no account or telemetry.
 
-**[Download for Windows x64](https://techpriest776.github.io/Qillqay/?download=1&lang=en)** · [Project website](https://techpriest776.github.io/Qillqay/?lang=en) · [ZIP and SHA-256 checksums](https://github.com/Techpriest776/Qillqay/releases/tag/v0.28.16) · [All releases](https://github.com/Techpriest776/Qillqay/releases)
+**[Download for Windows x64](https://techpriest776.github.io/Qillqay/?download=1&lang=en)** · [Project website](https://techpriest776.github.io/Qillqay/?lang=en) · [ZIP and SHA-256 checksums](https://github.com/Techpriest776/Qillqay/releases/tag/v0.28.17) · [All releases](https://github.com/Techpriest776/Qillqay/releases)
 
-**0.28.16** preview · [Unsigned installer](SIGNING.md)
+**0.28.17** · Unsigned preview · [Code signing policy](SIGNING.md)
 
 ![The travel journal “Lima by the Sea” with a route table and checklist in Tawantinsuyu Dark](docs/visual-en.png)
 
-## What's new in 0.28.16
+## What's new in 0.28.17
+
+In **Visual** or **Raw**, press **Ctrl+K** to insert `[]()` and type the label. If you already selected text, the cursor goes straight to the empty parentheses. Try `[Route](Route.md)` or `[Friday](#friday)`. Hold **Ctrl** and click to open the link. [Watch the links tutorial](https://youtu.be/0LQPR0E5qZA).
 
 Qillqay opens in **Tawantinsuyu Dark** on first launch, even when Windows uses light mode. Updates keep your saved theme. Press **Ctrl+Shift+T** to choose another.
 
@@ -47,6 +49,12 @@ Press **Alt+G**. Use `#` for the title, `##` for a scene and `###` for a charact
 - **Alt+5** adds `//[alt]` below the dialogue. **Alt+6** cycles through consecutive alternatives and returns to the original line.
 - **Alt+9** lets you reorder scenes and **Alt+0** exports a character’s scenes. Select **Include comments** to add notes and alternatives to the PDF.
 
+### Try the scene
+
+[Download The Return.md](https://raw.githubusercontent.com/Techpriest776/Qillqay/main/examples/The%20Return.md) · [Irene’s PDF](examples/The%20Return%20-%20Irene.pdf) · [Tutorial 03](https://youtu.be/8CbP7aEl0ak)
+
+The two alternatives are already in the file. Click “Is the train here?” and press **Alt+6** once. Press **Alt+0**, choose **IRENE** and export the PDF with **Include comments** off. You should see “Did I miss the train?” and only Irene’s two scenes.
+
 ## Updates
 
 Open **Help → Check for updates on GitHub**. Manage optional daily checks in **Preferences**. Qillqay verifies the installer’s size, SHA-256 and version. Approve the Windows prompt to restart with your tabs, split panes and unsaved drafts.
@@ -75,6 +83,8 @@ The second command downloads NSIS 3.13 and verifies its SHA-256 before use. It c
 [GitHub Actions](.github/workflows/windows.yml) runs on pushes to `main`, pull requests targeting `main`, version tags matching `v*` and manual runs from **Actions → Windows x64 → Run workflow**.
 
 ## Contribute
+
+[Ask a question](https://github.com/Techpriest776/Qillqay/discussions) · [Report a bug](https://github.com/Techpriest776/Qillqay/issues/new/choose) · [Contributor guide](CONTRIBUTING.md)
 
 Please include the Windows version, steps to reproduce and a minimal example without private data. For code changes, add a regression test and preserve existing Markdown documents. Private notes, test captures and generated binaries are excluded from version control.
 

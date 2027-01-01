@@ -49,3 +49,14 @@
 !/docs/guion-qu.png
 !/docs/script-en.png
 !/Fuente/descarga.test.js
+!/CONTRIBUTING.md
+!/README.qu.md
+!/.github/ISSUE_TEMPLATE/
+/.github/ISSUE_TEMPLATE/*
+!/.github/ISSUE_TEMPLATE/bug-en.yml
+!/.github/ISSUE_TEMPLATE/bug-es.yml
+!/.github/ISSUE_TEMPLATE/config.yml
+!/examples/
+/examples/*
+!/examples/The Return.md
+!/examples/The Return - Irene.pdf

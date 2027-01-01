@@ -1,16 +1,18 @@
 # Qillqay
 
-[English](README.md) · **Español** · [Manual](LEEME.txt) · [Tutoriales en vídeo (inglés)](https://www.youtube.com/playlist?list=PLGM4uYAyryCE) · [Licencia MIT](LICENSE)
+[English](README.md) · **Español** · [Urin qichwa](README.qu.md) · [Manual](LEEME.txt) · [Tutoriales en vídeo (inglés)](https://www.youtube.com/playlist?list=PLGM4uYAyryCE) · [Licencia MIT](LICENSE)
 
 Qillqay es un editor Markdown para Windows 10 y 11 x64. Escribe notas, organiza tablas y prepara guiones en archivos `.md` locales. Funciona sin conexión, sin cuenta y sin telemetría.
 
-**[Descargar para Windows x64](https://techpriest776.github.io/Qillqay/?download=1&lang=es)** · [Página del proyecto](https://techpriest776.github.io/Qillqay/?lang=es) · [ZIP y sumas SHA-256](https://github.com/Techpriest776/Qillqay/releases/tag/v0.28.16) · [Todas las versiones](https://github.com/Techpriest776/Qillqay/releases)
+**[Descargar para Windows x64](https://techpriest776.github.io/Qillqay/?download=1&lang=es)** · [Página del proyecto](https://techpriest776.github.io/Qillqay/?lang=es) · [ZIP y sumas SHA-256](https://github.com/Techpriest776/Qillqay/releases/tag/v0.28.17) · [Todas las versiones](https://github.com/Techpriest776/Qillqay/releases)
 
-Versión preliminar **0.28.16** · [Instalador sin firma digital](SIGNING.md#política-de-firma)
+Versión preliminar **0.28.17** sin firma digital · [Code signing policy](SIGNING.md#política-de-firma)
 
 ![Cuaderno «Lima frente al mar» en Qillqay con una tabla de ruta y dos tareas en el tema Tawantinsuyu Oscuro](docs/visual-es.png)
 
-## Novedades de la 0.28.16
+## Novedades de la 0.28.17
+
+En **Visual** o **Fuente**, pulsa **Ctrl+K** para insertar `[]()` y escribir la etiqueta. Si ya seleccionaste texto, el cursor pasa directamente a los paréntesis vacíos. Prueba `[Ruta](Ruta.md)` o `[Viernes](#viernes)`. Usa **Ctrl+clic** para abrir el enlace. [Ver el tutorial de enlaces en inglés](https://youtu.be/0LQPR0E5qZA).
 
 Qillqay se abre por primera vez con **Tawantinsuyu Oscuro**, incluso si Windows usa el modo claro. Al actualizar, se conserva el tema que elegiste. Pulsa **Ctrl+Mayús+T** para elegir otro.
 
@@ -47,6 +49,12 @@ Pulsa **Alt+G**. Usa `#` para el título, `##` para una escena y `###` para un p
 - **Alt+5** añade `//[alt]` debajo del diálogo. **Alt+6** recorre las alternativas consecutivas y vuelve al original.
 - **Alt+9** permite reordenar escenas y **Alt+0** exportar las de un personaje. Marca **Incluir comentarios** para añadir notas y alternativas al PDF.
 
+### Prueba la escena
+
+[Descargar The Return.md](https://raw.githubusercontent.com/Techpriest776/Qillqay/main/examples/The%20Return.md) · [PDF de Irene](examples/The%20Return%20-%20Irene.pdf) · [Tutorial 03 en inglés](https://youtu.be/8CbP7aEl0ak)
+
+El archivo ya incluye dos alternativas. Haz clic en «Is the train here?» y pulsa **Alt+6** una vez. Pulsa **Alt+0**, elige **IRENE** y exporta el PDF con **Incluir comentarios** desactivado. Deben aparecer «Did I miss the train?» y solo las dos escenas de Irene.
+
 ## Actualizaciones
 
 Abre **Ayuda → Buscar actualizaciones en GitHub**. La consulta diaria es opcional y se configura en **Preferencias**. Qillqay verifica el tamaño, la suma SHA-256 y la versión del instalador. Al aceptar el permiso de Windows, recuperas las pestañas, paneles y borradores de esa ventana.
@@ -75,6 +83,8 @@ El segundo comando descarga NSIS 3.13 y comprueba su SHA-256 antes de usarlo. Ge
 [GitHub Actions](.github/workflows/windows.yml) prueba cada cambio en `main`, las propuestas dirigidas a esa rama y las etiquetas `v*`. La compilación se puede iniciar también desde **Actions → Windows x64 → Run workflow**.
 
 ## Contribuir
+
+[Hacer una pregunta](https://github.com/Techpriest776/Qillqay/discussions) · [Comunicar un error](https://github.com/Techpriest776/Qillqay/issues/new/choose) · [Guía de colaboración](CONTRIBUTING.md#colaborar-con-qillqay)
 
 Incluye un ejemplo mínimo sin datos personales, la versión de Windows y los pasos para reproducir un problema. Si propones un cambio, añade una prueba y conserva la compatibilidad con documentos existentes. Las capturas de prueba, notas privadas y binarios locales se excluyen del repositorio.
 
