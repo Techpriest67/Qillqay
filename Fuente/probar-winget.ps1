@@ -11,8 +11,20 @@ $arp = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Qillqay'
 $app = Join-Path $env:ProgramFiles 'Qillqay\Qillqay.exe'
 $welcome = 'HKLM:\SOFTWARE\Qillqay'
 function Invoke-PackageTest {
-  & $env:WINGET_EXE @args --disable-interactivity
-  if ($LASTEXITCODE) { throw "WinGet $args failed ($LASTEXITCODE)" }
+  $command = @($args) + '--disable-interactivity'
+  Write-Host "Testing: winget $command"
+  $process = Start-Process -FilePath $env:WINGET_EXE -ArgumentList $command -NoNewWindow -PassThru
+  for ($i = 0; $i -lt 6; $i++) {
+    if ($process.WaitForExit(15000)) {
+      if ($process.ExitCode -ne 0) { throw "WinGet $args failed ($($process.ExitCode))" }
+      return
+    }
+    Write-Host "Still running. App installed: $(Test-Path $app), uninstall entry: $(Test-Path $arp)"
+    Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'winget|qillqay|Desinstalar|setup|smartscreen|consent|explorer' -or $_.ParentProcessId -eq $process.Id } |
+      Select-Object Name,ProcessId,ParentProcessId,@{Name='PackageArgs';Expression={ if($_.Name -match 'qillqay|Desinstalar'){$_.CommandLine} }} |
+      Format-List | Out-Host
+  }
+  throw "WinGet $args timed out"
 }
 function Confirm-Installed([string]$version) {
   $entry = Get-ItemProperty -LiteralPath $arp
@@ -34,7 +46,7 @@ if ((Test-Path $arp) -or (Test-Path $app)) { throw 'Expected a clean VM' }
 Invoke-PackageTest validate --manifest $manifest
 Invoke-PackageTest settings --enable LocalManifestFiles
 try {
-  Invoke-PackageTest install --manifest $manifest --silent
+  Invoke-PackageTest install --manifest $manifest --silent --scope machine
   Confirm-Installed '0.28.17'
   Invoke-PackageTest uninstall --manifest $manifest --silent
   Confirm-Removed
@@ -45,7 +57,7 @@ try {
   if ($setup.ExitCode) { throw "0.28.16 setup failed ($($setup.ExitCode))" }
   Confirm-Installed '0.28.16'
   $marker = (Get-ItemProperty $welcome).WelcomeId
-  Invoke-PackageTest upgrade --manifest $manifest --silent
+  Invoke-PackageTest upgrade --manifest $manifest --silent --scope machine
   Confirm-Installed '0.28.17'
   if (!$marker -or (Get-ItemProperty $welcome).WelcomeId -ne $marker) { throw 'First-run marker changed' }
   Invoke-PackageTest uninstall --manifest $manifest --silent
