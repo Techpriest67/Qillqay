@@ -59,7 +59,9 @@ In Visual mode, **Enter** leaves a blank line between paragraphs. **Shift+Enter*
 
 Select text and press **Ctrl+B** for bold, **Ctrl+I** for italic, **Ctrl+Alt+U** for strikethrough, **Ctrl+Shift+K** for inline code or **Ctrl+Shift+H** for highlight. **Ctrl+1**, **Ctrl+2** and **Ctrl+3** apply headings. **Ctrl+L** creates a list and **Ctrl+Q** starts a quotation. Other readers may display the literal highlight markers.
 
-Use **Ctrl+K** to add a link and **Ctrl+click** to follow it. Save a document before using relative paths. For example, `[Notes](Notes.md)` opens another document, `[Report](<docs/Final report.pdf>)` uses the Windows file association and `[Start](#start)` jumps to the matching heading. Web links open in your browser.
+In Visual or Raw, type `[text](destination)` or press **Ctrl+K**. With no selection, **Ctrl+K** inserts `[]()` and puts the cursor between the brackets. With text selected, it inserts `[selected text]()` and puts the cursor between the parentheses. Use **Ctrl+click** to follow a link.
+
+Save a document before using relative paths. For example, `[Notes](Notes.md)` opens another document, `[Report](<docs/Final report.pdf>)` uses the Windows file association and `[Start](#start)` jumps to the matching heading. Web links open in your browser.
 
 In Visual, the arrow keys skip the blank separator between paragraphs. Extra blank paragraphs are still reachable. **F11** hides the toolbars for distraction-free writing. Press **F11** or **Esc** to return.
 

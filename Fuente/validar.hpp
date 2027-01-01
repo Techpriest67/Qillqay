@@ -3657,10 +3657,34 @@ int validate(){
         selectRange(editor,{at,at+7});type(L"aves.md");
         VERIFY(doc().raw.find(L"[ave](aves.md)")!=wstring::npos && doc().mode==Visual);
         action(Undo);VERIFY(doc().raw==marks);
-        moveTo(L"Fin");action(Hyperlink);
-        VERIFY(doc().mode==Visual && selection(editor).size()==8);
-        type(L"lima.md");VERIFY(doc().raw.find(L"](lima.md)")!=wstring::npos);
-        action(Undo);action(Undo);VERIFY(doc().raw==marks);
+        // Ctrl+K starts in the empty label or after the selected label, in either view.
+        for(auto view:{Visual,Source}){
+            mode(view);
+            const auto prefix=marks.substr(0,marks.size()-3);
+            const int pos=int(richText(editor).find(L"Fin"));
+            selectRange(editor,{pos,pos});
+            VERIFY(shortcut('K',true,false,false) && doc().mode==view);
+            VERIFY(doc().raw==prefix+L"[]()Fin" && selection(editor).empty());
+            type(L"Lima");
+            VERIFY(doc().raw==prefix+L"[Lima]()Fin");
+            send(editor,WM_KEYDOWN,VK_RIGHT,1);send(editor,WM_KEYDOWN,VK_RIGHT,1);
+            type(L"#lima");
+            VERIFY(doc().raw==prefix+L"[Lima](#lima)Fin");
+            action(Undo);action(Undo);action(Undo);VERIFY(doc().raw==marks);
+            const int start=int(richText(editor).find(L"Fin"));
+            selectRange(editor,{start,start+3});
+            VERIFY(shortcut('K',true,false,false) && doc().mode==view);
+            VERIFY(doc().raw==prefix+L"[Fin]()" && selection(editor).empty());
+            type(L"lima.md");
+            VERIFY(doc().raw==prefix+L"[Fin](lima.md)");
+            action(Undo);action(Undo);VERIFY(doc().raw==marks);
+            const int end=length(richText(editor));
+            selectRange(editor,{end,end});
+            type(L" [Web](https://example.org)");
+            VERIFY(doc().raw==marks+L" [Web](https://example.org)");
+            action(Undo);VERIFY(doc().raw==marks);
+        }
+        mode(Visual);
         moveTo(L"Fin");
         send(editor,WM_KEYDOWN,VK_LEFT,1);
         VERIFY(richText(editor)==L"Lima verde\n│ ave y canto\n- [ ] Salir\nFin");

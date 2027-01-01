@@ -1,4 +1,4 @@
-Qillqay 0.28.16
+Qillqay 0.28.17
 Editor Markdown local para Windows 10 y 11 de 64 bits (x64)
 
 ACTUALIZACIONES
@@ -65,7 +65,9 @@ En Visual (Ctrl+Mayús+1), pulsa una palabra en negrita o un enlace para
 ver sus marcas. Las demás se mantienen ocultas. Al seleccionar un tramo
 verás las marcas del texto incluido. Los títulos, citas y listas muestran
 el prefijo de la línea activa. Las tablas conservan su cuadrícula.
-Ctrl+K selecciona la dirección del enlace sin salir de Visual.
+En Visual y Fuente, escribe [texto](destino) o pulsa Ctrl+K. Sin selección,
+Ctrl+K inserta []() y coloca el cursor entre los corchetes. Con texto
+seleccionado, lo conserva y deja el cursor entre los paréntesis.
 Fuente (Ctrl+Mayús+2) muestra todo el código. Lectura (Ctrl+Mayús+4)
 y la exportación a PDF mantienen el formato sin las marcas de edición.
 Al pasar de Lectura a Visual en documentos extensos, Qillqay reutiliza

@@ -1666,10 +1666,9 @@ void insertMarkup(int id){
         std::replace(dest.begin(),dest.end(),L'\\',L'/');
         replaceRange(r,L"!["+label+L"](<"+dest+L">)");return;
     }
-    if(label.empty())label=tx(L"Enlace",L"Link",L"T’inkina");
-    // The destination is editable directly on the active line.
-    int a=r.a+length(label)+3;
-    replaceRange(r,L"["+label+L"](https://)",a,a+8);
+    // Start in the label unless the user has already selected one.
+    int caret=r.a+(label.empty()?1:length(label)+3);
+    replaceRange(r,L"["+label+L"]()",caret,caret);
 }
 // Skip only the Markdown separator, never the paragraph on either side.
 // With two Enters the intermediate paragraph remains a real caret stop.

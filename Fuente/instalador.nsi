@@ -4,7 +4,7 @@
 !include "nsDialogs.nsh"
 !include "FileFunc.nsh"
 !include "WordFunc.nsh"
-!define VER "0.28.16"
+!define VER "0.28.17"
 ; Stable across releases so pinned copies of our shortcuts keep working.
 !define APPICON "Qillqay-Tawantinsuyu.ico"
 Name "Qillqay"

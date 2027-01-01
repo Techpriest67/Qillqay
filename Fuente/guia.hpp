@@ -14,7 +14,7 @@ inline vector<Example> examples(){
         {Strong,tx(L"Negrita",L"Bold",L"Rakhu"),L"**"+wstring(text)+L"**",L"Ctrl+B"},
         {Emphasis,tx(L"Cursiva",L"Italic",L"Kinrasqa"),L"*"+wstring(text)+L"*",L"Ctrl+I"},
         {Cross,tx(L"Tachado",L"Strikethrough",L"Chakasqa"),L"~~"+wstring(text)+L"~~",L"Ctrl+Alt+U"},
-        {Hyperlink,link,L"["+wstring(link)+L"](https://…)",L"Ctrl+K"},
+        {Hyperlink,link,L"[]()",L"Ctrl+K"},
         {Mono,tx(L"Código",L"Code",L"Código"),L"`"+wstring(text)+L"`",tx(L"Ctrl+Mayús+K",L"Ctrl+Shift+K",L"Ctrl+Shift+K")},
         {Picture,image,L"!["+wstring(image)+L"](foto.jpg)",tx(L"Ctrl+Mayús+I",L"Ctrl+Shift+I",L"Ctrl+Shift+I")},
         {Unordered,list,L"* "+wstring(list),L"Ctrl+L"},
