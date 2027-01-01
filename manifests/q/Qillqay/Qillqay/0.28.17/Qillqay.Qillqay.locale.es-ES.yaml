@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.28.0.schema.json
+
+PackageIdentifier: Qillqay.Qillqay
+PackageVersion: 0.28.17
+PackageLocale: es-ES
+Publisher: Qillqay
+PackageName: Qillqay
+License: MIT
+ShortDescription: Editor Markdown sin conexión para Windows con vista dividida, tablas y formato de guion.
+Description: |-
+  Escribe y edita archivos Markdown locales en la vista Visual o Fuente. Divide la pantalla para comparar notas, sigue enlaces a archivos o secciones y exporta a HTML autónomo o PDF.
+  El modo Guion permite comparar diálogos alternativos, reordenar escenas y exportar las escenas de un personaje. Esta versión preliminar tiene un instalador sin firma digital. Cierra Qillqay antes de actualizar.
+Tags:
+- editor-de-texto
+- guion
+- markdown
+- notas
+- pdf
+- quechua
+- sin-conexion
+ReleaseNotesUrl: https://github.com/Techpriest776/Qillqay/releases/tag/v0.28.17
+Documentations:
+- DocumentLabel: Guía de uso
+  DocumentUrl: https://github.com/Techpriest776/Qillqay/blob/main/README.es.md
+- DocumentLabel: Política de firma
+  DocumentUrl: https://github.com/Techpriest776/Qillqay/blob/main/SIGNING.md#pol%C3%ADtica-de-firma
+ManifestType: locale
+ManifestVersion: 1.28.0

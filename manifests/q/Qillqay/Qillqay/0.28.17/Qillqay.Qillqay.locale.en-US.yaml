@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+
+PackageIdentifier: Qillqay.Qillqay
+PackageVersion: 0.28.17
+PackageLocale: en-US
+Publisher: Qillqay
+PublisherUrl: https://github.com/Techpriest776/Qillqay
+PublisherSupportUrl: https://github.com/Techpriest776/Qillqay/issues
+PrivacyUrl: https://github.com/Techpriest776/Qillqay/blob/main/SIGNING.md#privacy-policy
+PackageName: Qillqay
+PackageUrl: https://techpriest776.github.io/Qillqay/
+License: MIT
+LicenseUrl: https://github.com/Techpriest776/Qillqay/blob/main/LICENSE
+ShortDescription: Offline Markdown editor for Windows with split views, tables and screenplay formatting.
+Description: |-
+  Write and edit local Markdown files in Visual or Raw view. Use Split to compare notes, follow links to files or headings, and export a standalone HTML document or PDF.
+  Script mode lets you compare alternate lines, rearrange scenes and export a character’s scenes. This preview has an unsigned installer. Close Qillqay before upgrading.
+Moniker: qillqay
+Tags:
+- markdown
+- markdown-editor
+- notes
+- offline
+- pdf-export
+- quechua
+- screenwriting
+- text-editor
+ReleaseNotesUrl: https://github.com/Techpriest776/Qillqay/releases/tag/v0.28.17
+Documentations:
+- DocumentLabel: User guide
+  DocumentUrl: https://github.com/Techpriest776/Qillqay/blob/main/MANUAL.md
+- DocumentLabel: Code signing policy
+  DocumentUrl: https://github.com/Techpriest776/Qillqay/blob/main/SIGNING.md
+ManifestType: defaultLocale
+ManifestVersion: 1.28.0

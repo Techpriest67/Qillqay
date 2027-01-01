@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+
+PackageIdentifier: Qillqay.Qillqay
+PackageVersion: 0.28.17
+Platform:
+- Windows.Desktop
+MinimumOSVersion: 10.0.10240.0
+InstallerType: nullsoft
+Scope: machine
+InstallModes:
+- interactive
+- silent
+- silentWithProgress
+InstallerSwitches:
+  Silent: /S
+  SilentWithProgress: /S
+  Upgrade: /NODESKTOP
+UpgradeBehavior: install
+FileExtensions:
+- markdown
+- md
+ElevationRequirement: elevationRequired
+ProductCode: Qillqay
+AppsAndFeaturesEntries:
+- DisplayName: Qillqay
+  Publisher: Qillqay
+  ProductCode: Qillqay
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/Techpriest776/Qillqay/releases/download/v0.28.17/Qillqay-0.28.17-Setup-x64.exe
+  InstallerSha256: 3E4438669F57D12AB45563810C0D1DE129348E54D2E40F810066EC4508772776
+ManifestType: installer
+ManifestVersion: 1.28.0

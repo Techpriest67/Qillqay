@@ -68,3 +68,8 @@ try {
         Remove-Item -LiteralPath $work.FullName -Recurse -Force
     }
 }
+
+# Exercise the actual release on the WinGet test branch during a manual Windows run.
+if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and $env:GITHUB_REF_NAME -eq 'test/winget-package-0.28.17' -and $env:RUNNER_ENVIRONMENT -eq 'github-hosted') {
+    & (Join-Path $PSScriptRoot 'probar-winget.ps1')
+}
